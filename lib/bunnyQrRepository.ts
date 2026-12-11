@@ -1,7 +1,30 @@
 import { bunnyBatch, bunnyExecute } from '@/lib/bunnyDatabase';
 
+function ejsonReviver(_key: string, val: unknown): unknown {
+  if (val && typeof val === 'object' && !Array.isArray(val)) {
+    const obj = val as Record<string, unknown>;
+    const keys = Object.keys(obj);
+    if (keys.length === 1) {
+      if ('$numberInt' in obj || '$numberLong' in obj || '$numberDouble' in obj) {
+        const raw = obj.$numberInt ?? obj.$numberLong ?? obj.$numberDouble;
+        const num = Number(raw);
+        return Number.isFinite(num) ? num : 0;
+      }
+      if ('$oid' in obj && typeof obj.$oid === 'string') {
+        return obj.$oid;
+      }
+      if ('$date' in obj) {
+        const rawDate = obj.$date as string | number;
+        const d = new Date(rawDate);
+        return Number.isNaN(d.getTime()) ? null : d.toISOString();
+      }
+    }
+  }
+  return val;
+}
+
 function parse<T = Record<string, any>>(value: unknown, fallback: T): T {
-  try { return value ? JSON.parse(String(value)) as T : fallback; } catch { return fallback; }
+  try { return value ? JSON.parse(String(value), ejsonReviver) as T : fallback; } catch { return fallback; }
 }
 
 function text(value: unknown): string { return String(value ?? ''); }

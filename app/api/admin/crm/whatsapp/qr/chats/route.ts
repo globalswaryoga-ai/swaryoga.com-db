@@ -333,15 +333,17 @@ export async function GET(req: NextRequest) {
         bridgeJidSet.add(normalizedChatJid);
         // Enrich name from Lead if only phone stored
         let chatName = dc.name || normalizedChatJid.split('@')[0];
+        const parsedTime = dc.lastMessageTime ? new Date(dc.lastMessageTime) : null;
+        const safeLastMessageTime = parsedTime && !Number.isNaN(parsedTime.getTime()) ? parsedTime.toISOString() : null;
         data.chats.push({
           id: normalizedChatJid,
           name: chatName,
           lastMessage: dc.lastMessage || '',
-          lastMessageTime: dc.lastMessageTime ? new Date(dc.lastMessageTime).toISOString() : null,
+          lastMessageTime: safeLastMessageTime,
           ...(typeof dc.lastMessageFromMe === 'boolean' ? { lastMessageFromMe: dc.lastMessageFromMe } : {}),
-          conversationTimestamp: dc.conversationTimestamp || 0,
-          unreadCount: dc.unreadCount || 0,
-          isGroup: dc.isGroup || false,
+          conversationTimestamp: Number(dc.conversationTimestamp || 0),
+          unreadCount: Number(dc.unreadCount || 0),
+          isGroup: !!dc.isGroup,
           fromDb: true,
         });
       }
