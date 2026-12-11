@@ -1,6 +1,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyToken, TokenPayload } from '@/lib/auth';
+import { isSuperAdmin } from '@/lib/crm-handlers';
 import { bunnyExecute, isBunnyDatabaseConfigured } from '@/lib/bunnyDatabase';
 
 export const dynamic = 'force-dynamic';
@@ -36,22 +37,12 @@ function getLocalizedContent(content: any, lang: string) {
   };
 }
 
-// In-memory cache for course structures (30s TTL)
-const courseStructureCache = new Map<string, {
-  course: any;
-  sections: any[];
-  videos: any[];
-  materials: any[];
-  assignments: any[];
-  expiresAt: number;
-}>();
-
-// In-memory cache for public guest course listings (60s TTL)
+// Short-lived cache for public guest course listings (5s TTL so CRM edits show immediately)
 const guestCourseListCache = new Map<string, {
   courses: any[];
   expiresAt: number;
 }>();
-const GUEST_LIST_CACHE_TTL_MS = 60 * 1000;
+const GUEST_LIST_CACHE_TTL_MS = 5 * 1000;
 
 export async function GET(request: NextRequest) {
   try {
@@ -80,7 +71,7 @@ export async function GET(request: NextRequest) {
     if (isBunnyDatabaseConfigured()) {
       if (slug) {
         const courseRes = await bunnyExecute({
-          sql: 'SELECT * FROM recorded_courses_sql WHERE slug = ? OR id = ? LIMIT 1',
+          sql: 'SELECT * FROM recorded_courses_sql WHERE (slug = ? OR id = ?) AND is_active = 1 LIMIT 1',
           args: [slug, slug],
         });
 
@@ -89,6 +80,9 @@ export async function GET(request: NextRequest) {
         }
 
         const rawCourse = courseRes.rows[0];
+        const courseId = String(rawCourse.id);
+        const isAdminViewer = decoded ? isSuperAdmin(decoded) : false;
+
         let dataObj: any = {};
         try {
           dataObj = rawCourse.data_json ? JSON.parse(String(rawCourse.data_json)) : {};
@@ -106,11 +100,9 @@ export async function GET(request: NextRequest) {
           giftHoursObj = rawCourse.gift_hours_json ? JSON.parse(String(rawCourse.gift_hours_json)) : {};
         } catch {}
 
-        const courseId = rawCourse.id;
-
-        const [sectionsRes, videosRes, materialsRes] = await Promise.all([
+        const [sectionsRes, videosRes, materialsRes, enrollmentCountRes] = await Promise.all([
           bunnyExecute({
-            sql: 'SELECT * FROM course_sections_sql WHERE course_id = ? AND is_active = 1 ORDER BY display_order ASC',
+            sql: 'SELECT * FROM course_sections_sql WHERE course_id = ? ORDER BY display_order ASC',
             args: [courseId],
           }),
           bunnyExecute({
@@ -121,17 +113,21 @@ export async function GET(request: NextRequest) {
             sql: 'SELECT * FROM course_materials_sql WHERE course_id = ? AND is_active = 1 ORDER BY display_order ASC',
             args: [courseId],
           }),
+          bunnyExecute({
+            sql: 'SELECT COUNT(*) as cnt FROM course_enrollments_sql WHERE course_id = ?',
+            args: [courseId],
+          }).catch(() => ({ rows: [{ cnt: 0 }] })),
         ]);
 
         // Check user enrollment
         let enrollment: any = null;
-        let canAccessPaidContent = Boolean(rawCourse.is_free);
+        let canAccessPaidContent = Boolean(rawCourse.is_free) || isAdminViewer;
 
         if (userId) {
           const enrollRes = await bunnyExecute({
             sql: `SELECT * FROM course_enrollments_sql 
-                  WHERE user_id = ? AND course_id = ? AND status IN ('active', 'completed') LIMIT 1`,
-            args: [userId, courseId],
+                  WHERE (user_id = ? OR json_extract(data_json, '$.email') = ?) AND course_id = ? AND status IN ('active', 'completed') LIMIT 1`,
+            args: [userId, decoded?.email || '', courseId],
           });
           if (enrollRes.rows.length) {
             enrollment = enrollRes.rows[0];
@@ -139,20 +135,28 @@ export async function GET(request: NextRequest) {
           }
         }
 
+        if (!Boolean(rawCourse.is_published) && !enrollment && !isAdminViewer) {
+          return NextResponse.json({ error: 'Course not found' }, { status: 404 });
+        }
+
         const giftHoursAvailable = giftHoursObj?.enabled && !enrollment;
+        const enrolledCount = Number(enrollmentCountRes.rows[0]?.cnt || 0);
 
         const localizedCourse = {
           _id: courseId,
           id: courseId,
           slug: rawCourse.slug,
+          folderId: rawCourse.folder_id ? String(rawCourse.folder_id) : (dataObj?.folderId || null),
           thumbnail: rawCourse.thumbnail,
           level: rawCourse.level,
           category: rawCourse.category,
           totalDuration: Number(rawCourse.total_duration) || 0,
           pricing: pricingObj,
           isFree: Boolean(rawCourse.is_free),
+          isPublished: Boolean(rawCourse.is_published),
           giftHours: giftHoursObj,
           videoLanguage: rawCourse.video_language,
+          enrolledCount,
           ...dataObj,
           ...getLocalizedContent(contentObj, lang),
           content: undefined,
@@ -163,11 +167,14 @@ export async function GET(request: NextRequest) {
           try {
             c = s.content_json ? JSON.parse(String(s.content_json)) : {};
           } catch {}
+          const loc = getLocalizedContent(c, lang);
           return {
             _id: s.id,
             id: s.id,
             order: Number(s.display_order) || 0,
-            ...getLocalizedContent(c, lang),
+            levelNumber: c.levelNumber,
+            ...loc,
+            title: loc.title || c.title || '',
             content: undefined,
           };
         });
@@ -179,12 +186,16 @@ export async function GET(request: NextRequest) {
           } catch {}
           const isFreeVideo = Boolean(v.is_free);
           const canWatch = isFreeVideo || canAccessPaidContent;
+          const rawThumb = c.thumbnail || c.en?.thumbnail || '';
+          const thumbnail = rawThumb || (v.bunny_video_id ? `/api/recorded-courses/thumbnail?vid=${v.bunny_video_id}` : '');
 
           return {
             _id: v.id,
             id: v.id,
+            sectionId: v.section_id || null,
             title: v.title,
             description: v.description,
+            thumbnail,
             duration: Number(v.duration) || 0,
             order: Number(v.display_order) || 0,
             isFree: isFreeVideo,
@@ -257,10 +268,10 @@ export async function GET(request: NextRequest) {
         }
       }
 
-      let listSql = 'SELECT * FROM recorded_courses_sql WHERE is_active = 1 ORDER BY display_order ASC, created_at DESC';
+      let listSql = 'SELECT * FROM recorded_courses_sql WHERE is_active = 1 AND is_published = 1 ORDER BY display_order ASC, created_at DESC';
       let listArgs: any[] = [];
       if (folderId) {
-        listSql = 'SELECT * FROM recorded_courses_sql WHERE is_active = 1 AND folder_id = ? ORDER BY display_order ASC, created_at DESC';
+        listSql = 'SELECT * FROM recorded_courses_sql WHERE is_active = 1 AND is_published = 1 AND folder_id = ? ORDER BY display_order ASC, created_at DESC';
         listArgs = [folderId];
       }
 
@@ -313,6 +324,7 @@ export async function GET(request: NextRequest) {
           totalDuration: Number(rawCourse.total_duration) || 0,
           pricing: pricingObj,
           isFree: Boolean(rawCourse.is_free),
+          isPublished: Boolean(rawCourse.is_published),
           giftHours: giftHoursObj,
           videoLanguage: rawCourse.video_language,
           ...dataObj,

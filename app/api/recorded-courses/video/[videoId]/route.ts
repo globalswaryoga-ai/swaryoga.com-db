@@ -19,7 +19,13 @@ interface RouteParams {
 
 
 function parseDeviceName(userAgent: string): string {
-  return parseDeviceDetails(userAgent).deviceName;
+  const ua = (userAgent || '').toLowerCase();
+  if (/iphone|ipad|ipod/.test(ua)) return 'iOS Device';
+  if (/android/.test(ua)) return 'Android Device';
+  if (/macintosh|mac os/.test(ua)) return 'Mac';
+  if (/windows/.test(ua)) return 'Windows PC';
+  if (/linux/.test(ua)) return 'Linux PC';
+  return 'Web Browser';
 }
 
 function getDeviceFingerprint(request: NextRequest): string {
@@ -119,7 +125,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
       const enrollRes = await bunnyExecute({
         sql: `SELECT * FROM course_enrollments_sql 
-              WHERE (user_id = ? OR email = ?) AND course_id = ? AND status IN ('active', 'completed') LIMIT 1`,
+              WHERE (user_id = ? OR json_extract(data_json, '$.email') = ?) AND course_id = ? AND status IN ('active', 'completed') LIMIT 1`,
         args: [userId, decoded?.email || '', video.course_id],
       });
 
@@ -138,18 +144,24 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     if (userId) {
       try {
-        const devId = `dev_${crypto.randomBytes(8).toString('hex')}`;
         const now = new Date().toISOString();
-        await bunnyExecute({
-          sql: `INSERT INTO course_devices_sql (id, user_id, course_id, device_fingerprint, device_name, ip, is_active, last_active_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
-                ON CONFLICT(user_id, course_id, device_fingerprint) DO UPDATE SET
-                  device_name = excluded.device_name,
-                  ip = excluded.ip,
-                  last_active_at = excluded.last_active_at,
-                  updated_at = excluded.updated_at`,
-          args: [devId, userId, video.course_id, deviceFingerprint, deviceName, ipAddress, now, now, now],
+        const existingDev = await bunnyExecute({
+          sql: `SELECT id FROM course_devices_sql WHERE user_id = ? AND course_id = ? AND device_fingerprint = ? LIMIT 1`,
+          args: [userId, video.course_id, deviceFingerprint],
         });
+        if (existingDev.rows.length) {
+          await bunnyExecute({
+            sql: `UPDATE course_devices_sql SET device_name = ?, ip = ?, last_active_at = ?, updated_at = ? WHERE id = ?`,
+            args: [deviceName, ipAddress, now, now, existingDev.rows[0].id],
+          });
+        } else {
+          const devId = `dev_${crypto.randomBytes(8).toString('hex')}`;
+          await bunnyExecute({
+            sql: `INSERT INTO course_devices_sql (id, user_id, course_id, device_fingerprint, device_name, ip, is_active, last_active_at, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+            args: [devId, userId, video.course_id, deviceFingerprint, deviceName, ipAddress, now, now, now],
+          });
+        }
       } catch (deviceErr) {
         console.warn('[Video API] Device registration note:', deviceErr);
       }

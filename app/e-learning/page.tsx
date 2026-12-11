@@ -414,11 +414,7 @@ function CoursesContent() {
         {selectedFolder && (
           <div className="absolute top-4 left-4 z-20">
             <button
-              onClick={() => {
-                setSelectedFolder(null);
-                setSearchQuery('');
-                setSelectedLevel('all');
-              }}
+              onClick={() => handleSelectFolder(null)}
               className="flex items-center gap-2 px-4 py-2 bg-gray-800/80 backdrop-blur-sm rounded-lg border border-gray-700 shadow-md hover:bg-gray-700 transition-all text-gray-200 font-medium text-sm"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
