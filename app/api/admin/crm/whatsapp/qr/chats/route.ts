@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { connectDB } from '@/lib/db';
 import { verifyToken } from '@/lib/auth';
-import { getLead, getCRMUserSettings, getQrWhatsAppChat } from '@/lib/schemas/enterpriseSchemas';
+import { listBunnyQrChats, listBunnyQrLatestDirections } from '@/lib/bunnyQrRepository';
 import { getBunnyCrmUserSettings } from '@/lib/bunnyCrmSettings';
-import { getBunnyQrChats } from '@/lib/bunnyQrWhatsAppRepository';
 import { getBunnyLeadsByPhones, loadBunnyLeads } from '@/lib/bunnyLeadsRepository';
 import { getViewerUserId, isSuperAdmin } from '@/lib/crm-handlers';
 import { getWhatsAppBridgeConfig } from '@/lib/whatsappBridgeConfig';
@@ -227,6 +225,9 @@ export async function GET(req: NextRequest) {
           if (candidateGroupTime > existingGroupTime) {
             existingGroup.lastMessage = c.lastMessage;
             existingGroup.lastMessageTime = c.lastMessageTime;
+            if (typeof c.lastMessageFromMe === 'boolean') existingGroup.lastMessageFromMe = c.lastMessageFromMe;
+          } else if (typeof existingGroup.lastMessageFromMe !== 'boolean' && typeof c.lastMessageFromMe === 'boolean') {
+            existingGroup.lastMessageFromMe = c.lastMessageFromMe;
           }
           if (!existingGroup.participants?.length && c.participants?.length) existingGroup.participants = c.participants;
           existingGroup.isGroup = true;
@@ -250,6 +251,9 @@ export async function GET(req: NextRequest) {
         if (candidateTime > existingTime) {
           existing.lastMessage = c.lastMessage;
           existing.lastMessageTime = c.lastMessageTime;
+          if (typeof c.lastMessageFromMe === 'boolean') existing.lastMessageFromMe = c.lastMessageFromMe;
+        } else if (typeof existing.lastMessageFromMe !== 'boolean' && typeof c.lastMessageFromMe === 'boolean') {
+          existing.lastMessageFromMe = c.lastMessageFromMe;
         }
       }
       return out;
@@ -291,7 +295,7 @@ export async function GET(req: NextRequest) {
     } else {
     try {
       // Isolation: scoped to THIS user's THIS connected number only.
-      const dbChatDocs = await getBunnyQrChats(viewerUserId, connectedPhone, 1000);
+      const dbChatDocs = await listBunnyQrChats({ userId: viewerUserId, connectedPhone, limit: 1000 });
 
       const bridgeIds = data.chats.map((c: any) => (typeof c.id === 'string' ? c.id : (c.id?._serialized || '')));
       const bridgeJidSet = new Set<string>(bridgeIds);
@@ -308,29 +312,33 @@ export async function GET(req: NextRequest) {
 
       for (const dc of dbChatDocs as any[]) {
         if (!dc.chatJid) continue;
-        if (!dbChatMeta.has(dc.chatJid)) {
-          dbChatMeta.set(dc.chatJid, {
+        const normalizedChatJid = String(dc.chatJid).endsWith('@c.us')
+          ? `${String(dc.chatJid).slice(0, -'@c.us'.length)}@s.whatsapp.net`
+          : String(dc.chatJid);
+        if (!dbChatMeta.has(normalizedChatJid)) {
+          dbChatMeta.set(normalizedChatJid, {
             name: String(dc.name || ''),
             nameCheckedAt: dc.metadata?.nameCheckedAt ? new Date(dc.metadata.nameCheckedAt) : undefined,
           });
         }
-        if (bridgeJidSet.has(dc.chatJid)) continue;
+        if (bridgeJidSet.has(normalizedChatJid) || bridgeJidSet.has(dc.chatJid)) continue;
         if (!dc.isGroup) {
-          const dcPhone = phoneDigitsForJid(dc.chatJid);
+          const dcPhone = phoneDigitsForJid(normalizedChatJid);
           if (dcPhone && bridgePhoneSet.has(dcPhone)) continue;
           if (dcPhone) bridgePhoneSet.add(dcPhone);
         }
         // Mark this JID/phone as emitted so a second DB doc for the SAME
         // contact (e.g. a stale @c.us or @lid twin of an @s.whatsapp.net
         // chat persisted at different times) can't add a duplicate row.
-        bridgeJidSet.add(dc.chatJid);
+        bridgeJidSet.add(normalizedChatJid);
         // Enrich name from Lead if only phone stored
-        let chatName = dc.name || dc.chatJid.split('@')[0];
+        let chatName = dc.name || normalizedChatJid.split('@')[0];
         data.chats.push({
-          id: dc.chatJid,
+          id: normalizedChatJid,
           name: chatName,
           lastMessage: dc.lastMessage || '',
           lastMessageTime: dc.lastMessageTime ? new Date(dc.lastMessageTime).toISOString() : null,
+          ...(typeof dc.lastMessageFromMe === 'boolean' ? { lastMessageFromMe: dc.lastMessageFromMe } : {}),
           conversationTimestamp: dc.conversationTimestamp || 0,
           unreadCount: dc.unreadCount || 0,
           isGroup: dc.isGroup || false,
@@ -508,6 +516,29 @@ export async function GET(req: NextRequest) {
       }
     } catch (harvestErr: any) {
       console.warn('[QR Chats API] Push-name harvest failed (non-fatal):', harvestErr.message);
+    }
+
+    // ── ENRICH LAST MESSAGE DIRECTION FROM STORED MESSAGES ──
+    // Ensures Inbound / Outbound tabs reflect actual message direction even when
+    // a chat row came from DB/group cache without lastMessageFromMe.
+    if (connectedPhone) {
+      try {
+        const latestDirs = await listBunnyQrLatestDirections({ userId: viewerUserId, connectedPhone, limit: 3000 });
+        for (const c of data.chats as any[]) {
+          if (typeof c.lastMessageFromMe === 'boolean') continue;
+          const idStr = typeof c.id === 'string' ? c.id : (c.id?._serialized || '');
+          if (idStr && latestDirs.has(idStr)) {
+            c.lastMessageFromMe = latestDirs.get(idStr);
+            continue;
+          }
+          const resolvedPhone = String(c.resolvedPhone || '').replace(/\D/g, '') || phoneDigitsForJid(idStr);
+          if (resolvedPhone && latestDirs.has(`${resolvedPhone}@s.whatsapp.net`)) {
+            c.lastMessageFromMe = latestDirs.get(`${resolvedPhone}@s.whatsapp.net`);
+          }
+        }
+      } catch (dirErr: any) {
+        console.warn('[QR Chats API] Direction enrichment skipped (non-fatal):', dirErr?.message);
+      }
     }
 
     // 2. If Super Admin or session owner who connected WhatsApp, return everything

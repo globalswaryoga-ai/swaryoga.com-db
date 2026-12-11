@@ -135,8 +135,8 @@ export async function GET(req: NextRequest) {
     return apiSuccess({
       messages: combined.map((m: any) => ({
         id: m.messageId || '',
-        from: m.fromMe ? connectedPhone : (m.participant || chatJid.split('@')[0]),
-        fromMe: !!m.fromMe,
+        from: (m.fromMe !== undefined ? !!m.fromMe : m.direction === 'outbound') ? connectedPhone : (m.participant || chatJid.split('@')[0]),
+        fromMe: m.fromMe !== undefined ? !!m.fromMe : m.direction === 'outbound',
         text: m.text || '',
         type: m.type || 'text',
         timestamp: (m.timestamp || 0) * 1000, // seconds -> ms for the frontend

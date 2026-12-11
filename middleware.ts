@@ -279,7 +279,7 @@ export function middleware(request: NextRequest) {
     baseLimit = 300; // High limit: sadhana pages poll every 3s + admin calendar views
   } else if (path.startsWith('/api/admin/crm/whatsapp/')) {
     bucket = 'crm_whatsapp';
-    baseLimit = hasAuthHeader ? 600 : 120;
+    baseLimit = hasAuthHeader ? 1800 : 120;
   } else if (path.startsWith('/api/admin/crm/messages')) {
     bucket = 'crm_messages';
     baseLimit = hasAuthHeader ? 300 : 120;

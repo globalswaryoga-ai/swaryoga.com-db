@@ -1195,13 +1195,9 @@ export default function QRWhatsAppPage() {
   // ── Fetch profile picture for a JID ──
   const fetchProfilePic = useCallback(async (jid: string) => {
     if (profilePicLoadedRef.current.has(jid)) return;
+    profilePicLoadedRef.current.add(jid);
     try {
       const data = await bridgeCall(`/profile-pic/${encodeURIComponent(jid)}`);
-      // Only mark as "loaded" once the bridge gave a definitive answer (a URL,
-      // or a clean "no photo"/not-connected response). On a thrown error
-      // (timeout, bridge unreachable) leave it unmarked so the next chat-list
-      // poll retries — otherwise a single slow request permanently hides the avatar.
-      profilePicLoadedRef.current.add(jid);
       if (data?.url) {
         setProfilePics(prev => ({ ...prev, [jid]: data.url }));
       }
@@ -1249,6 +1245,9 @@ export default function QRWhatsAppPage() {
           if (cT > eT) {
             existing.lastMessage = c.lastMessage;
             existing.lastMessageTime = c.lastMessageTime;
+            if (typeof c.lastMessageFromMe === 'boolean') existing.lastMessageFromMe = c.lastMessageFromMe;
+          } else if (typeof existing.lastMessageFromMe !== 'boolean' && typeof c.lastMessageFromMe === 'boolean') {
+            existing.lastMessageFromMe = c.lastMessageFromMe;
           }
           if (isPlaceholderChatName(existing.name) && !isPlaceholderChatName(c.name)) existing.name = c.name;
           const eAny = existing as any, cAny = c as any;
@@ -1308,6 +1307,9 @@ export default function QRWhatsAppPage() {
             if (cTime > eTime) {
               // current chat is newer — replace but merge unread
               c.unreadCount = (c.unreadCount || 0) + (existing.unreadCount || 0);
+              if (typeof c.lastMessageFromMe !== 'boolean' && typeof existing.lastMessageFromMe === 'boolean') {
+                c.lastMessageFromMe = existing.lastMessageFromMe;
+              }
               // Transfer read status from the dropped JID to the surviving one
               const droppedReadAt = readChatsRef.current.get(existing.id);
               if (droppedReadAt && !readChatsRef.current.has(c.id)) {
@@ -1318,6 +1320,9 @@ export default function QRWhatsAppPage() {
               if (idx >= 0) deduped[idx] = c;
             } else {
               existing.unreadCount = (existing.unreadCount || 0) + (c.unreadCount || 0);
+              if (typeof existing.lastMessageFromMe !== 'boolean' && typeof c.lastMessageFromMe === 'boolean') {
+                existing.lastMessageFromMe = c.lastMessageFromMe;
+              }
               // Transfer read status from the dropped JID to the surviving one
               const droppedReadAt = readChatsRef.current.get(c.id);
               if (droppedReadAt && !readChatsRef.current.has(existing.id)) {
@@ -1372,6 +1377,9 @@ export default function QRWhatsAppPage() {
               if (tTime > sTime) {
                 survivor.lastMessage = twin.lastMessage;
                 survivor.lastMessageTime = twin.lastMessageTime;
+                if (typeof twin.lastMessageFromMe === 'boolean') survivor.lastMessageFromMe = twin.lastMessageFromMe;
+              } else if (typeof survivor.lastMessageFromMe !== 'boolean' && typeof twin.lastMessageFromMe === 'boolean') {
+                survivor.lastMessageFromMe = twin.lastMessageFromMe;
               }
               const droppedReadAt = readChatsRef.current.get(twin.id);
               if (droppedReadAt && !readChatsRef.current.has(survivor.id)) {
@@ -1468,24 +1476,22 @@ export default function QRWhatsAppPage() {
         setChats(sorted);
         setError(null);
         chatsRef.current = sorted;
-        // Preload avatars for ALL chats — groups included (the bridge's
-        // profilePictureUrl works for group JIDs and returns the group photo).
-        // profilePicLoadedRef guarantees each JID is fetched at most
-        // once per session (failed/timed-out fetches are NOT marked, so they
-        // retry on the next 30s chat poll instead of being stuck forever).
-        // Fetch in small concurrent batches instead of one-at-a-time with a
-        // 100ms stagger — with 100+ chats the old approach took 10s+ just to
-        // *start* the last request, which is why only the first couple avatars
-        // ever showed up before the user navigated away.
-        const individualChats = sorted.filter((c: ChatItem) => !profilePicLoadedRef.current.has(c.id));
-        console.log(`[QR Avatar] Loading ${individualChats.length} profile pictures...`);
-        const PIC_CONCURRENCY = 6;
-        (async () => {
-          for (let i = 0; i < individualChats.length; i += PIC_CONCURRENCY) {
-            const batch = individualChats.slice(i, i + PIC_CONCURRENCY);
-            await Promise.allSettled(batch.map((c: ChatItem) => fetchProfilePic(c.id)));
-          }
-        })();
+        // Preload avatars only for the top visible real WhatsApp chats (cap at 20
+        // per refresh) and mark attempted JIDs so we never fire a 300+ request burst
+        // that trips API rate limits (429) on every 25s chat refresh.
+        const individualChats = sorted
+          .filter((c: ChatItem) => !(c as any).isLead && !profilePicLoadedRef.current.has(c.id))
+          .slice(0, 20);
+        if (individualChats.length > 0) {
+          console.log(`[QR Avatar] Loading ${individualChats.length} profile pictures...`);
+          const PIC_CONCURRENCY = 3;
+          (async () => {
+            for (let i = 0; i < individualChats.length; i += PIC_CONCURRENCY) {
+              const batch = individualChats.slice(i, i + PIC_CONCURRENCY);
+              await Promise.allSettled(batch.map((c: ChatItem) => fetchProfilePic(c.id)));
+            }
+          })();
+        }
       }
     } catch (e: any) {
       console.error('Failed to fetch chats:', e);

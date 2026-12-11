@@ -602,6 +602,7 @@ async function getBunnySessionChats(userId: string, connectedPhone: string) {
       isGroup: !!chat.isGroup,
       lastMessage: chat.lastMessage || '',
       lastMessageTime: chat.lastMessageTime ? new Date(chat.lastMessageTime).toISOString() : null,
+      ...(typeof chat.lastMessageFromMe === 'boolean' ? { lastMessageFromMe: chat.lastMessageFromMe } : {}),
       unreadCount: Number(chat.unreadCount || 0),
       conversationTimestamp: Number(chat.conversationTimestamp || 0),
       profilePicUrl: chat.profilePicUrl || '',

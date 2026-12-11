@@ -50,12 +50,28 @@ function ownerClause(userId: string) {
   return { sql: `user_id IN (${ids.map(() => '?').join(',')})`, args: ids };
 }
 
+function getChatJidAliases(chatJid: string): string[] {
+  const jid = text(chatJid).trim();
+  if (!jid) return [];
+  if (jid.endsWith('@s.whatsapp.net')) {
+    const base = jid.slice(0, -'@s.whatsapp.net'.length);
+    return [jid, `${base}@c.us`];
+  }
+  if (jid.endsWith('@c.us')) {
+    const base = jid.slice(0, -'@c.us'.length);
+    return [jid, `${base}@s.whatsapp.net`];
+  }
+  return [jid];
+}
+
 export async function listBunnyQrMessages(input: { userId: string; connectedPhone: string; chatJid: string; limit?: number; before?: number }) {
   await initBunnyQrSchema();
   const limit = Math.min(Math.max(Number(input.limit || 100), 1), 500);
   const owner = ownerClause(input.userId);
-  const args: (string | number)[] = [...owner.args, input.connectedPhone, input.chatJid];
-  let sql = `SELECT data_json FROM qr_messages_sql WHERE ${owner.sql} AND connected_phone = ? AND chat_jid = ?`;
+  const jidAliases = getChatJidAliases(input.chatJid);
+  const jidPlaceholders = jidAliases.map(() => '?').join(',');
+  const args: (string | number)[] = [...owner.args, input.connectedPhone, ...jidAliases];
+  let sql = `SELECT data_json FROM qr_messages_sql WHERE ${owner.sql} AND connected_phone = ? AND chat_jid IN (${jidPlaceholders})`;
   if (input.before) { sql += ' AND timestamp < ?'; args.push(input.before); }
   sql += ' ORDER BY timestamp DESC LIMIT ?'; args.push(limit);
   const result = await bunnyExecute({ sql, args });
@@ -69,6 +85,31 @@ export async function listBunnyQrMessages(input: { userId: string; connectedPhon
     messages.push(message);
   }
   return messages;
+}
+
+export async function listBunnyQrLatestDirections(input: { userId: string; connectedPhone: string; limit?: number }) {
+  await initBunnyQrSchema();
+  const limit = Math.min(Math.max(Number(input.limit || 3000), 1), 10000);
+  const owner = ownerClause(input.userId);
+  const result = await bunnyExecute({
+    sql: `SELECT chat_jid, direction FROM qr_messages_sql WHERE ${owner.sql} AND connected_phone = ? ORDER BY timestamp DESC LIMIT ?`,
+    args: [...owner.args, input.connectedPhone, limit],
+  });
+  const byJid = new Map<string, boolean>();
+  for (const row of result.rows) {
+    const rawJid = text(row.chat_jid).trim();
+    if (!rawJid) continue;
+    const fromMe = text(row.direction) === 'outbound';
+    if (!byJid.has(rawJid)) byJid.set(rawJid, fromMe);
+    if (rawJid.endsWith('@c.us')) {
+      const normalized = `${rawJid.slice(0, -'@c.us'.length)}@s.whatsapp.net`;
+      if (!byJid.has(normalized)) byJid.set(normalized, fromMe);
+    } else if (rawJid.endsWith('@s.whatsapp.net')) {
+      const legacy = `${rawJid.slice(0, -'@s.whatsapp.net'.length)}@c.us`;
+      if (!byJid.has(legacy)) byJid.set(legacy, fromMe);
+    }
+  }
+  return byJid;
 }
 
 export async function upsertBunnyQrChat(chat: Record<string, any>) {
