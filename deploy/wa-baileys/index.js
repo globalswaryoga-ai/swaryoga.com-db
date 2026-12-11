@@ -690,6 +690,10 @@ async function startSocket(sessionKey, ownerUserId = sessionKey, tenantId = null
     console.log(`[${session.ownerUserId}] startSocket() already running for session ${session.sessionKey} — skipping`);
     return;
   }
+  if (session.sock && session.connectionState === 'connected') {
+    return;
+  }
+  session.clearReconnectTimer();
   session.isStarting = true;
 
   try {
@@ -1453,8 +1457,8 @@ app.get('/sessions', (req, res) => {
 app.get('/status', async (req, res) => {
   const session = getSessionForRequest(req);
 
-  // Auto-start socket if session hasn't been started yet
-  if (!session.sock && !session.isStarting && !session.intentionalDisconnect) {
+  // Auto-start socket only if no socket, start, or scheduled reconnect is active
+  if (!session.sock && !session.isStarting && !session.intentionalDisconnect && !session.reconnectTimer && session.connectionState !== 'logged_out') {
     startSessionForRequest(req).catch(e => console.error(`[${req.userId}] Auto-start failed:`, e.message));
     // Give it a moment to initialize
     await new Promise(r => setTimeout(r, 1500));
@@ -1489,8 +1493,9 @@ app.get('/qr', async (req, res) => {
   // same socket, and replacing it on every UI poll causes WhatsApp to reject
   // linking with "Can't link new devices right now".
   const needsFreshSocket = !session.sock || ['logged_out', 'disconnected'].includes(session.connectionState);
-  if (session.connectionState !== 'connected' && needsFreshSocket && !session.isStarting) {
+  if (session.connectionState !== 'connected' && needsFreshSocket && !session.isStarting && !session.reconnectTimer) {
     session.intentionalDisconnect = false;
+    session.clearReconnectTimer();
     if (session.sock) {
       try { session.sock.ev.removeAllListeners(); session.sock.end(undefined); } catch {}
       session.sock = null;
