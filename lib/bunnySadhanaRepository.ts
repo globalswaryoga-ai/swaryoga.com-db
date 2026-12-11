@@ -384,6 +384,46 @@ export async function getProgramVideoById(vid: string) {
   return mapVideo(r.rows[0]);
 }
 
+/** Upsert a video entry across multiple dates in a single atomic batch. */
+export async function bulkUpsertProgramVideos(
+  programId: string,
+  dates: string[],
+  doc: { title?: string; videoUrl?: string; hlsUrl?: string | null; order?: number }
+) {
+  await initSadhanaBunnySchema();
+  const createdAt = now();
+  const statements = dates.map((date) => ({
+    sql: `INSERT INTO sadhana_program_videos_sql (id, program_id, date, title, video_url, hls_url, sort_order, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(program_id, date) DO UPDATE SET
+            title = excluded.title,
+            video_url = excluded.video_url,
+            hls_url = excluded.hls_url,
+            sort_order = COALESCE(excluded.sort_order, sadhana_program_videos_sql.sort_order)`,
+    args: [
+      id(),
+      programId,
+      date,
+      doc.title || '',
+      doc.videoUrl || '',
+      doc.hlsUrl || null,
+      doc.order || 0,
+      createdAt,
+    ],
+  }));
+  await bunnyBatch(statements);
+}
+
+/** Delete video entries for multiple dates in a single atomic batch. */
+export async function bulkDeleteProgramVideos(programId: string, dates: string[]) {
+  await initSadhanaBunnySchema();
+  const statements = dates.map((date) => ({
+    sql: 'DELETE FROM sadhana_program_videos_sql WHERE program_id = ? AND date = ?',
+    args: [programId, date],
+  }));
+  await bunnyBatch(statements);
+}
+
 export async function getProgramVideoByDate(programId: string, date: string) {
   await initSadhanaBunnySchema();
   const r = await bunnyExecute({ sql: 'SELECT * FROM sadhana_program_videos_sql WHERE program_id = ? AND date = ? LIMIT 1', args: [programId, date] });

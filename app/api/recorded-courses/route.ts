@@ -46,6 +46,13 @@ const courseStructureCache = new Map<string, {
   expiresAt: number;
 }>();
 
+// In-memory cache for public guest course listings (60s TTL)
+const guestCourseListCache = new Map<string, {
+  courses: any[];
+  expiresAt: number;
+}>();
+const GUEST_LIST_CACHE_TTL_MS = 60 * 1000;
+
 export async function GET(request: NextRequest) {
   try {
     const slug = request.nextUrl.searchParams.get('slug');
@@ -229,6 +236,27 @@ export async function GET(request: NextRequest) {
 
 
       // LIST ALL COURSES (BUNNY DB)
+      const cacheKey = `${folderId || 'all'}:${lang}`;
+      if (!userId) {
+        const cached = guestCourseListCache.get(cacheKey);
+        if (cached && Date.now() < cached.expiresAt) {
+          return NextResponse.json(
+            {
+              success: true,
+              courses: cached.courses,
+              isLoggedIn: false,
+              language: lang,
+              cached: true,
+            },
+            {
+              headers: {
+                'Cache-Control': 'public, max-age=30, stale-while-revalidate=120',
+              },
+            }
+          );
+        }
+      }
+
       let listSql = 'SELECT * FROM recorded_courses_sql WHERE is_active = 1 ORDER BY display_order ASC, created_at DESC';
       let listArgs: any[] = [];
       if (folderId) {
@@ -278,6 +306,7 @@ export async function GET(request: NextRequest) {
           _id: courseId,
           id: courseId,
           slug: rawCourse.slug,
+          folderId: rawCourse.folder_id ? String(rawCourse.folder_id) : (dataObj?.folderId || null),
           thumbnail: rawCourse.thumbnail,
           level: rawCourse.level,
           category: rawCourse.category,
@@ -293,12 +322,28 @@ export async function GET(request: NextRequest) {
         };
       });
 
-      return NextResponse.json({
-        success: true,
-        courses: localizedCourses,
-        isLoggedIn: !!decoded,
-        language: lang,
-      });
+      if (!userId) {
+        guestCourseListCache.set(cacheKey, {
+          courses: localizedCourses,
+          expiresAt: Date.now() + GUEST_LIST_CACHE_TTL_MS,
+        });
+      }
+
+      return NextResponse.json(
+        {
+          success: true,
+          courses: localizedCourses,
+          isLoggedIn: !!decoded,
+          language: lang,
+        },
+        !userId
+          ? {
+              headers: {
+                'Cache-Control': 'public, max-age=30, stale-while-revalidate=120',
+              },
+            }
+          : undefined
+      );
     }
 
     return NextResponse.json({ error: 'Database not configured' }, { status: 500 });

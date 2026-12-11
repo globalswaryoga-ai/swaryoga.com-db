@@ -63,6 +63,13 @@ export default function ProgramDetailPage() {
   const [participantCountsByDate, setParticipantCountsByDate] = useState<Record<string, number>>({});
   const [selectedDateForChat, setSelectedDateForChat] = useState<string | null>(null);
   const [selectedTimeSlotForChat, setSelectedTimeSlotForChat] = useState<string | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedDates, setSelectedDates] = useState<string[]>([]);
+  const [scheduleMode, setScheduleMode] = useState<'single' | 'daily' | 'weekly' | 'monthly' | 'selected'>('single');
+  const [rangeStart, setRangeStart] = useState('');
+  const [rangeEnd, setRangeEnd] = useState('');
+  const [weeklyDays, setWeeklyDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
+  const [savingVideo, setSavingVideo] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -167,26 +174,137 @@ export default function ProgramDetailPage() {
 
   const openEditor = (dateStr: string) => {
     const existing = videosByDate[dateStr];
+    const [y, m] = dateStr.split('-').map(Number);
+    const lastDay = new Date(y, m, 0).getDate();
     setEditDate(dateStr);
+    setScheduleMode('single');
+    setRangeStart(dateStr);
+    setRangeEnd(`${y}-${pad(m)}-${pad(lastDay)}`);
+    setWeeklyDays([0, 1, 2, 3, 4, 5, 6]);
     setForm({ title: existing?.title || '', videoUrl: existing?.videoUrl || '', hlsUrl: existing?.hlsUrl || '' });
   };
 
-  const saveVideo = async () => {
-    if (!editDate || (!form.videoUrl.trim() && !form.hlsUrl.trim())) return;
-    await fetch(`/api/admin/crm/sadhana-programs/${params.id}/videos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        date: editDate,
-        title: form.title.trim(),
-        videoUrl: form.videoUrl.trim() || null,
-        hlsUrl: form.hlsUrl.trim() || null
-      }),
+  const openBulkScheduler = (mode: 'daily' | 'weekly' | 'monthly' | 'selected') => {
+    const y = cursor.getFullYear();
+    const m = cursor.getMonth();
+    const lastDay = new Date(y, m + 1, 0).getDate();
+    const firstKey = dateKey(y, m, 1);
+    const lastKey = dateKey(y, m, lastDay);
+    const today = new Date();
+    const todayKey = dateKey(today.getFullYear(), today.getMonth(), today.getDate());
+    const defaultStart = (today.getFullYear() === y && today.getMonth() === m) ? todayKey : firstKey;
+    const anchorDate = selectedDates[0] || defaultStart;
+    const existing = videosByDate[anchorDate];
+
+    setEditDate(anchorDate);
+    setScheduleMode(mode);
+    setRangeStart(mode === 'monthly' ? firstKey : defaultStart);
+    setRangeEnd(lastKey);
+    setWeeklyDays([0, 1, 2, 3, 4, 5, 6]);
+    setForm({ title: existing?.title || '', videoUrl: existing?.videoUrl || '', hlsUrl: existing?.hlsUrl || '' });
+  };
+
+  const getTargetDates = (): string[] => {
+    if (scheduleMode === 'single') {
+      return editDate ? [editDate] : [];
+    }
+    if (scheduleMode === 'selected') {
+      return [...selectedDates].sort();
+    }
+    if (scheduleMode === 'monthly') {
+      const y = cursor.getFullYear();
+      const m = cursor.getMonth();
+      const daysInMon = new Date(y, m + 1, 0).getDate();
+      const list: string[] = [];
+      for (let d = 1; d <= daysInMon; d++) {
+        list.push(dateKey(y, m, d));
+      }
+      return list;
+    }
+    if (!rangeStart || !rangeEnd) return [];
+    const start = new Date(`${rangeStart}T00:00:00`);
+    const end = new Date(`${rangeEnd}T00:00:00`);
+    if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return [];
+
+    const out: string[] = [];
+    const cur = new Date(start);
+    let guard = 0;
+    while (cur <= end && guard < 366) {
+      guard++;
+      if (scheduleMode === 'daily' || weeklyDays.includes(cur.getDay())) {
+        out.push(dateKey(cur.getFullYear(), cur.getMonth(), cur.getDate()));
+      }
+      cur.setDate(cur.getDate() + 1);
+    }
+    return out;
+  };
+
+  const toggleDateSelection = (key: string) => {
+    setSelectedDates((prev) =>
+      prev.includes(key) ? prev.filter((d) => d !== key) : [...prev, key].sort()
+    );
+  };
+
+  const selectAllMonthDates = () => {
+    const y = cursor.getFullYear();
+    const m = cursor.getMonth();
+    const daysInMon = new Date(y, m + 1, 0).getDate();
+    const all: string[] = [];
+    for (let d = 1; d <= daysInMon; d++) all.push(dateKey(y, m, d));
+    setSelectedDates(all);
+  };
+
+  const removeSelectedVideos = async () => {
+    if (selectedDates.length === 0) return;
+    if (!confirm(`Remove videos for ${selectedDates.length} selected date(s)?`)) return;
+    await fetch(`/api/admin/crm/sadhana-programs/${params.id}/videos?dates=${encodeURIComponent(selectedDates.join(','))}`, {
+      method: 'DELETE',
     });
-    setToast('✅ Video saved');
-    setEditDate(null);
+    setToast(`🗑️ Removed ${selectedDates.length} video date(s)`);
+    setSelectedDates([]);
+    setSelectMode(false);
     load();
     setTimeout(() => setToast(''), 2500);
+  };
+
+  const saveVideo = async () => {
+    if (!form.videoUrl.trim() && !form.hlsUrl.trim()) return;
+    const targetDates = getTargetDates();
+    if (targetDates.length === 0) {
+      setToast('⚠️ Select at least one valid date');
+      setTimeout(() => setToast(''), 2500);
+      return;
+    }
+
+    setSavingVideo(true);
+    try {
+      const res = await fetch(`/api/admin/crm/sadhana-programs/${params.id}/videos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dates: targetDates,
+          title: form.title.trim(),
+          videoUrl: form.videoUrl.trim() || null,
+          hlsUrl: form.hlsUrl.trim() || null
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setToast(`❌ ${data.error || 'Failed to save video'}`);
+        setTimeout(() => setToast(''), 3000);
+        return;
+      }
+      setToast(`✅ Video saved for ${targetDates.length} ${targetDates.length === 1 ? 'date' : 'dates'}`);
+      setEditDate(null);
+      if (scheduleMode === 'selected') {
+        setSelectedDates([]);
+        setSelectMode(false);
+      }
+      load();
+      setTimeout(() => setToast(''), 3000);
+    } finally {
+      setSavingVideo(false);
+    }
   };
 
   const removeVideo = async () => {
@@ -390,8 +508,29 @@ export default function ProgramDetailPage() {
 
       {/* Calendar */}
       <div className="bg-gray-800 border border-gray-600 rounded-xl p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-bold text-white">📅 Video Calendar</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xl font-bold text-white mr-2">📅 Video Calendar</h2>
+            <button
+              onClick={() => openBulkScheduler('monthly')}
+              className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-pink-500 to-violet-500 hover:from-pink-400 hover:to-violet-400 text-white text-xs font-semibold flex items-center gap-1.5 shadow"
+            >
+              <CalendarCheck size={14} /> Daily / Weekly / Monthly
+            </button>
+            <button
+              onClick={() => {
+                setSelectMode((prev) => !prev);
+                if (selectMode) setSelectedDates([]);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                selectMode
+                  ? 'bg-emerald-600 border-emerald-400 text-white'
+                  : 'bg-gray-700 hover:bg-gray-600 border-gray-600 text-gray-200'
+              }`}
+            >
+              {selectMode ? '✓ Selecting Dates' : '☑️ Select Dates'}
+            </button>
+          </div>
           <div className="flex items-center gap-3">
             <button onClick={() => setCursor(new Date(year, monthIdx - 1, 1))} className="text-gray-300 hover:text-white p-1">
               <ChevronLeft size={20} />
@@ -402,6 +541,44 @@ export default function ProgramDetailPage() {
             </button>
           </div>
         </div>
+
+        {selectMode && (
+          <div className="mb-4 p-3 rounded-lg bg-emerald-950/60 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs text-emerald-200 font-medium">
+              Click dates on the calendar below to select them. <strong className="text-white">{selectedDates.length}</strong> selected.
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={selectAllMonthDates}
+                className="px-2.5 py-1 rounded bg-gray-700 hover:bg-gray-600 text-xs text-white"
+              >
+                Select Full Month
+              </button>
+              <button
+                onClick={() => setSelectedDates([])}
+                className="px-2.5 py-1 rounded bg-gray-700 hover:bg-gray-600 text-xs text-gray-300"
+              >
+                Clear
+              </button>
+              {selectedDates.length > 0 && (
+                <>
+                  <button
+                    onClick={removeSelectedVideos}
+                    className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-xs text-white font-semibold"
+                  >
+                    Remove ({selectedDates.length})
+                  </button>
+                  <button
+                    onClick={() => openBulkScheduler('selected')}
+                    className="px-3 py-1 rounded bg-gradient-to-r from-pink-500 to-violet-500 text-xs text-white font-semibold"
+                  >
+                    Add Video to {selectedDates.length} Dates
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-7 gap-1 mb-2">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
@@ -416,19 +593,26 @@ export default function ProgramDetailPage() {
             const video = videosByDate[key];
             const today = new Date();
             const isToday = today.getFullYear() === year && today.getMonth() === monthIdx && today.getDate() === day;
+            const isSelected = selectedDates.includes(key);
             return (
               <button
                 key={i}
-                onClick={() => openEditor(key)}
+                onClick={() => (selectMode ? toggleDateSelection(key) : openEditor(key))}
                 className={`aspect-square p-2 rounded-lg border text-left transition flex flex-col ${
-                  video
+                  isSelected
+                    ? 'bg-emerald-700/60 border-emerald-400 ring-2 ring-emerald-400'
+                    : video
                     ? 'bg-gradient-to-br from-purple-700/50 to-pink-700/50 border-purple-500/50 hover:from-purple-700/70 hover:to-pink-700/70'
                     : 'bg-gray-800/50 border-gray-700 hover:bg-gray-800 hover:border-gray-600'
-                } ${isToday ? 'ring-2 ring-yellow-400' : ''}`}
+                } ${isToday && !isSelected ? 'ring-2 ring-yellow-400' : ''}`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className={`text-sm font-semibold ${video ? 'text-white' : 'text-gray-300'}`}>{day}</div>
-                  {video && <Video size={12} className="text-yellow-300 mt-1" />}
+                  <div className={`text-sm font-semibold ${video || isSelected ? 'text-white' : 'text-gray-300'}`}>{day}</div>
+                  {isSelected ? (
+                    <span className="text-xs font-bold text-emerald-300">✓</span>
+                  ) : (
+                    video && <Video size={12} className="text-yellow-300 mt-1" />
+                  )}
                 </div>
                 {video ? (
                   <div className="flex-1 mt-1 overflow-hidden">
@@ -498,18 +682,137 @@ export default function ProgramDetailPage() {
         </div>
       </div>
 
-      {/* Edit Modal */}
+      {/* Edit / Bulk Schedule Modal */}
       {editDate && (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-          <div className="bg-gray-800 border border-gray-600 rounded-xl max-w-md w-full max-h-[90vh] flex flex-col">
+          <div className="bg-gray-800 border border-gray-600 rounded-xl max-w-lg w-full max-h-[90vh] flex flex-col">
             <div className="p-6 flex items-center justify-between border-b border-gray-700">
-              <h3 className="text-lg font-bold text-white">Video for {editDate}</h3>
+              <h3 className="text-lg font-bold text-white">
+                {scheduleMode === 'single'
+                  ? `Video for ${editDate}`
+                  : scheduleMode === 'selected'
+                  ? `Add Video to ${selectedDates.length} Selected Dates`
+                  : `Schedule Video (${scheduleMode.charAt(0).toUpperCase() + scheduleMode.slice(1)})`}
+              </h3>
               <button onClick={() => setEditDate(null)} className="text-gray-300 hover:text-white">
                 <X size={20} />
               </button>
             </div>
 
             <div className="overflow-y-auto flex-1 p-6 space-y-4">
+              {/* Schedule Frequency Selector */}
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-gray-300 mb-2 font-semibold">
+                  Schedule Setting (Daily / Weekly / Monthly)
+                </label>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[
+                    { id: 'single', label: '1 Day' },
+                    { id: 'daily', label: 'Daily' },
+                    { id: 'weekly', label: 'Weekly' },
+                    { id: 'monthly', label: 'Monthly' },
+                    { id: 'selected', label: `Picked (${selectedDates.length})` },
+                  ].map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setScheduleMode(m.id as any)}
+                      className={`px-2 py-2 rounded-lg text-xs font-semibold border transition ${
+                        scheduleMode === m.id
+                          ? 'bg-pink-500 border-pink-400 text-white shadow'
+                          : 'bg-gray-700 border-gray-600 text-gray-200 hover:bg-gray-600'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {(scheduleMode === 'daily' || scheduleMode === 'weekly') && (
+                <div className="p-3 rounded-lg bg-gray-900/60 border border-gray-700 space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs text-gray-300 mb-1">From Date</label>
+                      <input
+                        type="date"
+                        value={rangeStart}
+                        onChange={(e) => setRangeStart(e.target.value)}
+                        className="w-full bg-gray-700 text-white px-2.5 py-1.5 rounded border border-gray-600 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-300 mb-1">To Date</label>
+                      <input
+                        type="date"
+                        value={rangeEnd}
+                        onChange={(e) => setRangeEnd(e.target.value)}
+                        className="w-full bg-gray-700 text-white px-2.5 py-1.5 rounded border border-gray-600 text-xs"
+                      />
+                    </div>
+                  </div>
+                  {scheduleMode === 'weekly' && (
+                    <div>
+                      <label className="block text-xs text-gray-300 mb-1.5">Repeat on Days</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((dayLabel, dayIdx) => {
+                          const active = weeklyDays.includes(dayIdx);
+                          return (
+                            <button
+                              key={dayLabel}
+                              type="button"
+                              onClick={() =>
+                                setWeeklyDays((prev) =>
+                                  prev.includes(dayIdx)
+                                    ? prev.filter((d) => d !== dayIdx)
+                                    : [...prev, dayIdx].sort()
+                                )
+                              }
+                              className={`px-2.5 py-1 rounded text-xs font-semibold border ${
+                                active
+                                  ? 'bg-purple-600 border-purple-400 text-white'
+                                  : 'bg-gray-700 border-gray-600 text-gray-400'
+                              }`}
+                            >
+                              {dayLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {scheduleMode === 'monthly' && (
+                <div className="p-3 rounded-lg bg-purple-950/50 border border-purple-500/40 text-xs text-purple-200">
+                  Applies this video to <strong>all {getTargetDates().length} days</strong> of <strong>{monthName}</strong> in one click.
+                </div>
+              )}
+
+              {scheduleMode === 'selected' && (
+                <div className="p-3 rounded-lg bg-emerald-950/50 border border-emerald-500/40 text-xs text-emerald-200 space-y-2">
+                  <div>
+                    Applies to <strong>{selectedDates.length}</strong> picked date(s):
+                  </div>
+                  {selectedDates.length > 0 ? (
+                    <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
+                      {selectedDates.map((d) => (
+                        <span key={d} className="px-2 py-0.5 rounded bg-emerald-800/70 text-[11px]">{d}</span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-yellow-300">
+                      Close this box and click &quot;☑️ Select Dates&quot; on the calendar to pick custom dates.
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="text-xs text-sky-300 bg-sky-950/40 border border-sky-500/30 rounded px-3 py-1.5">
+                Will save video for <strong>{getTargetDates().length}</strong> {getTargetDates().length === 1 ? 'date' : 'dates'}.
+              </div>
+
               <div>
                 <label className="block text-sm text-gray-100 mb-1">Title (optional)</label>
                 <input
@@ -558,7 +861,7 @@ export default function ProgramDetailPage() {
             </div>
 
             <div className="border-t border-gray-700 p-6 flex gap-2">
-              {videosByDate[editDate] && (
+              {scheduleMode === 'single' && videosByDate[editDate] && (
                 <button onClick={removeVideo} className="bg-red-600 text-white px-3 py-2 rounded-lg text-sm hover:bg-red-500">
                   Remove
                 </button>
@@ -566,8 +869,12 @@ export default function ProgramDetailPage() {
               <button onClick={() => setEditDate(null)} className="flex-1 bg-gray-700 text-white py-2 rounded-lg text-sm">
                 Cancel
               </button>
-              <button onClick={saveVideo} className="flex-1 bg-gradient-to-r from-pink-500 to-violet-500 text-white py-2 rounded-lg font-semibold text-sm">
-                Save
+              <button
+                onClick={saveVideo}
+                disabled={savingVideo || getTargetDates().length === 0 || (!form.videoUrl.trim() && !form.hlsUrl.trim())}
+                className="flex-1 bg-gradient-to-r from-pink-500 to-violet-500 disabled:opacity-50 text-white py-2 rounded-lg font-semibold text-sm"
+              >
+                {savingVideo ? 'Saving...' : `Save (${getTargetDates().length})`}
               </button>
             </div>
           </div>

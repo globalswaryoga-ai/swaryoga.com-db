@@ -138,6 +138,7 @@ interface Course {
   description?: string;
   thumbnail?: string;
   level: string;
+  folderId?: string | null;
   videoLanguage?: string;
   category?: string;
   totalDuration: number;
@@ -320,10 +321,14 @@ function CoursesContent() {
     }
   };
 
-  // Filter courses by language, search, and level
+  // Filter courses by language (folder language or videoLanguage), search, and level
   const filteredCourses = courses.filter((course) => {
-    // When inside a folder, all courses belonging to that folder match
-    const matchesLanguage = selectedFolder ? true : (language === 'all' || course.videoLanguage === language || !course.videoLanguage);
+    const courseFolder = languageFolders.find(f => (f._id || f.id) === course.folderId);
+    const folderLang = courseFolder?.code?.toLowerCase();
+    const videoLang = course.videoLanguage?.toLowerCase();
+    const matchesLanguage = selectedFolder
+      ? true
+      : (language === 'all' || folderLang === language.toLowerCase() || videoLang === language.toLowerCase());
     const matchesSearch = searchQuery === '' ||
       course.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       course.description?.toLowerCase().includes(searchQuery.toLowerCase());
@@ -515,26 +520,24 @@ function CoursesContent() {
               {selectedFolder ? `Browse all ${selectedFolder.name} workshops` : t.heroSubtitle}
             </p>
 
-            {/* Phase 2: Search Input */}
-            {selectedFolder && (
-              <div className="max-w-md mx-auto relative">
-                <input
-                  type="text"
-                  placeholder={t.searchPlaceholder}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full px-5 py-3 rounded-full text-white placeholder-gray-500 bg-gray-800/80 focus:outline-none focus:ring-2 focus:ring-green-500 border border-gray-700"
-                />
-                <svg
-                  className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-green-500"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-              </div>
-            )}
+            {/* Search Input (All Languages & Inside Folder) */}
+            <div className="max-w-md mx-auto relative">
+              <input
+                type="text"
+                placeholder={t.searchPlaceholder}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full px-5 py-3 rounded-full text-white placeholder-gray-500 bg-gray-800/80 focus:outline-none focus:ring-2 focus:ring-green-500 border border-gray-700"
+              />
+              <svg
+                className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-green-500"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
           </div>
 
           {/* Phase 1: Language Folder Cards Grid */}
@@ -542,7 +545,7 @@ function CoursesContent() {
             <div className="mt-12">
               {loadingFolders ? (
                 <div className="flex items-center justify-center py-12">
-                  <div className="w-8 h-8 border-3 border-green-500 border-t-transparent rounded-full animate-spin" />
+                  <div className="w-8 h-8 border-4 border-green-500 border-t-transparent rounded-full animate-spin" />
                 </div>
               ) : (
                 (() => {
@@ -641,33 +644,20 @@ function CoursesContent() {
                         {/* Stats and Action */}
                         <div className="flex items-center justify-between pt-4 border-t border-gray-200 dark:border-gray-700">
                           <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-400">
-                            <span className="flex items-center gap-1">
-                              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                                <path d="M10.894 2.553a.961.961 0 00-1.788 0l-7 140a.955.955 0 001.379 1.007L10 5.45l6.515 8.11a.956.956 0 101.379-1.007l-7-140z" />
+                            <span className="flex items-center gap-1.5 font-medium">
+                              <svg className="w-4 h-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                               </svg>
-                              0
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                                <path fillRule="evenodd" d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z" clipRule="evenodd" />
-                              </svg>
-                              0
+                              {courses.filter(c => c.folderId === (folder._id || folder.id) || (!c.folderId && c.videoLanguage?.toLowerCase() === folder.code.toLowerCase())).length} Workshops
                             </span>
                           </div>
 
-                          <button
-                            className="p-2 bg-green-600 hover:bg-green-700 text-white rounded-full transition-colors"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              setSelectedFolder(folder);
-                              setSelectedLevel('all');
-                              setSearchQuery('');
-                            }}
-                          >
+                          <span className="p-2 bg-green-600 group-hover:bg-green-700 text-white rounded-full transition-colors">
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
                             </svg>
-                          </button>
+                          </span>
                         </div>
                       </div>
                     </button>
@@ -682,36 +672,43 @@ function CoursesContent() {
         </div>
       </section>
 
-      {/* Filter Section (Phase 2 only) */}
-      {selectedFolder && (
-        <section className="py-4 bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 sticky top-0 z-40">
-          <div className="max-w-7xl mx-auto px-4">
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {['all', 'beginner', 'intermediate', 'advanced'].map((level) => (
-                <button
-                  key={level}
-                  onClick={() => setSelectedLevel(level)}
-                  className={`px-5 py-2 rounded-full text-sm font-semibold transition-all ${
-                    selectedLevel === level
-                      ? 'bg-green-600 text-white shadow-md'
-                      : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:border-gray-700'
-                  }`}
-                >
-                  {level === 'all' ? t.allLevels : getLevelLabel(level)}
-                </button>
-              ))}
-            </div>
+      {/* Filter Section (Always visible for All Languages & Inside Folder) */}
+      <section className="py-4 bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-4">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {['all', 'beginner', 'intermediate', 'advanced'].map((level) => (
+              <button
+                key={level}
+                onClick={() => setSelectedLevel(level)}
+                className={`px-5 py-2 rounded-full text-sm font-semibold transition-all ${
+                  selectedLevel === level
+                    ? 'bg-green-600 text-white shadow-md'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:border-gray-700'
+                }`}
+              >
+                {level === 'all' ? t.allLevels : getLevelLabel(level)}
+              </button>
+            ))}
           </div>
-        </section>
-      )}
+        </div>
+      </section>
 
-      {/* Courses Grid (Phase 2 only) */}
-      {selectedFolder && (
+      {/* Courses Grid (Shows all workshops in All Languages & filtered workshops inside folders) */}
       <section className="py-10 flex-grow bg-gray-50 dark:bg-gray-900">
         <div className="max-w-7xl mx-auto px-4">
+          {!selectedFolder && !loading && filteredCourses.length > 0 && (
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
+                {language === 'all' ? 'All Workshops' : `${currentLangInfo.name} Workshops`}
+                <span className="ml-2 text-sm font-normal text-gray-500 dark:text-gray-400">
+                  ({filteredCourses.length})
+                </span>
+              </h2>
+            </div>
+          )}
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20">
-              <div className="w-12 h-12 border-3 border-green-500 border-t-transparent rounded-full animate-spin mb-4" />
+              <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin mb-4" />
               <p className="text-gray-500 dark:text-gray-400">{t.loading}</p>
             </div>
           ) : filteredCourses.length === 0 ? (
@@ -725,14 +722,20 @@ function CoursesContent() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
               <p className="text-lg font-bold text-gray-900 dark:text-white mb-2">Coming Soon!</p>
-              <p className="text-gray-600 dark:text-gray-400">We're preparing amazing workshops in {selectedFolder?.name}</p>
+              <p className="text-gray-600 dark:text-gray-400">
+                {selectedFolder
+                  ? `We're preparing amazing workshops in ${selectedFolder.name}`
+                  : `No workshops found for ${currentLangInfo.name}`}
+              </p>
               <p className="text-sm text-gray-500 dark:text-gray-500 mt-4">Stay tuned for updates!</p>
-              <button
-                onClick={() => handleSelectFolder(null)}
-                className="mt-6 px-6 py-2 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-lg transition-all"
-              >
-                ← Back to All Languages
-              </button>
+              {selectedFolder && (
+                <button
+                  onClick={() => handleSelectFolder(null)}
+                  className="mt-6 px-6 py-2 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-lg transition-all"
+                >
+                  ← Back to All Languages
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -928,7 +931,6 @@ function CoursesContent() {
           )}
         </div>
       </section>
-      )}
 
       <Footer />
       <ShareButton

@@ -139,7 +139,7 @@ const HomePage = () => {
             <div className="order-1 lg:order-2 relative">
               <div className="aspect-[4/5] lg:aspect-auto lg:h-[500px] relative rounded-lg overflow-hidden shadow-xl">
                 <img
-                  src="https://i.postimg.cc/J4zrWKT7/temp-Image6-FKl-H4.avif"
+                  src="/images/site/home-mission.avif"
                   alt="Swar Yoga practice and meditation"
                   className="w-full h-full object-cover"
                   loading="lazy"
@@ -171,7 +171,7 @@ const HomePage = () => {
               className="relative h-48 sm:h-64 md:h-80 rounded-lg overflow-hidden shadow-xl mb-8 sm:mb-10"
             >
               <img
-                src="https://i.postimg.cc/kGRQhYJg/tempImageai7DlM.avif"
+                src="/images/site/home-founder.avif"
                 alt="Swar Yoga Workshops - Ancient Science of Brain Breathing"
                 className="w-full h-full object-cover"
                 loading="lazy"
@@ -284,28 +284,28 @@ const HomePage = () => {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <img
-                src="https://i.postimg.cc/vZ4BFXPF/temp-Image-IIb-JFp.avif"
+                src="/images/site/home-resort.avif"
                 alt="Resort exterior and natural surroundings"
                 className="rounded-lg h-32 sm:h-48 md:h-56 object-cover shadow-lg hover:shadow-xl transition-shadow duration-300"
                 loading="lazy"
                 decoding="async"
               />
               <img
-                src="https://i.postimg.cc/MKmQ9snW/aaa-candal.avif"
+                src="/images/site/home-candle.avif"
                 alt="Yoga studio and meditation spaces"
                 className="rounded-lg h-32 sm:h-48 md:h-56 object-cover mt-4 sm:mt-8 shadow-lg hover:shadow-xl transition-shadow duration-300"
                 loading="lazy"
                 decoding="async"
               />
               <img
-                src="https://i.postimg.cc/5NTZkmTR/temp-Image-Gmbma-U.avif"
+                src="/images/site/home-community.avif"
                 alt="Resort amenities and wellness facilities"
                 className="rounded-lg h-32 sm:h-48 md:h-56 object-cover shadow-lg hover:shadow-xl transition-shadow duration-300"
                 loading="lazy"
                 decoding="async"
               />
               <img
-                src="https://i.postimg.cc/hGJyQCn0/tempImageCNl8Fp.avif"
+                src="/images/site/home-studio.avif"
                 alt="Dining area and organic cuisine"
                 className="rounded-lg h-32 sm:h-48 md:h-56 object-cover mt-4 sm:mt-8 shadow-lg hover:shadow-xl transition-shadow duration-300"
                 loading="lazy"

@@ -24,21 +24,21 @@ const roomTypes = [
   {
     name: 'Deluxe Garden View',
     price: 3500,
-    image: 'https://i.postimg.cc/kMKwW6bW/temp-Imagej-Lsq-Gf.avif',
+    image: '/images/site/resort-1.avif',
     features: ['Garden view', 'King bed', 'Private bathroom', 'Meditation corner'],
     description: 'Peaceful rooms overlooking our organic gardens with mountain views and modern amenities.'
   },
   {
     name: 'Traditional Bamboo House',
     price: 4500,
-    image: 'https://i.postimg.cc/BvXPQ4M6/bamboo-house.avif',
+    image: '/images/site/resort-2.avif',
     features: ['Eco-friendly bamboo construction', 'Traditional design', 'Natural ventilation', 'Authentic experience'],
     description: 'Experience authentic living in our beautifully crafted bamboo houses, blending tradition with comfort.'
   },
   {
     name: 'Premium Mountain View',
     price: 6500,
-    image: 'https://i.postimg.cc/vZ4BFXPF/temp-Image-IIb-JFp.avif',
+    image: '/images/site/home-resort.avif',
     features: ['Panoramic mountain views', 'Spacious balcony', 'Premium furnishing', 'Personal yoga space'],
     description: 'Our finest accommodations with breathtaking mountain vistas and luxury amenities for the ultimate retreat experience.'
   }
@@ -272,22 +272,22 @@ export default function ResortPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <img
-                  src="https://i.postimg.cc/sfpQ2n9p/temp-Imagecc-Gtjl.avif"
+                  src="/images/site/resort-3.avif"
                   alt="Resort main view with yoga pavilion"
                   className="rounded-lg shadow-lg h-40 sm:h-48 object-cover"
                 />
                 <img
-                  src="https://i.postimg.cc/GhhtzbGp/temp-Image-Z4z7-Ws.avif"
+                  src="/images/site/resort-4.avif"
                   alt="Resort dining area"
                   className="rounded-lg shadow-lg h-40 sm:h-48 object-cover mt-0 sm:mt-8"
                 />
                 <img
-                  src="https://i.postimg.cc/gcDz51HB/temp-Image-V1l-Ge1.avif"
+                  src="/images/site/resort-5.avif"
                   alt="Resort accommodation"
                   className="rounded-lg shadow-lg h-40 sm:h-48 object-cover"
                 />
                 <img
-                  src="https://i.postimg.cc/x1Bd0H7k/temp-Imagev-C9dn-H.avif"
+                  src="/images/site/resort-6.avif"
                   alt="Resort wellness facilities"
                   className="rounded-lg shadow-lg h-40 sm:h-48 object-cover mt-0 sm:mt-8"
                 />

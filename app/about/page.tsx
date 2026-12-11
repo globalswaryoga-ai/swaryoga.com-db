@@ -290,7 +290,7 @@ export default function About() {
                 
                 <div className="relative rounded-3xl overflow-hidden shadow-2xl border-4 border-white aspect-[4/5] bg-gray-100">
                   <img
-                    src="https://i.postimg.cc/3RfL08Hc/temp-Image-N5-TSEG.avif"
+                    src="/images/site/about-founder.avif"
                     alt="Yogacharya Mohan Kalburgi - Founder of Swar Yoga"
                     className="w-full h-full object-cover object-top filter brightness-105"
                   />

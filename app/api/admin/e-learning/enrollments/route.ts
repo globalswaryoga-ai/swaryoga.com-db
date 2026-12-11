@@ -200,40 +200,34 @@ export async function GET(request: NextRequest) {
     // List all enrollments
     const userId = request.nextUrl.searchParams.get('userId');
     const courseId = request.nextUrl.searchParams.get('courseId');
+    const search = request.nextUrl.searchParams.get('search')?.trim().toLowerCase() || '';
+    const timeframe = request.nextUrl.searchParams.get('timeframe') || 'all';
+    const monthParam = request.nextUrl.searchParams.get('month') || '';
 
     const page = parseInt(request.nextUrl.searchParams.get('page') || '1');
     const limit = parseInt(request.nextUrl.searchParams.get('limit') || '50');
 
-
     let sql = 'SELECT * FROM course_enrollments_sql WHERE 1=1';
-    let countSql = 'SELECT COUNT(*) as total FROM course_enrollments_sql WHERE 1=1';
     const args: any[] = [];
-    const countArgs: any[] = [];
 
     if (userId) {
       sql += ' AND user_id = ?';
-      countSql += ' AND user_id = ?';
       args.push(userId);
-      countArgs.push(userId);
     }
     if (courseId) {
       sql += ' AND course_id = ?';
-      countSql += ' AND course_id = ?';
       args.push(courseId);
-      countArgs.push(courseId);
     }
 
-    sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
-    args.push(limit, (page - 1) * limit);
+    sql += ' ORDER BY created_at DESC';
 
-    const [listRes, countRes] = await Promise.all([
-      bunnyExecute({ sql, args }),
-      bunnyExecute({ sql: countSql, args: countArgs }),
-    ]);
+    const listRes = await bunnyExecute({ sql, args });
+    const nowDate = new Date();
+    const todayStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+    const weekStart = todayStart - 7 * 24 * 60 * 60 * 1000;
+    const monthStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), 1).getTime();
 
-    const total = Number(countRes.rows[0]?.total) || 0;
-
-    const enrollments = listRes.rows.map((r: any) => {
+    const mappedAll = listRes.rows.map((r: any) => {
       let data: any = {};
       try {
         data = r.data_json ? JSON.parse(String(r.data_json)) : {};
@@ -250,6 +244,45 @@ export async function GET(request: NextRequest) {
         ...data,
       };
     });
+
+    const stats = {
+      all: mappedAll.length,
+      today: 0,
+      week: 0,
+      month: 0,
+    };
+
+    for (const item of mappedAll) {
+      const ts = new Date(item.enrolledAt || 0).getTime();
+      if (!Number.isNaN(ts)) {
+        if (ts >= todayStart) stats.today++;
+        if (ts >= weekStart) stats.week++;
+        if (ts >= monthStart) stats.month++;
+      }
+    }
+
+    let filtered = mappedAll;
+    if (timeframe === 'today') {
+      filtered = filtered.filter((item) => new Date(item.enrolledAt || 0).getTime() >= todayStart);
+    } else if (timeframe === 'week') {
+      filtered = filtered.filter((item) => new Date(item.enrolledAt || 0).getTime() >= weekStart);
+    } else if (timeframe === 'month') {
+      filtered = filtered.filter((item) => new Date(item.enrolledAt || 0).getTime() >= monthStart);
+    }
+    if (monthParam) {
+      filtered = filtered.filter((item) => String(item.enrolledAt || '').startsWith(monthParam));
+    }
+    if (search) {
+      filtered = filtered.filter((item) =>
+        [item.userId, item.name, item.email, item.phone, item.courseName]
+          .filter(Boolean)
+          .some((val) => String(val).toLowerCase().includes(search))
+      );
+    }
+
+    const total = filtered.length;
+    const offset = Math.max(0, (page - 1) * limit);
+    const enrollments = filtered.slice(offset, offset + limit);
 
     return NextResponse.json({
       success: true,
