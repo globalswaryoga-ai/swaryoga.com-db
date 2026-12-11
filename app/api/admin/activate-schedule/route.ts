@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import mongoose from 'mongoose';
 import { sendMessageToMeeting, getMeetingInfo } from '@/lib/zoomBotServiceSimple';
 import { startHetznerStream } from '@/lib/hetznerStreamingIntegration';
+import { listSadhanaSchedules, updateSadhanaSchedule } from '@/lib/bunnySadhanaSchedulerRepository';
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,14 +14,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Connect to MongoDB
-    await mongoose.connect(process.env.MONGODB_URI_MAIN!);
-    const db = mongoose.connection.useDb(process.env.MONGODB_CRM_DB_NAME || 'swaryoga_admin_crm');
-    const SadhanaSchedule = db.models.SadhanaSchedule ||
-      db.model('SadhanaSchedule', new mongoose.Schema({}, { strict: false }));
-
-    // Find schedule by name
-    const schedule = await SadhanaSchedule.findOne({ name: scheduleName });
+    // Find schedule by name in Bunny Database
+    const schedules = await listSadhanaSchedules({});
+    const schedule = schedules.find((s) => s.name === scheduleName) || null;
 
     if (!schedule) {
       return NextResponse.json(
@@ -33,9 +28,9 @@ export async function POST(request: NextRequest) {
     console.log(`[Activate] Found schedule: ${schedule.name}`);
 
     // Activate the schedule
+    await updateSadhanaSchedule(schedule.id, { status: 'active', enableBotAutomation: true });
     schedule.status = 'active';
     schedule.enableBotAutomation = true;
-    await schedule.save();
 
     console.log(`[Activate] ✅ Schedule activated: status=active, enableBotAutomation=true`);
 

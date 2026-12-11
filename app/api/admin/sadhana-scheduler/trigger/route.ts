@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import mongoose from 'mongoose';
 import { sendMessageToMeeting, getMeetingInfo } from '@/lib/zoomBotServiceSimple';
 import { startHetznerStream } from '@/lib/hetznerStreamingIntegration';
+import { getSadhanaSchedule } from '@/lib/bunnySadhanaSchedulerRepository';
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,13 +14,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get schedule from database
-    await mongoose.connect(process.env.MONGODB_URI_MAIN!);
-    const db = mongoose.connection.useDb(process.env.MONGODB_CRM_DB_NAME || 'swaryoga_admin_crm');
-    const SadhanaSchedule = db.models.SadhanaSchedule ||
-      db.model('SadhanaSchedule', new mongoose.Schema({}));
-
-    const schedule = await SadhanaSchedule.findById(scheduleId);
+    // Get schedule from Bunny Database
+    const schedule = await getSadhanaSchedule(scheduleId);
 
     if (!schedule) {
       return NextResponse.json(

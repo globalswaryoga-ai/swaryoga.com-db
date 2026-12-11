@@ -1,8 +1,4 @@
-import { MongoClient, ObjectId } from 'mongodb';
-
-const MONGODB_URI = process.env.MONGODB_URI_MAIN || '';
-const DB_NAME = process.env.MONGODB_CRM_DB_NAME || 'crm_planner';
-const COLLECTION_NAME = 'ritucharya_time_recommendations';
+import { bunnyExecute } from '@/lib/bunnyDatabase';
 
 interface TimeSlotRecommendation {
   time: string;
@@ -13,17 +9,22 @@ interface TimeSlotRecommendation {
 }
 
 interface TimeRecommendationDoc {
-  _id?: ObjectId;
+  _id?: string;
   rituId: string;
   timeSlots: TimeSlotRecommendation[];
-  updatedAt: Date;
-  createdAt: Date;
+  updatedAt: string;
+  createdAt: string;
 }
 
-async function getDb() {
-  const client = new MongoClient(MONGODB_URI);
-  await client.connect();
-  return client.db(DB_NAME);
+async function ensureTimeRecommendationsTable() {
+  await bunnyExecute(`
+    CREATE TABLE IF NOT EXISTS ritucharya_time_recommendations_sql (
+      ritu_id TEXT PRIMARY KEY,
+      time_slots_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
 }
 
 export async function GET(request: Request) {
@@ -31,15 +32,32 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const rituId = searchParams.get('rituId');
 
-    const db = await getDb();
-    const collection = db.collection<TimeRecommendationDoc>(COLLECTION_NAME);
+    await ensureTimeRecommendationsTable();
 
     if (rituId) {
-      const doc = await collection.findOne({ rituId });
-      return Response.json(doc || null);
+      const rs = await bunnyExecute({
+        sql: 'SELECT ritu_id, time_slots_json, created_at, updated_at FROM ritucharya_time_recommendations_sql WHERE ritu_id = ?',
+        args: [rituId],
+      });
+      if (rs.rows.length === 0) return Response.json(null);
+      const row = rs.rows[0];
+      return Response.json({
+        _id: String(row.ritu_id),
+        rituId: String(row.ritu_id),
+        timeSlots: JSON.parse(String(row.time_slots_json || '[]')),
+        createdAt: String(row.created_at),
+        updatedAt: String(row.updated_at),
+      });
     }
 
-    const docs = await collection.find({}).toArray();
+    const rs = await bunnyExecute('SELECT ritu_id, time_slots_json, created_at, updated_at FROM ritucharya_time_recommendations_sql');
+    const docs: TimeRecommendationDoc[] = rs.rows.map((row) => ({
+      _id: String(row.ritu_id),
+      rituId: String(row.ritu_id),
+      timeSlots: JSON.parse(String(row.time_slots_json || '[]')),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    }));
     return Response.json(docs);
   } catch (error) {
     console.error('GET error:', error);
@@ -56,25 +74,22 @@ export async function POST(request: Request) {
       return Response.json({ error: 'Invalid data' }, { status: 400 });
     }
 
-    const db = await getDb();
-    const collection = db.collection<TimeRecommendationDoc>(COLLECTION_NAME);
+    await ensureTimeRecommendationsTable();
+    const now = new Date().toISOString();
 
-    const result = await collection.updateOne(
-      { rituId },
-      {
-        $set: {
-          rituId,
-          timeSlots,
-          updatedAt: new Date(),
-        },
-        $setOnInsert: {
-          createdAt: new Date(),
-        },
-      },
-      { upsert: true }
-    );
+    const existing = await bunnyExecute({
+      sql: 'SELECT 1 FROM ritucharya_time_recommendations_sql WHERE ritu_id = ?',
+      args: [rituId],
+    });
 
-    return Response.json({ success: true, matchedCount: result.matchedCount });
+    await bunnyExecute({
+      sql: `INSERT INTO ritucharya_time_recommendations_sql (ritu_id, time_slots_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(ritu_id) DO UPDATE SET time_slots_json = excluded.time_slots_json, updated_at = excluded.updated_at`,
+      args: [rituId, JSON.stringify(timeSlots), now, now],
+    });
+
+    return Response.json({ success: true, matchedCount: existing.rows.length });
   } catch (error) {
     console.error('POST error:', error);
     return Response.json({ error: 'Failed to save recommendations' }, { status: 500 });

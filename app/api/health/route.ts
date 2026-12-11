@@ -1,13 +1,12 @@
 /**
  * Comprehensive Health Check Endpoint
- * Monitors: MongoDB, WhatsApp Bridge, Environment, Error rates.
+ * Monitors: Bunny Database, WhatsApp Bridge, Hetzner Runtime, Error rates.
  *
  * GET /api/health           — basic health (public)
  * GET /api/health?deep=true — deep check with bridge + error stats (public, cached 30s)
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { connectDB } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,23 +19,6 @@ async function checkBunnyDatabase(): Promise<{ ok: boolean; latencyMs: number; e
       return { ok: false, latencyMs: 0, error: 'Bunny Database not configured' };
     }
     await bunnyExecute('SELECT 1');
-    return { ok: true, latencyMs: Date.now() - start };
-  } catch (err) {
-    return { ok: false, latencyMs: Date.now() - start, error: (err as Error).message };
-  }
-}
-
-async function checkMongoDB(): Promise<{ ok: boolean; latencyMs: number; disabled?: boolean; error?: string }> {
-  const isBunnyOnly = process.env.USE_BUNNY_DATABASE_ONLY === 'true' || process.env.DISABLE_MONGODB === 'true';
-  if (isBunnyOnly) {
-    return { ok: false, latencyMs: 0, disabled: true, error: 'MongoDB connection disabled (Using Bunny Database only)' };
-  }
-  const start = Date.now();
-  try {
-    await connectDB();
-    const mongoose = (await import('mongoose')).default;
-    // Ping the database to measure actual latency
-    await mongoose.connection.db?.admin().ping();
     return { ok: true, latencyMs: Date.now() - start };
   } catch (err) {
     return { ok: false, latencyMs: Date.now() - start, error: (err as Error).message };
@@ -92,27 +74,24 @@ async function getRecentErrorCount(): Promise<{ last1h: number; last24h: number;
 
 export async function GET(request: NextRequest) {
   const deep = request.nextUrl.searchParams.get('deep') === 'true';
-  const isBunnyOnly = process.env.USE_BUNNY_DATABASE_ONLY === 'true' || process.env.DISABLE_MONGODB === 'true';
 
   const health: any = {
     status: 'ok',
     timestamp: new Date().toISOString(),
     uptime: Math.floor(process.uptime()),
-    databaseMode: isBunnyOnly ? 'bunny_only' : 'hybrid',
+    databaseMode: 'bunny_only',
+    hosting: 'hetzner',
     environment: {
       nodeVersion: process.version,
       nextVersion: process.env.NEXT_RUNTIME || 'nodejs',
-      vercel: !!process.env.VERCEL,
-      region: process.env.VERCEL_REGION || 'unknown',
+      region: 'hel1',
     },
     checks: {
       api: true,
       bunnyDatabase: { ok: false, latencyMs: 0 },
-      mongodb: { ok: false, latencyMs: 0 },
     },
     config: {
       hasBunnyDatabaseUrl: !!process.env.BUNNY_DATABASE_URL,
-      hasMongoDBUri: !!(process.env.MONGODB_URI || process.env.MONGODB_URI_MAIN),
       hasJwtSecret: !!process.env.JWT_SECRET,
       hasWhatsAppToken: !!process.env.WHATSAPP_ACCESS_TOKEN,
       hasBridgeUrl: !!(process.env.WHATSAPP_BRIDGE_HTTP_URL || process.env.NEXT_PUBLIC_WHATSAPP_BRIDGE_HTTP_URL || process.env.WHATSAPP_BRIDGE_URL),
@@ -122,17 +101,8 @@ export async function GET(request: NextRequest) {
   // Check Bunny Database
   health.checks.bunnyDatabase = await checkBunnyDatabase();
 
-  // Check MongoDB (or record as disabled if running Bunny only)
-  health.checks.mongodb = await checkMongoDB();
-
-  if (isBunnyOnly) {
-    if (!health.checks.bunnyDatabase.ok) {
-      health.status = 'degraded';
-    }
-  } else {
-    if (!health.checks.mongodb.ok && !health.checks.bunnyDatabase.ok) {
-      health.status = 'degraded';
-    }
+  if (!health.checks.bunnyDatabase.ok) {
+    health.status = 'degraded';
   }
 
   // Deep check: bridge + error counts
@@ -148,8 +118,7 @@ export async function GET(request: NextRequest) {
     if (errors.critical > 0) health.status = 'warning';
     
     // Overall down only if primary database is down and bridge is down
-    const primaryDbDown = isBunnyOnly ? !health.checks.bunnyDatabase.ok : (!health.checks.mongodb.ok && !health.checks.bunnyDatabase.ok);
-    if (primaryDbDown && !bridge.ok) health.status = 'down';
+    if (!health.checks.bunnyDatabase.ok && !bridge.ok) health.status = 'down';
   }
 
   // Memory usage (basic)

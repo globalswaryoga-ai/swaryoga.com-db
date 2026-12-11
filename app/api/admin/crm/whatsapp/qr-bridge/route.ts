@@ -106,24 +106,32 @@ function getWhatsAppMessage() {
   return getQrWhatsAppMessage();
 }
 
-const mongoose = {
-  connection: {
-    getClient: () => ({
-      db: (dbName?: string) => ({
-        collection: (colName?: string) => ({
-          insertOne: async (doc: any) => {
-            await bunnyExecute({
-              sql: 'INSERT INTO qr_message_queue_sql (user_id, session_key, tenant_id, "to", message, type, url, status, send_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)',
-              args: [
-                doc.userId, doc.sessionKey, doc.tenantId, doc.to, doc.message, doc.type || 'text', doc.url || null, doc.status || 'pending', doc.sendAt
-              ]
-            });
-          }
-        })
-      })
-    })
-  }
-};
+async function queueQrMessageToBunny(doc: {
+  userId: string;
+  sessionKey: string;
+  tenantId: string;
+  to: string;
+  message: string;
+  type?: string;
+  url?: string | null;
+  status?: string;
+  sendAt: Date;
+}) {
+  await bunnyExecute({
+    sql: 'INSERT INTO qr_message_queue_sql (user_id, session_key, tenant_id, "to", message, type, url, status, send_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)',
+    args: [
+      doc.userId,
+      doc.sessionKey,
+      doc.tenantId,
+      doc.to,
+      doc.message,
+      doc.type || 'text',
+      doc.url || null,
+      doc.status || 'pending',
+      doc.sendAt,
+    ],
+  });
+}
 import { verifyToken } from '@/lib/auth';
 import { isSuperAdmin as checkSuperAdmin } from '@/lib/crm-handlers';
 import { logApiError } from '@/lib/error-logger';
@@ -169,8 +177,6 @@ export const dynamic = 'force-dynamic';
  */
 
 const { url: FALLBACK_BRIDGE_URL, secret: FALLBACK_BRIDGE_SECRET } = getWhatsAppBridgeConfig();
-const AUTH_COLLECTION = 'baileys_auth_state';
-const AUTH_DB_NAME = process.env.MONGODB_CRM_DB_NAME || 'swaryoga_admin_crm';
 
 // Mark as dynamic (uses request.nextUrl for query parameters)
 // Allow large media payloads (base64 encoded images/videos up to 50MB)
@@ -1105,11 +1111,9 @@ export async function POST(req: NextRequest) {
     // ── TIME GUARD: Queue /send and /reply after 10:30 PM or before 5:00 AM IST ──
     if ((decodedPath === '/send' || decodedPath === '/reply') && !isQRSendAllowed()) {
       try {
-        // Save to queue — will auto-send at 5 AM
+        // Save to Bunny queue — will auto-send at 5 AM
         const sendAt = getNext5AMIST();
-        const queueDb = mongoose.connection.getClient().db(process.env.MONGODB_CRM_DB_NAME || 'swaryoga_admin_crm');
-        const queueCol = queueDb.collection('qr_message_queue');
-        await queueCol.insertOne({
+        await queueQrMessageToBunny({
           userId,
           sessionKey: bridgeSessionId,
           tenantId: resolved.tenantId || bridgeSessionId,
@@ -1119,7 +1123,6 @@ export async function POST(req: NextRequest) {
           url: body?.url || null,
           status: 'pending',
           sendAt,
-          createdAt: new Date(),
         });
         const sendAtIST = new Date(sendAt.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
         const timeStr = `${String(sendAtIST.getHours()).padStart(2,'0')}:${String(sendAtIST.getMinutes()).padStart(2,'0')} IST`;

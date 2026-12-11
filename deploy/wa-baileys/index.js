@@ -5,7 +5,7 @@
  * Each session is isolated by a production session key (preferably the 7-digit
  * permanentTenantId sent via x-session-key / x-tenant-id), while the CRM app
  * user stays available separately in x-user-id for auditing and webhooks.
- * Auth state per user stored in MongoDB with userId prefix.
+ * Auth state per user stored in Bunny Database (Edge SQL) with sessionKey prefix.
  * 
  * Endpoints — all require x-bridge-secret header.
  * Session isolation prefers x-session-key (or x-tenant-id), while x-user-id
@@ -46,7 +46,6 @@ const {
 } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const QRCode = require('qrcode');
-const { MongoClient } = require('mongodb');
 const { createClient } = require('@libsql/client');
 const fs = require('fs');
 const mime = require('mime-types');
@@ -55,11 +54,8 @@ const mime = require('mime-types');
 const PORT = parseInt(process.env.PORT || '3333', 10);
 const BRIDGE_SECRET = (process.env.BRIDGE_SECRET || process.env.WHATSAPP_BRIDGE_SECRET || 'swar-bridge-secret-2024').trim();
 const WEBHOOK_URL = (process.env.WEBHOOK_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://swaryoga.com').trim().replace(/\/$/, '');
-const MONGODB_URI = process.env.MONGODB_URI || process.env.MONGODB_URI_MAIN || '';
 const BUNNY_DATABASE_URL = process.env.BUNNY_DATABASE_URL || '';
 const BUNNY_DATABASE_AUTH_TOKEN = process.env.BUNNY_DATABASE_AUTH_TOKEN || '';
-const AUTH_COLLECTION = 'baileys_auth_state';
-const AUTH_DB_NAME = process.env.MONGODB_CRM_DB_NAME || 'swaryoga_admin_crm';
 const MAX_SESSIONS = 1000;
 const SESSION_IDLE_TIMEOUT = 24 * 60 * 60 * 1000; // 24h — cleanup idle sessions
 const SESSION_CLEANUP_INTERVAL = 60 * 60 * 1000;  // Check every 1h
@@ -85,32 +81,6 @@ function getBunnyClient() {
   });
   console.log('[BUNNY] Connected (singleton)');
   return bunnyClient;
-}
-
-// ── MongoDB Singleton ───────────────────────────────────────────────────
-let mongoClient = null;
-async function getMongoClient() {
-  if (mongoClient) {
-    try {
-      await mongoClient.db('admin').command({ ping: 1 });
-      return mongoClient;
-    } catch (error) {
-      console.warn('[MONGO] Cached client is unusable; reconnecting:', error.message);
-      try { await mongoClient.close(); } catch {}
-      mongoClient = null;
-    }
-  }
-  if (!MONGODB_URI) return null;
-  const nextClient = new MongoClient(MONGODB_URI, { maxPoolSize: 10, serverSelectionTimeoutMS: 10000 });
-  try {
-    await nextClient.connect();
-    mongoClient = nextClient;
-    console.log('[MONGO] Connected (singleton)');
-    return mongoClient;
-  } catch (error) {
-    try { await nextClient.close(); } catch {}
-    throw error;
-  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -494,59 +464,6 @@ async function loadChatsFromDB(session) {
   } catch (err) {
     console.error(`[${session.userId}] Failed to load chats from BunnyDB:`, err.message);
   }
-
-  // 2. Fallback to MongoDB
-  if (!MONGODB_URI) return;
-  try {
-    const client = await getMongoClient();
-    if (!client) return;
-    const db = client.db(AUTH_DB_NAME);
-    const col = db.collection('whatsapp_messages');
-    const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-
-    // Try to load only this user's messages if ownerId field exists
-    const filter = {
-      provider: { $in: ['whatsapp_web_bridge', 'whatsapp_qr', null] },
-      sentAt: { $gte: cutoff },
-    };
-    // Only load messages that belong to this specific user
-    if (session.ownerUserId !== 'default') {
-      filter.$or = [
-        { bridgeUserId: session.ownerUserId },
-        { ownerId: session.ownerUserId },
-      ];
-    }
-
-    const docs = await col.find(filter).sort({ sentAt: 1 }).limit(2000).toArray();
-    chatCount = 0; msgCount = 0;
-
-    for (const doc of docs) {
-      const phone = (doc.phoneNumber || '').replace(/\\D/g, '');
-      if (!phone || phone.length < 10) continue;
-      const jid = `${phone}@s.whatsapp.net`;
-      const isFromMe = doc.direction === 'outbound';
-      const ts = doc.sentAt ? new Date(doc.sentAt).toISOString() : new Date().toISOString();
-      if (!session.chatMap.has(jid)) chatCount++;
-      session.chatMap.set(jid, { id: jid, name: doc.senderDisplayName || phone, isGroup: false, unreadCount: 0, lastMessageTime: ts });
-      const msgEntry = {
-        id: doc.waMessageId || String(doc._id),
-        from: phone, fromMe: isFromMe,
-        text: doc.messageContent || (doc.media?.kind ? `[${doc.media.kind}]` : ''),
-        type: doc.media?.kind || doc.messageType || 'text',
-        timestamp: doc.sentAt ? Math.floor(new Date(doc.sentAt).getTime() / 1000) : 0,
-        status: doc.status, hasMedia: doc.hasMedia || !!doc.media?.url,
-        mediaUrl: doc.media?.url || null, mediaMimetype: doc.media?.mimeType || null, mediaFileName: doc.media?.fileName || null,
-      };
-      if (!session.messageMap.has(jid)) session.messageMap.set(jid, []);
-      const arr = session.messageMap.get(jid);
-      arr.push(msgEntry);
-      if (arr.length > MAX_MSGS_PER_CHAT) arr.shift();
-      msgCount++;
-    }
-    console.log(`[${session.userId}] Hydrated ${chatCount} chats, ${msgCount} messages from MongoDB`);
-  } catch (err) {
-    console.error(`[${session.userId}] Failed to load chats from MongoDB:`, err.message);
-  }
 }
 
 // ── Webhook Forwarding ──────────────────────────────────────────────────
@@ -636,11 +553,36 @@ async function fetchMediaBuffer(url) {
 // ═══════════════════════════════════════════════════════════════════════
 // BUNNY DB AUTH STATE — per user
 // ═══════════════════════════════════════════════════════════════════════
+async function clearSessionAuthState(prefixes) {
+  const uniquePrefixes = Array.from(new Set((prefixes || []).filter(Boolean)));
+  if (uniquePrefixes.length === 0) return;
+
+  const client = getBunnyClient();
+  if (client) {
+    for (const prefix of uniquePrefixes) {
+      await client.execute({
+        sql: 'DELETE FROM baileys_auth_state_sql WHERE key LIKE ?',
+        args: [`${prefix}:%`]
+      });
+    }
+    console.log(`[AUTH] Cleared BunnyDB auth for prefixes: ${uniquePrefixes.join(', ')}`);
+  }
+
+  for (const prefix of uniquePrefixes) {
+    const authDir = path.join(__dirname, '.auth', prefix);
+    try {
+      if (fs.existsSync(authDir)) fs.rmSync(authDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
 async function useBunnyDatabaseAuthState(sessionKey, ownerUserId = sessionKey) {
   const client = getBunnyClient();
   if (!client) {
-    console.log(`[${ownerUserId}][AUTH] No BunnyDB — falling back to MongoDB...`);
-    return useMongoDBAuthState(sessionKey, ownerUserId);
+    console.log(`[${ownerUserId}][AUTH] No BunnyDB — using file-based auth for session ${sessionKey}`);
+    const authDir = path.join(__dirname, '.auth', sessionKey);
+    if (!fs.existsSync(authDir)) fs.mkdirSync(authDir, { recursive: true });
+    return useMultiFileAuthState(authDir);
   }
 
   console.log(`[${ownerUserId}][AUTH] Using BunnyDB-backed auth state for session ${sessionKey}`);
@@ -733,109 +675,6 @@ async function useBunnyDatabaseAuthState(sessionKey, ownerUserId = sessionKey) {
       }
     },
     saveCreds: async () => {
-      await writeData('creds', creds);
-    }
-  };
-}
-
-// ═══════════════════════════════════════════════════════════════════════
-// MONGODB AUTH STATE — per user (keys prefixed with userId)
-// ═══════════════════════════════════════════════════════════════════════
-async function useMongoDBAuthState(sessionKey, ownerUserId = sessionKey) {
-  const client = await getMongoClient();
-  if (!client) {
-    console.log(`[${ownerUserId}][AUTH] No MongoDB — using file-based auth for session ${sessionKey}`);
-    const authDir = path.join(__dirname, '.auth', sessionKey);
-    if (!fs.existsSync(authDir)) fs.mkdirSync(authDir, { recursive: true });
-    return useMultiFileAuthState(authDir);
-  }
-
-  console.log(`[${ownerUserId}][AUTH] Using MongoDB-backed auth state for session ${sessionKey}`);
-  const db = client.db(AUTH_DB_NAME);
-  const collection = db.collection(AUTH_COLLECTION);
-  await collection.createIndex({ key: 1 }, { unique: true }).catch(() => {});
-
-  const keyPrefix = `${sessionKey}:`;
-  const legacyKeyPrefix = ownerUserId && ownerUserId !== sessionKey ? `${ownerUserId}:` : null;
-
-  function convertBinaryToBuffer(obj) {
-    if (!obj || typeof obj !== 'object') return obj;
-    if (obj._bsontype === 'Binary' || (obj.constructor && obj.constructor.name === 'Binary')) {
-      return Buffer.from(obj.buffer || obj.value(true));
-    }
-    if (Buffer.isBuffer(obj) || obj instanceof Uint8Array) return obj;
-    if (Array.isArray(obj)) return obj.map(convertBinaryToBuffer);
-    const result = {};
-    for (const [k, v] of Object.entries(obj)) {
-      result[k] = convertBinaryToBuffer(v);
-    }
-    return result;
-  }
-
-  const readData = async (key) => {
-    let doc = await collection.findOne({ key: `${keyPrefix}${key}` });
-    if (!doc?.value && legacyKeyPrefix) {
-      const legacyDoc = await collection.findOne({ key: `${legacyKeyPrefix}${key}` });
-      if (legacyDoc?.value) {
-        await collection.updateOne(
-          { key: `${keyPrefix}${key}` },
-          {
-            $set: {
-              key: `${keyPrefix}${key}`,
-              value: legacyDoc.value,
-              updatedAt: new Date(),
-              migratedFrom: `${legacyKeyPrefix}${key}`,
-            },
-          },
-          { upsert: true }
-        ).catch(() => {});
-        doc = legacyDoc;
-      }
-    }
-    if (!doc?.value) return null;
-    return convertBinaryToBuffer(doc.value);
-  };
-
-  const writeData = async (key, value) => {
-    await collection.updateOne(
-      { key: `${keyPrefix}${key}` },
-      { $set: { key: `${keyPrefix}${key}`, value, updatedAt: new Date() } },
-      { upsert: true }
-    );
-  };
-
-  const removeData = async (key) => {
-    await collection.deleteOne({ key: `${keyPrefix}${key}` });
-  };
-
-  const creds = await readData('creds') || initAuthCreds();
-
-  return {
-    state: {
-      creds,
-      keys: {
-        get: async (type, ids) => {
-          const result = {};
-          for (const id of ids) {
-            const val = await readData(`${type}-${id}`);
-            if (val) result[id] = val;
-          }
-          return result;
-        },
-        set: async (data) => {
-          for (const [type, entries] of Object.entries(data)) {
-            for (const [id, value] of Object.entries(entries)) {
-              if (value) await writeData(`${type}-${id}`, value);
-              else await removeData(`${type}-${id}`);
-            }
-          }
-        }
-      }
-    },
-    saveCreds: async () => {
-      // Baileys mutates the `creds` object supplied in `state`. Persist that
-      // exact live object on every creds.update so a PM2/VPS restart can resume
-      // the linked device without asking for another QR scan.
       await writeData('creds', creds);
     }
   };
@@ -1004,17 +843,11 @@ async function startSocket(sessionKey, ownerUserId = sessionKey, tenantId = null
           session.clearReconnectTimer();
           session.reconnectTimer = setTimeout(() => { session.isStarting = false; startSocket(session.sessionKey, session.ownerUserId, session.tenantId); }, delay);
         } else if (statusCode === DisconnectReason.loggedOut) {
-          console.log(`[${session.ownerUserId}] Logged out session ${session.sessionKey} — clearing auth`);
+          console.log(`[${session.ownerUserId}] Logged out session ${session.sessionKey} — clearing Bunny auth`);
           try {
-            const client = await getMongoClient();
-            if (client) {
-              const authPrefixes = [session.sessionKey];
-              if (session.ownerUserId && session.ownerUserId !== session.sessionKey) authPrefixes.push(session.ownerUserId);
-              await client.db(AUTH_DB_NAME).collection(AUTH_COLLECTION).deleteMany({
-                key: { $regex: `^(${authPrefixes.map(escapeRegex).join('|')}):` },
-              });
-              console.log(`[${session.ownerUserId}] Cleared MongoDB auth for session ${session.sessionKey}`);
-            }
+            const authPrefixes = [session.sessionKey];
+            if (session.ownerUserId && session.ownerUserId !== session.sessionKey) authPrefixes.push(session.ownerUserId);
+            await clearSessionAuthState(authPrefixes);
           } catch (e) { console.error(`[${session.ownerUserId}] Auth clear failed:`, e.message); }
           session.retryCount = 0;
           session.clearReconnectTimer();
@@ -2066,16 +1899,10 @@ app.post('/logout', async (req, res) => {
       try { session.sock.ev.removeAllListeners(); session.sock.end(undefined); } catch {}
       session.sock = null;
     }
-    // Clear auth from DB — only this user's keys
+    // Clear auth from Bunny DB — only this user's keys
     try {
-      const client = await getMongoClient();
-      if (client) {
-        const prefixes = getAuthPrefixesForRequest(req);
-        await client.db(AUTH_DB_NAME).collection(AUTH_COLLECTION).deleteMany({
-          key: { $regex: `^(${prefixes.map(escapeRegex).join('|')}):` },
-        });
-        console.log(`[${req.userId}] Cleared auth from MongoDB for prefixes: ${prefixes.join(', ')}`);
-      }
+      const prefixes = getAuthPrefixesForRequest(req);
+      await clearSessionAuthState(prefixes);
     } catch (e) { console.error(`[${req.userId}] Auth clear failed:`, e.message); }
     session.connectionState = 'disconnected';
     session.phoneInfo = null;
@@ -2091,6 +1918,7 @@ app.post('/logout', async (req, res) => {
 app.post('/reconnect', async (req, res) => {
   const session = getSessionForRequest(req);
   try {
+    const wasLoggedOut = session.connectionState === 'logged_out';
     session.intentionalDisconnect = false;
     session.clearReconnectTimer();
     session.connectionState = 'connecting';
@@ -2104,6 +1932,9 @@ app.post('/reconnect', async (req, res) => {
     session.qrCode = null;
     session.qrBase64 = null;
     session.isStarting = false;
+    if (wasLoggedOut) {
+      await clearSessionAuthState(getAuthPrefixesForRequest(req)).catch(() => {});
+    }
     setTimeout(() => startSessionForRequest(req), 500);
     res.json({ ok: true, message: 'Reconnecting...' });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -2552,7 +2383,6 @@ process.on('SIGINT', async () => {
     console.log(`[SHUTDOWN] Cleaning up session: ${uid}`);
     session.destroy();
   }
-  if (mongoClient) try { await mongoClient.close(); } catch {}
   process.exit(0);
 });
 
@@ -2561,6 +2391,5 @@ process.on('SIGTERM', async () => {
   for (const [uid, session] of sessions) {
     session.destroy();
   }
-  if (mongoClient) try { await mongoClient.close(); } catch {}
   process.exit(0);
 });

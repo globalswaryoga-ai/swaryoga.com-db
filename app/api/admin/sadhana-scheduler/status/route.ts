@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
-import mongoose from 'mongoose';
 import { getSadhanaSchedulerStatus } from '@/lib/sadhanaSchedulerServiceV2';
+import { listSadhanaSchedules } from '@/lib/bunnySadhanaSchedulerRepository';
 
 // Store logs in memory (in production, use database)
 let schedulerLogs: any[] = [];
@@ -19,15 +19,13 @@ export async function GET(request: NextRequest): Promise<Response> {
     // Check scheduler status
     const status = getSadhanaSchedulerStatus();
 
-    // Get active schedules count
+    // Get active schedules count from Bunny Database
     let activeSchedules = 0;
     try {
-      await mongoose.connect(process.env.MONGODB_URI_MAIN!);
-      const db = mongoose.connection.useDb(process.env.MONGODB_CRM_DB_NAME || 'swaryoga_admin_crm');
-      const SadhanaSchedule = db.models.SadhanaSchedule || db.model('SadhanaSchedule', new mongoose.Schema({}));
-      activeSchedules = await SadhanaSchedule.countDocuments({ status: 'active', enableBotAutomation: true });
+      const schedules = await listSadhanaSchedules({ status: 'active' });
+      activeSchedules = schedules.filter((s) => s.enableBotAutomation).length;
     } catch (error) {
-      console.error('[Status API] MongoDB error:', error);
+      console.error('[Status API] Bunny DB error:', error);
     }
 
     // Calculate uptime (from last restart)

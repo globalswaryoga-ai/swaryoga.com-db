@@ -1,27 +1,26 @@
-import { MongoClient, ObjectId } from 'mongodb';
 import { NextRequest, NextResponse } from 'next/server';
-
-const mongoUri = process.env.MONGODB_URI_MAIN || '';
-const dbName = process.env.MONGODB_CRM_DB_NAME || 'swaryoga_admin_crm';
-
-async function getDatabase() {
-  const client = new MongoClient(mongoUri);
-  await client.connect();
-  return client.db(dbName);
-}
+import { bunnyExecute } from '@/lib/bunnyDatabase';
 
 export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    const db = await getDatabase();
+    await bunnyExecute(`
+      CREATE TABLE IF NOT EXISTS ritucharya_variations_sql (
+        id TEXT PRIMARY KEY,
+        data_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT
+      )
+    `);
 
-    const result = await db.collection('ritucharya_variations').deleteOne({
-      _id: new ObjectId(params.id),
+    const result = await bunnyExecute({
+      sql: 'DELETE FROM ritucharya_variations_sql WHERE id = ?',
+      args: [String(params.id)],
     });
 
-    if (result.deletedCount === 0) {
+    if (result.rowsAffected === 0) {
       return NextResponse.json({ error: 'Variation not found' }, { status: 404 });
     }
 

@@ -95,29 +95,42 @@ export function ConnectionTab({
       )}
 
       {/* ── Not connected, no QR to show ──
-          Covers every non-connected state without a QR, not just 'disconnected'.
-          'qr_expired' in particular used to fall through every branch, leaving
-          the user told to click Reconnect on a screen that rendered no such
-          button. */}
-      {!isConnected && !qrData && connState !== 'connecting' && (
+          Covers every non-connected state without a QR ('connecting',
+          'qr_expired', 'logged_out', 'disconnected') so the user always
+          has a clear status card and a working Reconnect button. */}
+      {!isConnected && !qrData && (
         <div className="bg-white rounded-2xl shadow-lg border p-10 text-center max-w-lg mx-auto">
-          <div className="w-20 h-20 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-5">
-            <WifiOff className="w-10 h-10 text-red-300" />
+          <div className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-5 ${connState === 'connecting' ? 'bg-amber-50' : 'bg-red-50'}`}>
+            {connState === 'connecting' ? (
+              <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
+            ) : (
+              <WifiOff className="w-10 h-10 text-red-300" />
+            )}
           </div>
           <h2 className="text-xl font-bold text-gray-800 mb-2">
-            {connState === 'qr_expired' ? 'QR Code Expired' : 'WhatsApp Not Connected'}
+            {connState === 'qr_expired'
+              ? 'QR Code Expired'
+              : connState === 'connecting'
+                ? 'Connecting WhatsApp Session...'
+                : 'WhatsApp Not Connected'}
           </h2>
           <p className="text-sm text-gray-500 mb-6">
             {connState === 'qr_expired'
               ? 'Pairing stopped after the QR went unscanned several times — this is deliberate, since repeated pairing attempts can get the number restricted. Click below for a fresh code, and have your phone ready to scan.'
-              : 'The bridge service may not be running, or your session has expired.'}
+              : connState === 'connecting'
+                ? 'Waiting for the WhatsApp bridge to generate a QR code. This usually takes 2–5 seconds. Click Reconnect if it persists.'
+                : 'The bridge service may not be running, or your session has expired.'}
           </p>
           <button
             onClick={handleReconnect}
             className="px-8 py-3 bg-green-600 text-white rounded-xl hover:bg-green-700 transition font-semibold text-sm inline-flex items-center gap-2 shadow-md shadow-green-200"
           >
             <RefreshCw className="w-4 h-4" />
-            {connState === 'qr_expired' ? 'Get a Fresh QR Code' : 'Try Reconnect'}
+            {connState === 'qr_expired'
+              ? 'Get a Fresh QR Code'
+              : connState === 'connecting'
+                ? 'Reconnect / Refresh QR'
+                : 'Try Reconnect'}
           </button>
           <div className="mt-8 p-4 bg-gray-50 rounded-xl text-left text-xs text-gray-500">
             {connState === 'qr_expired' ? (

@@ -1,25 +1,24 @@
 import { NextResponse } from 'next/server';
-import mongoose from 'mongoose';
+import { bunnyExecute, isBunnyDatabaseConfigured } from '@/lib/bunnyDatabase';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const mongoStatus = mongoose.connection.readyState;
-    const statusMap = {
-      0: 'Disconnected',
-      1: 'Connected',
-      2: 'Connecting',
-      3: 'Disconnecting'
-    };
-
-    const connectionStatus = statusMap[mongoStatus as keyof typeof statusMap] || 'Unknown';
+    const configured = isBunnyDatabaseConfigured();
+    let bunnyOk = false;
+    if (configured) {
+      await bunnyExecute('SELECT 1');
+      bunnyOk = true;
+    }
 
     return NextResponse.json({
-      success: true,
+      success: bunnyOk,
       timestamp: new Date().toISOString(),
-      mongodb: {
-        status: connectionStatus,
-        readyState: mongoStatus,
-        database: process.env.MONGODB_URI?.includes('swarYogaDB') ? 'swarYogaDB' : 'Unknown'
+      databaseMode: 'bunny_only',
+      hosting: 'hetzner',
+      bunnyDatabase: {
+        status: bunnyOk ? 'Connected' : 'Not configured',
       },
       environment: {
         nodeEnv: process.env.NODE_ENV,
@@ -31,7 +30,9 @@ export async function GET() {
     return NextResponse.json({
       success: false,
       error: errorMsg,
-      mongodb: {
+      databaseMode: 'bunny_only',
+      hosting: 'hetzner',
+      bunnyDatabase: {
         status: 'Error',
         error: errorMsg
       }
