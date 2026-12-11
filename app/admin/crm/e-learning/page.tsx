@@ -68,6 +68,15 @@ interface Course {
   order?: number;
 }
 
+const getCourseTitle = (course: Course): string => {
+  const content = (course.content || {}) as Record<string, { title?: string }>;
+  const langKey = (course as any).videoLanguage;
+  if (langKey && content[langKey]?.title) return content[langKey].title!;
+  if (content.en?.title) return content.en.title;
+  const anyTitle = Object.values(content).find((v) => v && typeof v.title === 'string' && v.title.trim())?.title;
+  return anyTitle || course.slug;
+};
+
 export default function ELearningPage() {
   const router = useRouter();
   const token = useAuth();
@@ -86,6 +95,8 @@ export default function ELearningPage() {
   const [loadingFolders, setLoadingFolders] = useState(false);
   const [copiedFormLink, setCopiedFormLink] = useState(false);
   const [reorderingCourseId, setReorderingCourseId] = useState<string | null>(null);
+  const [togglingPublishId, setTogglingPublishId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
 
   // Check superadmin status
   useEffect(() => {
@@ -154,7 +165,15 @@ export default function ELearningPage() {
       const data = await res.json();
 
       if (data.success) {
-        setLanguageFolders(data.folders || []);
+        const folders = data.folders || [];
+        setLanguageFolders(folders);
+        if (typeof window !== 'undefined') {
+          const urlFolderId = new URLSearchParams(window.location.search).get('folderId');
+          if (urlFolderId) {
+            const match = folders.find((f: any) => f._id === urlFolderId || f.id === urlFolderId);
+            if (match) setSelectedFolder(match);
+          }
+        }
       }
     } catch (err) {
       console.error('Error fetching language folders:', err);
@@ -183,8 +202,10 @@ export default function ELearningPage() {
   }, [token, selectedFolder, fetchCourses]);
 
   const togglePublish = async (course: Course) => {
-    if (!token) return;
-    
+    if (!token || togglingPublishId === course._id) return;
+
+    const nextPublished = !course.isPublished;
+    setTogglingPublishId(course._id);
     try {
       const res = await fetch('/api/admin/recorded-courses', {
         method: 'PUT',
@@ -194,17 +215,23 @@ export default function ELearningPage() {
         },
         body: JSON.stringify({
           courseId: course._id,
-          isPublished: !course.isPublished,
+          isPublished: nextPublished,
         }),
       });
-      
-      if (res.ok) {
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
         setCourses(prev =>
-          prev.map(c => c._id === course._id ? { ...c, isPublished: !c.isPublished } : c)
+          prev.map(c => c._id === course._id ? { ...c, isPublished: data.course?.isPublished ?? nextPublished } : c)
         );
+      } else {
+        alert('❌ Failed to update status: ' + (data.error || `HTTP ${res.status}`));
       }
     } catch (err) {
       console.error('Toggle publish error:', err);
+      alert('❌ Network error while updating status');
+    } finally {
+      setTogglingPublishId(null);
     }
   };
 
@@ -379,7 +406,13 @@ export default function ELearningPage() {
             </button>
             {selectedFolder && (
               <button
-                onClick={() => setSelectedFolder(null)}
+                onClick={() => {
+                  setSelectedFolder(null);
+                  setStatusFilter('all');
+                  if (typeof window !== 'undefined') {
+                    window.history.replaceState(null, '', '/admin/crm/e-learning');
+                  }
+                }}
                 className="flex items-center gap-2 px-3 sm:px-5 py-2 sm:py-2.5 bg-gray-700 hover:bg-gray-600 text-white font-semibold rounded-lg transition-colors text-sm"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -456,7 +489,13 @@ export default function ELearningPage() {
               <div key={folder._id} className="group relative bg-gray-900/50 rounded-xl border border-gray-800 overflow-hidden hover:border-green-600 hover:bg-gray-900 transition-all cursor-pointer">
                 {/* Clickable Thumbnail Area */}
                 <button
-                  onClick={() => setSelectedFolder(folder)}
+                  onClick={() => {
+                    setSelectedFolder(folder);
+                    setStatusFilter('all');
+                    if (typeof window !== 'undefined') {
+                      window.history.replaceState(null, '', `/admin/crm/e-learning?folderId=${encodeURIComponent(folder._id)}`);
+                    }
+                  }}
                   className="w-full block"
                 >
                   <div className="relative h-40 bg-gradient-to-br from-green-950 via-gray-900 to-green-900 overflow-hidden flex items-center justify-center">
@@ -554,7 +593,32 @@ export default function ELearningPage() {
           </button>
         </div>
       ) : (
-        <div className="bg-gray-900/50 rounded-2xl border border-gray-800 overflow-x-auto">
+        <div className="space-y-4">
+          {/* Status Filter Bar (All / Published / Draft) */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              {([
+                { key: 'all', label: 'All', count: courses.length },
+                { key: 'published', label: 'Published', count: courses.filter(c => c.isPublished).length },
+                { key: 'draft', label: 'Draft', count: courses.filter(c => !c.isPublished).length },
+              ] as const).map((tabItem) => (
+                <button
+                  key={tabItem.key}
+                  onClick={() => setStatusFilter(tabItem.key)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
+                    statusFilter === tabItem.key
+                      ? 'bg-green-500/20 text-green-400 border-green-500/40'
+                      : 'bg-gray-900/60 text-gray-400 border-gray-800 hover:text-white hover:border-gray-700'
+                  }`}
+                >
+                  {tabItem.label} ({tabItem.count})
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-gray-500">Click Status pill to toggle Draft / Published</p>
+          </div>
+
+          <div className="bg-gray-900/50 rounded-2xl border border-gray-800 overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-900/80 border-b border-gray-800">
               <tr>
@@ -568,7 +632,11 @@ export default function ELearningPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-800">
-              {courses.map((course, index) => (
+              {courses
+                .filter((course) => statusFilter === 'all' ? true : statusFilter === 'published' ? course.isPublished : !course.isPublished)
+                .map((course) => {
+                const index = courses.findIndex((c) => c._id === course._id);
+                return (
                 <tr key={course._id} className="hover:bg-gray-800/50 transition-colors">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
@@ -583,7 +651,7 @@ export default function ELearningPage() {
                       </div>
                       <div>
                         <p className="font-medium text-white">
-                          {course.content?.en?.title || course.slug}
+                          {getCourseTitle(course)}
                         </p>
                         <p className="text-sm text-gray-500">{course.slug}</p>
                       </div>
@@ -638,13 +706,20 @@ export default function ELearningPage() {
                   <td className="px-6 py-4">
                     <button
                       onClick={() => togglePublish(course)}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full transition-colors ${
+                      disabled={togglingPublishId === course._id}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full transition-colors disabled:opacity-60 ${
                         course.isPublished
                           ? 'bg-green-500/20 text-green-400 border border-green-500/30 hover:bg-green-500/30'
                           : 'bg-gray-700/50 text-gray-400 border border-gray-600 hover:bg-gray-700'
                       }`}
                     >
-                      {course.isPublished ? <Eye size={12} /> : <EyeOff size={12} />}
+                      {togglingPublishId === course._id ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : course.isPublished ? (
+                        <Eye size={12} />
+                      ) : (
+                        <EyeOff size={12} />
+                      )}
                       {course.isPublished ? 'Published' : 'Draft'}
                     </button>
                   </td>
@@ -686,7 +761,7 @@ export default function ELearningPage() {
                         <Video size={18} />
                       </Link>
                       <Link
-                        href={`/admin/crm/e-learning/${course._id}/edit`}
+                        href={`/admin/crm/e-learning/${course._id}/edit${selectedFolder?._id ? `?folderId=${encodeURIComponent(selectedFolder._id)}` : ''}`}
                         className="p-2 hover:bg-yellow-500/20 text-yellow-400 rounded-lg transition-colors"
                         title="Edit Course"
                       >
@@ -709,9 +784,11 @@ export default function ELearningPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
       </>
@@ -773,13 +850,13 @@ export default function ELearningPage() {
 }
 
 function DuplicateCourseModal({ token, course, folderId, onClose, onCreated }: { token: string; course: Course; folderId: string | null; onClose: () => void; onCreated: () => void }) {
-  const [title, setTitle] = useState(`${course.content?.en?.title || course.slug} (Copy)`);
+  const [title, setTitle] = useState(`${getCourseTitle(course)} (Copy)`);
   const [slug, setSlug] = useState(`${course.slug}-copy`);
   const [description, setDescription] = useState(course.content?.en?.description || '');
   const [level, setLevel] = useState(course.level || 'beginner');
-  const [language, setLanguage] = useState('en');
+  const [language, setLanguage] = useState((course as any).videoLanguage || 'en');
   const [showLanguageDropdown, setShowLanguageDropdown] = useState(false);
-  const [totalVideos, setTotalVideos] = useState(String(course.videoCount || 0));
+  const [totalVideos, setTotalVideos] = useState(String(course.totalVideos ?? course.videoCount ?? 0));
   const [duration, setDuration] = useState(String(course.totalDuration || 0));
   const [thumbnail, setThumbnail] = useState(course.thumbnail || '');
   const [priceINR, setPriceINR] = useState(String(course.pricing?.INR?.price || 0));
@@ -813,13 +890,22 @@ function DuplicateCourseModal({ token, course, folderId, onClose, onCreated }: {
         body: JSON.stringify({
           slug: slug.toLowerCase().replace(/\s+/g, '-'),
           content: {
-            [language]: {
+            en: {
               title,
               subtitle: '',
               description,
               language
-            }
+            },
+            ...(language !== 'en' ? {
+              [language]: {
+                title,
+                subtitle: '',
+                description,
+                language
+              }
+            } : {}),
           },
+          videoLanguage: language,
           level,
           thumbnail,
           totalVideos: parseInt(totalVideos) || 0,
@@ -1573,8 +1659,17 @@ function CreateCourseModal({ token, folderId, onClose, onCreated }: { token: str
               subtitle: '',
               description,
               language
-            }
+            },
+            ...(language !== 'en' ? {
+              [language]: {
+                title,
+                subtitle: '',
+                description,
+                language
+              }
+            } : {}),
           },
+          videoLanguage: language,
           level,
           thumbnail,
           totalVideos: parseInt(totalVideos) || 0,

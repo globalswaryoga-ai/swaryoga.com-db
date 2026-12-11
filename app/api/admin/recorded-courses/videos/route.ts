@@ -4,6 +4,7 @@ import { isSuperAdmin } from '@/lib/crm-handlers';
 import { findBunnyVideoByTitle } from '@/lib/bunny-stream';
 
 import { bunnyExecute, isBunnyDatabaseConfigured } from '@/lib/bunnyDatabase';
+import { deleteVideo, getCourseById, getVideoById, listVideosByCourse, saveVideo } from '@/lib/bunnyCourseRepository';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -42,7 +43,7 @@ export async function GET(request: NextRequest) {
 
     if (isBunnyDatabaseConfigured()) {
       const res = await bunnyExecute({
-        sql: 'SELECT * FROM course_videos_sql WHERE course_id = ? ORDER BY display_order ASC',
+        sql: 'SELECT * FROM course_videos_sql WHERE course_id = ? AND is_active = 1 ORDER BY display_order ASC',
         args: [courseId],
       });
 
@@ -77,36 +78,7 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    await connectDB();
-    const CourseVideo = getCourseVideo();
-    const videos = await CourseVideo.find({ courseId, isActive: true }).sort({ order: 1 }).lean();
-
-    return NextResponse.json({
-      success: true,
-      videos: videos.map((v: any) => ({
-        _id: v._id?.toString() || v._id,
-        title: v.title,
-        description: v.description,
-        bunnyVideoId: v.bunnyVideoId,
-        duration: v.duration,
-        hoursGap: 0,
-        order: v.order,
-        isFree: v.isFree,
-        isActive: v.isActive,
-        thumbnail: (() => {
-          const rawThumb = (v.content as any)?.thumbnail || (v.content as any)?.en?.thumbnail || (v as any).thumbnail || '';
-          if (rawThumb) {
-            return (rawThumb.includes('vz-') || rawThumb.includes('video.bunnycdn'))
-              ? `/api/recorded-courses/thumbnail?url=${encodeURIComponent(rawThumb)}`
-              : rawThumb;
-          }
-          return v.bunnyVideoId ? `/api/recorded-courses/thumbnail?vid=${v.bunnyVideoId}` : '';
-        })(),
-        transcript: '',
-        aiSummary: '',
-        ragEnabled: false,
-      })),
-    });
+    return NextResponse.json({ success: true, videos: [] });
   } catch (error: any) {
     console.error('[Admin Videos GET Error]:', error);
     return NextResponse.json({ error: error.message || 'Server error' }, { status: 500 });
@@ -254,7 +226,23 @@ export async function PUT(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { videoId, title, description, bunnyVideoId, bunnyLibraryId, videoUrl, duration, isFree, order, thumbnail } = body;
+    const {
+      videoId,
+      title,
+      description,
+      bunnyVideoId,
+      bunnyLibraryId,
+      videoUrl,
+      duration,
+      isFree,
+      order,
+      thumbnail,
+      transcript,
+      aiSummary,
+      transcriptI18n,
+      aiSummaryI18n,
+      ragEnabled,
+    } = body;
 
     if (!videoId) {
       return NextResponse.json({ error: 'Video ID required' }, { status: 400 });
@@ -326,24 +314,8 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    const CourseVideo = getCourseVideo();
-
-    const updateData: any = { updatedBy: decoded.email || decoded.userId };
-    if (title) updateData.title = title;
-    if (description !== undefined) updateData.description = description;
-    if (duration !== undefined) updateData.duration = parseInt(duration) || 0;
-    if (hoursGap !== undefined) updateData.hoursGap = parseInt(hoursGap) || 0;
-    if (isFree !== undefined) updateData.isFree = isFree === true;
-    if (thumbnail !== undefined) updateData.thumbnail = thumbnail;
-    if (transcript !== undefined) updateData.transcript = String(transcript || '');
-    if (aiSummary !== undefined) updateData.aiSummary = String(aiSummary || '');
-    if (transcriptI18n !== undefined && (transcriptI18n === null || typeof transcriptI18n === 'object')) updateData.transcriptI18n = transcriptI18n || undefined;
-    if (aiSummaryI18n !== undefined && (aiSummaryI18n === null || typeof aiSummaryI18n === 'object')) updateData.aiSummaryI18n = aiSummaryI18n || undefined;
-    if (ragEnabled !== undefined) updateData.ragEnabled = ragEnabled === true;
-
-    const video = await CourseVideo.findByIdAndUpdate(videoId, updateData, { new: true });
-
-    if (!video) {
+    const existing = await getVideoById(videoId);
+    if (!existing) {
       return NextResponse.json({ error: 'Video not found' }, { status: 404 });
     }
 
@@ -372,6 +344,10 @@ export async function PUT(request: NextRequest) {
         ...existing.content,
         thumbnail: finalThumb || undefined,
         bunnyLibraryId: resolvedLibId,
+        ...(transcript !== undefined ? { transcript } : {}),
+        ...(aiSummary !== undefined ? { aiSummary } : {}),
+        ...(transcriptI18n !== undefined ? { transcriptI18n } : {}),
+        ...(aiSummaryI18n !== undefined ? { aiSummaryI18n } : {}),
         en: {
           ...(existing.content?.en || {}),
           title: title || existing.title,
@@ -476,82 +452,8 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Video ID required' }, { status: 400 });
     }
 
-
-    if (isBunnyDatabaseConfigured()) {
-      const existing = await bunnyExecute({
-        sql: 'SELECT * FROM course_videos_sql WHERE id = ? LIMIT 1',
-        args: [videoId],
-      });
-
-      if (existing.rows.length) {
-        const row = existing.rows[0];
-        let contentObj: any = {};
-        try { contentObj = row.content_json ? JSON.parse(String(row.content_json)) : {}; } catch {}
-
-        if (transcript !== undefined) contentObj.transcript = transcript;
-        if (aiSummary !== undefined) contentObj.aiSummary = aiSummary;
-        if (transcriptI18n !== undefined) contentObj.transcriptI18n = transcriptI18n;
-        if (aiSummaryI18n !== undefined) contentObj.aiSummaryI18n = aiSummaryI18n;
-        if (ragEnabled !== undefined) contentObj.ragEnabled = ragEnabled;
-        if (title) {
-          contentObj.en = contentObj.en || {};
-          contentObj.en.title = title;
-        }
-        if (description !== undefined) {
-          contentObj.en = contentObj.en || {};
-          contentObj.en.description = description;
-        }
-
-        const now = new Date().toISOString();
-        await bunnyExecute({
-          sql: `UPDATE course_videos_sql 
-                SET title = COALESCE(?, title),
-                    description = COALESCE(?, description),
-                    duration = COALESCE(?, duration),
-                    is_free = COALESCE(?, is_free),
-                    transcript = ?,
-                    ai_summary = ?,
-                    rag_enabled = ?,
-                    content_json = ?,
-                    updated_at = ?
-                WHERE id = ?`,
-          args: [
-            title || null,
-            description !== undefined ? description : null,
-            duration !== undefined ? Number(duration) : null,
-            isFree !== undefined ? (isFree ? 1 : 0) : null,
-            transcript !== undefined ? String(transcript) : (row.transcript || null),
-            aiSummary !== undefined ? String(aiSummary) : (row.ai_summary || null),
-            ragEnabled !== undefined ? (ragEnabled ? 1 : 0) : (row.rag_enabled !== undefined ? row.rag_enabled : 1),
-            JSON.stringify(contentObj),
-            now,
-            videoId,
-          ],
-        });
-
-        return NextResponse.json({
-          success: true,
-          video: {
-            _id: videoId,
-            title: title || row.title,
-            description: description !== undefined ? description : row.description,
-            duration: duration !== undefined ? duration : row.duration,
-            isFree: isFree !== undefined ? isFree : Boolean(row.is_free),
-          },
-        });
-      }
-    }
-
-    const CourseVideo = getCourseVideo();
-    const RecordedCourse = getRecordedCourse();
-
-    const video = await CourseVideo.findByIdAndUpdate(
-      videoId,
-      { isActive: false, deletedAt: new Date(), deletedBy: decoded.email || decoded.userId },
-      { new: true }
-    );
-
-    if (!video) {
+    const deleted = await deleteVideo(videoId);
+    if (!deleted) {
       return NextResponse.json({ error: 'Video not found' }, { status: 404 });
     }
 

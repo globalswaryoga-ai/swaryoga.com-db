@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
-import { ArrowLeft, Save, Loader, Check } from 'lucide-react';
+import { ArrowLeft, Save, Loader, Check, Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
 
 // All 19 language options
@@ -124,6 +124,8 @@ export default function EditCoursePage() {
   const [promoExpiry, setPromoExpiry] = useState('');
   const [promoSubmitted, setPromoSubmitted] = useState(false);
   const [isFree, setIsFree] = useState(false);
+  const [isPublished, setIsPublished] = useState(true);
+  const [returnFolderId, setReturnFolderId] = useState<string>('');
 
   // Social/Engagement fields
   const [defaultStudents, setDefaultStudents] = useState('15');
@@ -163,6 +165,9 @@ export default function EditCoursePage() {
           setPromoExpiry(c.promoExpiry ?? (c as any).data?.promoExpiry ?? '');
           if (c.promoCode) setPromoSubmitted(true);
           setIsFree(c.isFree || false);
+          setIsPublished(c.isPublished !== false);
+          const urlFolder = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('folderId') : '';
+          setReturnFolderId(urlFolder || c.folderId || '');
           setDefaultStudents(String(c.defaultStudents || 15));
           setLikes(String(c.likes || 10));
           setRating(String(c.rating || 5.0));
@@ -225,6 +230,7 @@ export default function EditCoursePage() {
           promoDiscount: parseInt(promoDiscount) || 0,
           promoExpiry: promoExpiry || null,
           isFree,
+          isPublished,
           defaultStudents: parseInt(defaultStudents) || 15,
           likes: parseInt(likes) || 10,
           rating: parseFloat(rating) || 5.0,
@@ -234,7 +240,7 @@ export default function EditCoursePage() {
       const data = await res.json();
       if (res.ok && data.success) {
         router.refresh();
-        router.push('/admin/crm/e-learning');
+        router.push(returnFolderId ? `/admin/crm/e-learning?folderId=${encodeURIComponent(returnFolderId)}` : '/admin/crm/e-learning');
       } else {
         setError(data.error || 'Failed to save course');
       }
@@ -266,17 +272,32 @@ export default function EditCoursePage() {
     <div className="min-h-screen bg-black p-6">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
-        <div className="flex items-center gap-4 mb-8">
-          <Link
-            href="/admin/crm/e-learning"
-            className="p-2 hover:bg-gray-800 rounded-lg text-gray-400 transition-colors"
-          >
-            <ArrowLeft size={24} />
-          </Link>
-          <div>
-            <h1 className="text-2xl font-bold text-white">Edit Workshop</h1>
-            <p className="text-sm text-gray-400">{course?.content?.en?.title}</p>
+        <div className="flex items-center justify-between gap-4 mb-8 flex-wrap">
+          <div className="flex items-center gap-4">
+            <Link
+              href={returnFolderId ? `/admin/crm/e-learning?folderId=${encodeURIComponent(returnFolderId)}` : '/admin/crm/e-learning'}
+              className="p-2 hover:bg-gray-800 rounded-lg text-gray-400 transition-colors"
+            >
+              <ArrowLeft size={24} />
+            </Link>
+            <div>
+              <h1 className="text-2xl font-bold text-white">Edit Workshop</h1>
+              <p className="text-sm text-gray-400">{course?.content?.en?.title}</p>
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setIsPublished(!isPublished)}
+            className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-colors border ${
+              isPublished
+                ? 'bg-green-500/20 text-green-400 border-green-500/30 hover:bg-green-500/30'
+                : 'bg-gray-700/50 text-gray-300 border-gray-600 hover:bg-gray-700'
+            }`}
+          >
+            {isPublished ? <Eye size={16} /> : <EyeOff size={16} />}
+            {isPublished ? 'Published' : 'Draft'}
+          </button>
         </div>
 
         {error && (
@@ -1034,7 +1055,7 @@ export default function EditCoursePage() {
           {/* Buttons */}
           <div className="flex gap-3 pt-6 border-t border-gray-700">
             <Link
-              href="/admin/crm/e-learning"
+              href={returnFolderId ? `/admin/crm/e-learning?folderId=${encodeURIComponent(returnFolderId)}` : '/admin/crm/e-learning'}
               className="flex-1 px-4 py-3 border border-gray-600 text-gray-300 rounded-lg hover:bg-gray-800 transition-colors text-center font-medium"
             >
               Cancel
