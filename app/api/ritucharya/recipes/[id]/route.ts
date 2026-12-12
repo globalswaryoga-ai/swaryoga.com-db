@@ -1,75 +1,48 @@
 import { NextRequest, NextResponse } from 'next/server';
-import connectDB from '@/lib/mongodb';
-import { Recipe } from '@/lib/ritucharya/recipeSchema';
+import {
+  deleteBunnyRecipe,
+  getBunnyRecipeById,
+  updateBunnyRecipe,
+} from '@/lib/bunnyRitucharyaRepository';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
   try {
-    await connectDB();
-    const recipe = await Recipe.findById(params.id);
-
+    const recipe = await getBunnyRecipeById(params.id);
     if (!recipe) {
-      return NextResponse.json(
-        { success: false, error: 'Recipe not found' },
-        { status: 404 }
-      );
+      return NextResponse.json({ success: false, error: 'Recipe not found' }, { status: 404 });
     }
-
     return NextResponse.json({ success: true, recipe });
   } catch (error) {
-    console.error('Error fetching recipe:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to fetch recipe' },
-      { status: 500 }
-    );
+    console.error('Error fetching Bunny recipe:', error);
+    return NextResponse.json({ success: false, error: 'Failed to fetch recipe' }, { status: 500 });
   }
 }
 
 export async function PUT(request: NextRequest, { params }: { params: { id: string } }) {
   try {
-    await connectDB();
     const data = await request.json();
-
-    const recipe = await Recipe.findByIdAndUpdate(
-      params.id,
-      { ...data, updatedAt: new Date() },
-      { new: true }
-    );
-
+    const recipe = await updateBunnyRecipe(params.id, data);
     if (!recipe) {
-      return NextResponse.json(
-        { success: false, error: 'Recipe not found' },
-        { status: 404 }
-      );
+      return NextResponse.json({ success: false, error: 'Recipe not found' }, { status: 404 });
     }
-
     return NextResponse.json({ success: true, message: 'Recipe updated', recipe });
   } catch (error) {
-    console.error('Error updating recipe:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to update recipe' },
-      { status: 500 }
-    );
+    console.error('Error updating Bunny recipe:', error);
+    return NextResponse.json({ success: false, error: 'Failed to update recipe' }, { status: 500 });
   }
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
   try {
-    await connectDB();
-    const recipe = await Recipe.findByIdAndDelete(params.id);
-
-    if (!recipe) {
-      return NextResponse.json(
-        { success: false, error: 'Recipe not found' },
-        { status: 404 }
-      );
+    const deleted = await deleteBunnyRecipe(params.id);
+    if (!deleted) {
+      return NextResponse.json({ success: false, error: 'Recipe not found' }, { status: 404 });
     }
-
     return NextResponse.json({ success: true, message: 'Recipe deleted' });
   } catch (error) {
-    console.error('Error deleting recipe:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to delete recipe' },
-      { status: 500 }
-    );
+    console.error('Error deleting Bunny recipe:', error);
+    return NextResponse.json({ success: false, error: 'Failed to delete recipe' }, { status: 500 });
   }
 }

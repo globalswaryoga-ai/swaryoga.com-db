@@ -32,8 +32,15 @@ import {
   Check,
   ExternalLink,
   Globe,
+  Wallet,
+  Calculator,
+  BarChart3,
+  NotebookPen,
+  Monitor,
+  Smartphone,
 } from 'lucide-react';
 import LifePlannerRestoreBackup from '@/components/LifePlannerRestoreBackup';
+import { useLifePlannerLook } from '@/lib/useLifePlannerLook';
 
 interface SubApp {
   id: string;
@@ -105,6 +112,7 @@ export const PLANNER_LANGUAGES: PlannerLanguage[] = [
 
 export default function LifePlannerDashboardHome() {
   const router = useRouter();
+  const { look, isMobileLook, setLookPreference } = useLifePlannerLook();
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'folders' | 'all'>('folders');
   const [searchQuery, setSearchQuery] = useState('');
@@ -113,6 +121,21 @@ export default function LifePlannerDashboardHome() {
   const [isSavingLang, setIsSavingLang] = useState<boolean>(false);
   const [isLangDropdownOpen, setIsLangDropdownOpen] = useState<boolean>(false);
   const langDropdownRef = useRef<HTMLDivElement>(null);
+
+  const getPlannerAuthHeaders = () => {
+    if (typeof window === 'undefined') return {} as Record<string, string>;
+    const token =
+      localStorage.getItem('admin_token') ||
+      localStorage.getItem('adminToken') ||
+      localStorage.getItem('crm_token') ||
+      localStorage.getItem('lifePlannerToken') ||
+      localStorage.getItem('token');
+    const tenantId = localStorage.getItem('tenantId');
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (tenantId) headers['x-tenant-id'] = tenantId;
+    return headers;
+  };
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -125,7 +148,7 @@ export default function LifePlannerDashboardHome() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Load language preference from localStorage / profile on mount
+  // Load language preference from localStorage and Bunny Database on mount
   useEffect(() => {
     try {
       const stored = localStorage.getItem('swar_planner_lang');
@@ -133,6 +156,20 @@ export default function LifePlannerDashboardHome() {
         setSelectedLanguage(stored);
       }
     } catch (_) { }
+
+    const headers = getPlannerAuthHeaders();
+    if (!headers.Authorization) return;
+
+    fetch('/api/life-planner/data?type=preferred_language', { headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const remote = json?.data;
+        if (typeof remote === 'string' && PLANNER_LANGUAGES.some((l) => l.code === remote)) {
+          setSelectedLanguage(remote);
+          localStorage.setItem('swar_planner_lang', remote);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const handleSaveLanguage = async () => {
@@ -142,12 +179,14 @@ export default function LifePlannerDashboardHome() {
         localStorage.setItem('swar_planner_lang', selectedLanguage);
         window.dispatchEvent(new CustomEvent('swar_planner_lang_changed'));
       }
-      // Save to Bunny Database via PUT /api/life-planner/data
-      await fetch('/api/life-planner/data', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'preferred_language', data: selectedLanguage }),
-      }).catch(() => { });
+      const headers = getPlannerAuthHeaders();
+      if (headers.Authorization) {
+        await fetch('/api/life-planner/data', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', ...headers },
+          body: JSON.stringify({ type: 'preferred_language', data: selectedLanguage }),
+        }).catch(() => {});
+      }
       setLanguageSaved(true);
       setTimeout(() => setLanguageSaved(false), 3000);
     } catch (err) {
@@ -452,6 +491,54 @@ export default function LifePlannerDashboardHome() {
           accentTextColor: 'text-rose-700',
           sideBorderColor: 'border-l-rose-500',
         },
+        {
+          id: 'journal_notes',
+          name: 'Journal & Notes',
+          subtitle: 'Daily reflections, mood notes & vision canvas journal',
+          icon: NotebookPen,
+          emoji: '📔',
+          href: '/life-planner/dashboard/notes',
+          bgGradient: 'from-violet-600 to-purple-700',
+          tag: 'JOURNAL',
+          accentTextColor: 'text-violet-700',
+          sideBorderColor: 'border-l-violet-600',
+        },
+        {
+          id: 'accounting',
+          name: 'Accounting',
+          subtitle: 'Accounts, income, expenses, investments & reports',
+          icon: Calculator,
+          emoji: '🧾',
+          href: '/life-planner/dashboard/accounting',
+          bgGradient: 'from-cyan-600 to-blue-700',
+          tag: 'FINANCE',
+          accentTextColor: 'text-cyan-700',
+          sideBorderColor: 'border-l-cyan-600',
+        },
+        {
+          id: 'budget',
+          name: 'My Budget',
+          subtitle: 'Monthly allocations, expense plan & variance report',
+          icon: Wallet,
+          emoji: '💰',
+          href: '/life-planner/dashboard/budget',
+          bgGradient: 'from-teal-600 to-emerald-700',
+          tag: 'BUDGET',
+          accentTextColor: 'text-teal-700',
+          sideBorderColor: 'border-l-teal-600',
+        },
+        {
+          id: 'progress_report',
+          name: 'Progress Report',
+          subtitle: 'Goals, tasks, todos, sadhana & overall completion metrics',
+          icon: BarChart3,
+          emoji: '📊',
+          href: '/life-planner/dashboard/progress',
+          bgGradient: 'from-amber-600 to-rose-600',
+          tag: 'ANALYTICS',
+          accentTextColor: 'text-amber-700',
+          sideBorderColor: 'border-l-amber-600',
+        },
       ],
     },
   ];
@@ -514,7 +601,7 @@ export default function LifePlannerDashboardHome() {
             <div className="flex items-center gap-2 flex-wrap self-stretch sm:self-auto justify-between sm:justify-start">
               {/* Direct Link: L-Plan Diagnostic & Guide Page */}
               <Link
-                href="/life-planner"
+                href="/life-planner?view=guide"
                 className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-white/20 hover:bg-white/30 backdrop-blur-md text-white border border-white/30 shadow-xs active:scale-95"
                 title="Open L-Plan Diagnostic Chart & Breath Frequencies"
               >
@@ -522,7 +609,33 @@ export default function LifePlannerDashboardHome() {
                 <span>L-Plan Guide</span>
               </Link>
 
-              {/* Toggle between "3D Cards (4 Sections)" and "All (18 Apps)" */}
+              {/* Toggle between "Web Look" and "Mobile App Look" */}
+              <div className="flex items-center gap-1 p-1 bg-black/20 backdrop-blur-md rounded-2xl border border-white/20 shadow-inner">
+                <button
+                  type="button"
+                  onClick={() => setLookPreference('web')}
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                    look === 'web' ? 'bg-white text-slate-900 shadow-md' : 'text-white/80 hover:text-white'
+                  }`}
+                  title="Web Page Look"
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                  <span>Web</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLookPreference('mobile')}
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                    look === 'mobile' ? 'bg-white text-slate-900 shadow-md' : 'text-white/80 hover:text-white'
+                  }`}
+                  title="Mobile App Look"
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span>App</span>
+                </button>
+              </div>
+
+              {/* Toggle between "4 Cards" and "All Apps" */}
               <div className="flex items-center gap-1 p-1 bg-black/20 backdrop-blur-md rounded-2xl border border-white/20 shadow-inner">
                 <button
                   onClick={() => {
@@ -548,7 +661,7 @@ export default function LifePlannerDashboardHome() {
                     }`}
                 >
                   <LayoutGrid className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-orange-600" />
-                  <span>All Apps (18)</span>
+                  <span>All Apps ({allApps.length})</span>
                 </button>
               </div>
             </div>
@@ -716,37 +829,124 @@ export default function LifePlannerDashboardHome() {
             </button>
           </div>
 
-          {/* 3D Squircle Cards Grid for this folder */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-            {currentFolder.apps.map((app) => (
-              <PlannerModuleCard key={app.id} app={app} />
-            ))}
-          </div>
+          {/* Mobile App Look shows native 3D Round Orbs + compact list; Web Look shows full Squircle Cards */}
+          {isMobileLook ? (
+            <div className="bg-white/95 rounded-3xl border border-slate-200/80 p-4 shadow-sm">
+              <div className="grid grid-cols-3 gap-4 py-2">
+                {currentFolder.apps.map((app) => (
+                  <AppCircleCard key={app.id} app={app} />
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+              {currentFolder.apps.map((app) => (
+                <PlannerModuleCard key={app.id} app={app} />
+              ))}
+            </div>
+          )}
         </div>
       ) : viewMode === 'all' ? (
         /* ========================================================= */
-        /* "All Apps" 3D Squircle Grid View (18 Cards) */
+        /* "All Apps" Grid View (Adapts cleanly between Mobile Orbs & Web Cards) */
         /* ========================================================= */
         <div className="bg-white/95 backdrop-blur-md rounded-[26px] border border-slate-200/90 p-4 sm:p-6 space-y-4 sm:space-y-6 shadow-[0_10px_25px_-5px_rgba(15,23,42,0.06)]">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-800">All Functions (18 3D Module Cards)</h2>
-              <p className="text-xs text-slate-500">Tap any card or link to launch the module instantly</p>
+              <h2 className="text-sm sm:text-base font-bold text-slate-800">
+                All Functions ({allApps.length} {isMobileLook ? 'App Icons' : 'Module Cards'})
+              </h2>
+              <p className="text-xs text-slate-500">Tap any module to open</p>
             </div>
             <span className="text-xs font-bold bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-xl border border-emerald-200">
-              18 Modules Active
+              {allApps.length} Active
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 py-1">
-            {allApps.map((app) => (
-              <PlannerModuleCard key={app.id} app={app} />
+          {isMobileLook ? (
+            <div className="grid grid-cols-4 gap-x-2 gap-y-5 py-1">
+              {allApps.map((app) => (
+                <AppCircleCard key={app.id} app={app} />
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 py-1">
+              {allApps.map((app) => (
+                <PlannerModuleCard key={app.id} app={app} />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : isMobileLook ? (
+        /* ========================================================= */
+        /* MOBILE LOOK ON APP: Native-Style App Launcher & Quick Orbs */
+        /* ========================================================= */
+        <div className="space-y-4">
+          {/* 4 Master Folder Tiles (2x2 Native App Style) */}
+          <div className="grid grid-cols-2 gap-3">
+            {masterCards.map((card) => {
+              const IconComp = card.icon;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => setActiveFolder(card.id)}
+                  className={`text-left rounded-3xl border ${card.cardBorder} bg-white p-3.5 shadow-xs active:scale-[0.97] transition flex flex-col justify-between space-y-3 cursor-pointer`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div
+                      className={`w-11 h-11 rounded-2xl bg-gradient-to-tr ${card.themeColor} text-white shadow-sm flex items-center justify-center`}
+                    >
+                      <IconComp className="w-5 h-5" />
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold text-[10px]">
+                      {card.apps.length}
+                    </span>
+                  </div>
+                  <div>
+                    <h3 className={`text-sm font-extrabold ${card.accentTextColor} leading-tight`}>
+                      {card.title}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-snug">{card.tagline}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* All Sections rendered as Mobile 4-Column 3D Orb Shelves */}
+          <div className="space-y-4">
+            {masterCards.map((category) => (
+              <div
+                key={category.id}
+                className="bg-white/95 rounded-3xl border border-slate-200/80 p-4 space-y-3 shadow-xs"
+              >
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">{category.emoji}</span>
+                    <h4 className="text-sm font-extrabold text-slate-900">{category.title}</h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveFolder(category.id)}
+                    className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full"
+                  >
+                    Open →
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-4 gap-x-2 gap-y-4 pt-1">
+                  {category.apps.map((app) => (
+                    <AppCircleCard key={app.id} app={app} />
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         </div>
       ) : (
         /* ========================================================= */
-        /* The 4 Master Cards View */
+        /* WEB PAGE LOOK: Full Desktop 4 Master Cards + 3D Squircle Grids */
         /* ========================================================= */
         <div className="space-y-6">
           {/* Top 4 Master Folder Cards */}

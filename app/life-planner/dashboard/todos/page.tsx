@@ -291,7 +291,7 @@ export default function TodosPage() {
 
   const totalCount = todos.length;
   const completedCount = todos.filter(t => t.completed).length;
-  const inProgressCount = todos.filter(t => !t.completed && (t.status === 'in-progress' || !t.status)).length;
+  const inProgressCount = todos.filter(t => !t.completed && ((t as any).status === 'in-progress' || !(t as any).status)).length;
   const highPriorityCount = todos.filter(t => !t.completed && t.priority === 'high').length;
 
   return (

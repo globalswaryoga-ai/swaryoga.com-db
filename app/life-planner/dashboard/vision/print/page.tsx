@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Download, Printer } from 'lucide-react';
 import { lifePlannerStorage } from '@/lib/lifePlannerMongoStorage';
 import type { ActionPlan, Goal, Milestone, Task, Todo, Vision, Word } from '@/lib/types/lifePlanner';
 
@@ -279,6 +279,22 @@ export default function VisionPrintPage() {
     window.print();
   };
 
+  const handleDownloadHtml = () => {
+    if (!vision) return;
+    const sheet = document.querySelector('.a4-sheet');
+    const content = sheet ? sheet.outerHTML : `<main><h1>${vision.title}</h1><p>${vision.description || ''}</p></main>`;
+    const docHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle}</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#fff;color:#0f172a;margin:20px;line-height:1.5;}h1,h2,h3{margin:0 0 8px;}img{max-width:100%;height:auto;border-radius:12px;}.border{border:1px solid #cbd5e1;border-radius:12px;padding:12px;margin-bottom:12px;}</style></head><body>${content}</body></html>`;
+    const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(vision.title || 'vision-report').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.html`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
   if (loadState.status === 'loading' || loadState.status === 'idle') {
     return (
       <div className="max-w-3xl mx-auto p-6">
@@ -343,11 +359,19 @@ export default function VisionPrintPage() {
             </button>
             <button
               type="button"
+              onClick={handleDownloadHtml}
+              className="inline-flex items-center gap-2 rounded-xl border border-swar-border bg-white px-3 sm:px-4 py-2 text-xs sm:text-sm text-swar-text font-bold hover:bg-slate-50"
+            >
+              <Download className="h-4 w-4" />
+              <span>Save File</span>
+            </button>
+            <button
+              type="button"
               onClick={handlePrint}
-              className="inline-flex items-center gap-2 rounded-xl bg-swar-primary px-4 py-2 text-white font-extrabold hover:bg-swar-primary-dark"
+              className="inline-flex items-center gap-2 rounded-xl bg-swar-primary px-3 sm:px-4 py-2 text-xs sm:text-sm text-white font-extrabold hover:bg-swar-primary-dark"
             >
               <Printer className="h-4 w-4" />
-              Download PDF
+              <span>Download PDF</span>
             </button>
           </div>
         </div>

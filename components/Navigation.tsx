@@ -1024,7 +1024,8 @@ export default function Navigation() {
       )}
 
       {/* Fixed Bottom Navigation Bar for Mobile App (Home, Workshops, E-Learning, Resort, Community) */}
-      {!isMenuOpen && isAndroidApp && (
+      {/* Suppressed inside /life-planner/dashboard so the Life Planner App Bottom Bar owns the bottom slot cleanly */}
+      {!isMenuOpen && isAndroidApp && !pathname?.startsWith('/life-planner/dashboard') && (
         <div 
           className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-gray-200 shadow-[0_-2px_12px_rgba(0,0,0,0.08)] select-none"
           style={{ backgroundColor: '#ffffff' }}

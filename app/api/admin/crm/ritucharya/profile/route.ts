@@ -1,17 +1,10 @@
 /**
- * Ritucharya Profile API — one saved form per CRM tenant.
- *
- * GET  → load this tenant's saved location + weather + personal profile (+ resolved ritu)
- * POST → upsert the form; recomputes the ritu from the (possibly corrected) weather + date
- *        so that fixing the weather always yields the best-matching diet plan.
- *
- * Tenant isolation: userId comes from the verified JWT (getViewerUserId), never the client.
+ * Ritucharya Profile API (Bunny Database)
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { connectDB } from '@/lib/db';
 import { verifyToken } from '@/lib/auth';
-import { getViewerUserId } from '@/lib/crm-handlers';
-import { getRitucharyaProfile } from '@/lib/ritucharya/profileModel';
+import { resolvePlannerOwnerId } from '@/lib/bunnyNotesRepository';
+import { getRitucharyaKv, upsertRitucharyaKv } from '@/lib/bunnyRitucharyaRepository';
 import { getClimateRitu, getCurrentSeasonByDate, getRituBySeason } from '@/lib/ritucharya/seasons';
 
 export const dynamic = 'force-dynamic';
@@ -20,11 +13,9 @@ function auth(req: NextRequest): string | null {
   const token = req.headers.get('authorization')?.split('Bearer ')[1];
   if (!token) return null;
   const decoded = verifyToken(token);
-  if (!decoded || !decoded.isAdmin) return null;
-  return getViewerUserId(decoded);
+  return resolvePlannerOwnerId(decoded);
 }
 
-/** Resolve the best ritu id from corrected weather, falling back to the calendar date. */
 function resolveRitu(weather: any): string {
   const byWeather = getClimateRitu(
     Number(weather?.temp ?? 25),
@@ -39,14 +30,13 @@ export async function GET(req: NextRequest) {
     const userId = auth(req);
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    await connectDB();
-    const doc = await getRitucharyaProfile().findOne({ userId }).lean();
+    const doc = await getRitucharyaKv('profile', userId);
     if (!doc) return NextResponse.json({ success: true, profile: null });
 
-    const ritu = (doc as any).rituId ? getRituBySeason((doc as any).rituId) : null;
+    const ritu = doc.rituId ? getRituBySeason(doc.rituId) : null;
     return NextResponse.json({ success: true, profile: doc, ritu: ritu || null });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: err?.message || 'Internal server error' }, { status: 500 });
   }
 }
 
@@ -56,11 +46,9 @@ export async function POST(req: NextRequest) {
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json();
+    const existing = (await getRitucharyaKv('profile', userId)) || {};
+    const set: any = { ...existing, userId };
 
-    // Partial/merge update — only set the fields actually provided, so the Form page
-    // and the shared <RitucharyaExperience> (which save different subsets) don't clobber
-    // each other on the single per-tenant document.
-    const set: any = { userId };
     if (body.country !== undefined) set.country = body.country || '';
     if (body.state !== undefined) set.state = body.state || '';
     if (body.city !== undefined) set.city = body.city || '';
@@ -80,7 +68,7 @@ export async function POST(req: NextRequest) {
         aqi: Number(weather.aqi ?? 50),
         description: weather.description || '',
         manuallyCorrected: !!weather.manuallyCorrected,
-        fetchedAt: weather.fetchedAt ? new Date(weather.fetchedAt) : new Date(),
+        fetchedAt: weather.fetchedAt || new Date().toISOString(),
       };
       set.rituId = rituId;
     }
@@ -95,16 +83,10 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    await connectDB();
-    const doc: any = await getRitucharyaProfile().findOneAndUpdate(
-      { userId },
-      { $set: set },
-      { upsert: true, new: true }
-    ).lean();
-
-    const ritu = getRituBySeason(rituId || doc?.rituId || '');
+    const doc: Record<string, any> = await upsertRitucharyaKv('profile', userId, '', set);
+    const ritu = getRituBySeason(rituId || String(doc?.rituId || ''));
     return NextResponse.json({ success: true, profile: doc, ritu: ritu || null });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: err?.message || 'Internal server error' }, { status: 500 });
   }
 }

@@ -1,39 +1,49 @@
 'use client';
 
 import React, { useEffect, useState, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { CalendarCheck2, Flame, LayoutGrid, Menu, Target } from 'lucide-react';
 import Navigation from '@/components/Navigation';
 import LifePlannerSidebar from '@/components/LifePlannerSidebar';
 import LifePlannerTopNav from '@/components/LifePlannerTopNav';
 import { ensureSessionExpiry, extendSession } from '@/lib/sessionManager';
+import { useLifePlannerLook } from '@/lib/useLifePlannerLook';
 
 export default function LifePlannerDashboardLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const { isMobileLook } = useLifePlannerLook();
+
   const [sidebarOpen, setSidebarOpen] = useState(() => {
-    // Default closed on small screens to avoid covering content and causing accidental navigation.
     if (typeof window === 'undefined') return true;
     return window.innerWidth >= 768;
   });
-  const [isAuthenticated, setIsAuthenticated] = useState(true); // Default to true to avoid redirect on initial load
+  const [isAuthenticated, setIsAuthenticated] = useState(true);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isCrmAccess, setIsCrmAccess] = useState(false);
 
+  // Sync sidebar open default when switching between Web Look and Mobile App Look
   useEffect(() => {
-    // Check if we're on the client side and have a valid session
+    if (isMobileLook) {
+      setSidebarOpen(false);
+    } else if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+      setSidebarOpen(true);
+    }
+  }, [isMobileLook]);
+
+  useEffect(() => {
     if (typeof window === 'undefined') {
       setIsCheckingAuth(false);
       return;
     }
 
     try {
-      // Detect if accessed from CRM domain — hide main site navbar
       const host = window.location.hostname;
       if (host === 'crm.swaryoga.com' || host.startsWith('crm.')) {
         setIsCrmAccess(true);
       }
 
-      // Life Planner historically used its own keys, but the rest of the app uses the unified session manager
-      // (token/user). Support both so the dashboard reliably opens.
       const plannerSessionRaw = localStorage.getItem('lifePlannerUser');
       const plannerToken = localStorage.getItem('lifePlannerToken');
 
@@ -42,11 +52,6 @@ export default function LifePlannerDashboardLayout({ children }: { children: Rea
 
       const effectiveToken = plannerToken || appToken;
 
-      // Mirror sessions BOTH ways so website-profile and life-planner profile are always the same.
-      // 1) App -> Life Planner (existing behavior)
-
-      // If user has a normal app session, mirror it into Life Planner keys for backward compatibility.
-      // This allows existing life-planner storage code (which reads lifePlannerToken/lifePlannerUser) to work.
       if (!plannerToken && appToken) {
         localStorage.setItem('lifePlannerToken', appToken);
       }
@@ -63,7 +68,6 @@ export default function LifePlannerDashboardLayout({ children }: { children: Rea
         }
       }
 
-      // 2) Life Planner -> App (helps "without login" open LP and keeps header/profile consistent)
       if (!appToken && plannerToken) {
         localStorage.setItem('token', plannerToken);
       }
@@ -80,8 +84,6 @@ export default function LifePlannerDashboardLayout({ children }: { children: Rea
         }
       }
 
-      // If the user object is missing (common after migrations or manual clears), rebuild it from
-      // legacy keys so the Life Planner keeps working across refresh.
       if (!plannerSessionRaw && !appUserRaw) {
         const legacyEmail = localStorage.getItem('userEmail') || localStorage.getItem('savedEmail') || '';
         if (legacyEmail && !localStorage.getItem('lifePlannerUser')) {
@@ -92,16 +94,13 @@ export default function LifePlannerDashboardLayout({ children }: { children: Rea
         }
       }
 
-      // If no token, redirect to signin (without sign-in no one can use the app).
       if (!effectiveToken) {
         setIsAuthenticated(false);
         setIsCheckingAuth(false);
-        // Redirect directly to unified signin
         router.replace('/signin?redirect=/life-planner/dashboard');
         return;
       }
 
-      // Ensure the unified session has an expiry and refresh it on activity.
       ensureSessionExpiry();
       extendSession();
 
@@ -114,30 +113,110 @@ export default function LifePlannerDashboardLayout({ children }: { children: Rea
     }
   }, [router]);
 
-  // Show loading state only while checking auth; don't redirect away immediately
   if (isCheckingAuth) {
-    return <div className="flex items-center justify-center min-h-screen">Loading…</div>;
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-[#f0f4f8]">
+        <div className="w-8 h-8 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
   }
 
-  // If auth check is done and not authenticated, don't render the dashboard
   if (!isAuthenticated) {
     return null;
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f0f4f8]">
-      {/* Main website header — hidden when accessed from CRM */}
-      {!isCrmAccess && <Navigation />}
+    <div className={`min-h-screen flex flex-col bg-[#f0f4f8] ${isMobileLook ? 'max-w-md mx-auto w-full shadow-2xl border-x border-slate-200/70' : ''}`}>
+      {/* Web Look shows site header (hidden in CRM & Mobile App Look so there are never stacked bars) */}
+      {!isCrmAccess && !isMobileLook && <Navigation />}
 
-      {/* Life Planner UI sits below website header */}
       <div className="flex flex-1 min-h-0 bg-[#f0f4f8] overflow-hidden relative">
         <LifePlannerSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
         <div className="flex-1 flex flex-col overflow-hidden min-h-0 w-full">
-          <LifePlannerTopNav sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen(prev => !prev)} />
-          <main className="flex-1 overflow-auto p-3 sm:p-4 md:p-6 bg-gradient-to-b from-[#f4f7fa] via-[#eef2f7] to-[#e6ecf4]">{children}</main>
+          <LifePlannerTopNav
+            sidebarOpen={sidebarOpen}
+            onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+          />
+          <main
+            className={`flex-1 overflow-auto bg-gradient-to-b from-[#f4f7fa] via-[#eef2f7] to-[#e6ecf4] ${
+              isMobileLook ? 'p-3 pb-24' : 'p-3 sm:p-4 md:p-6 pb-12'
+            }`}
+          >
+            {children}
+          </main>
         </div>
       </div>
+
+      {/* Dedicated Mobile App Bottom Tab Bar (Mobile App Look Only) */}
+      {isMobileLook && (
+        <nav
+          aria-label="Life Planner App Navigation"
+          className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-50 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] select-none"
+          style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 6px)' }}
+        >
+          <div className="grid grid-cols-5 px-1.5 pt-1.5 pb-1">
+            <Link
+              href="/life-planner/dashboard"
+              className={`flex flex-col items-center justify-center py-1 rounded-xl transition ${
+                pathname === '/life-planner/dashboard'
+                  ? 'text-[#046648] font-bold bg-emerald-50/80'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <LayoutGrid className="w-5 h-5" />
+              <span className="text-[10px] mt-0.5">Home</span>
+            </Link>
+
+            <Link
+              href="/life-planner/dashboard/daily"
+              className={`flex flex-col items-center justify-center py-1 rounded-xl transition ${
+                pathname?.startsWith('/life-planner/dashboard/daily')
+                  ? 'text-[#046648] font-bold bg-emerald-50/80'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <CalendarCheck2 className="w-5 h-5" />
+              <span className="text-[10px] mt-0.5">Daily</span>
+            </Link>
+
+            <Link
+              href="/life-planner/dashboard/sadhana"
+              className={`flex flex-col items-center justify-center py-1 rounded-xl transition ${
+                pathname?.startsWith('/life-planner/dashboard/sadhana')
+                  ? 'text-orange-600 font-bold bg-orange-50/80'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Flame className="w-5 h-5" />
+              <span className="text-[10px] mt-0.5">Sadhana</span>
+            </Link>
+
+            <Link
+              href="/life-planner/dashboard/vision"
+              className={`flex flex-col items-center justify-center py-1 rounded-xl transition ${
+                pathname?.startsWith('/life-planner/dashboard/vision')
+                  ? 'text-[#046648] font-bold bg-emerald-50/80'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Target className="w-5 h-5" />
+              <span className="text-[10px] mt-0.5">Vision</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className={`flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
+                sidebarOpen ? 'text-[#046648] font-bold bg-emerald-50/80' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Menu className="w-5 h-5" />
+              <span className="text-[10px] mt-0.5">All Apps</span>
+            </button>
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

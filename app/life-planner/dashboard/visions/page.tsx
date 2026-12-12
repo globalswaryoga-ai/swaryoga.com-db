@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Plus, X, Edit2, Trash2, Target, CheckSquare, Bell, Calendar, DollarSign, LayoutDashboard } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import VisionForm, { Vision } from '@/components/VisionForm';
 import GoalForm from '@/components/GoalForm';
 import { Goal } from '@/lib/types/lifePlanner';
+import { lifePlannerStorage } from '@/lib/lifePlannerMongoStorage';
 
 interface RelatedWork {
   goals: Goal[];
@@ -16,46 +17,28 @@ interface RelatedWork {
 
 export default function VisionPage() {
   const router = useRouter();
-  const [visions, setVisions] = useState<Vision[]>([
-    {
-      id: '1',
-      title: 'Master Yoga & Meditation',
-      description: 'Achieve deep spiritual practice through daily yoga, meditation, and pranayama. Build a sustainable daily routine that transforms physical and mental well-being.',
-      targetDate: '2026-12-31',
-      amount: '50000',
-      category: 'health',
-      imageUrl: 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=400&h=300&fit=crop',
-      createdAt: new Date().toISOString(),
-      completed: false
-    },
-    {
-      id: '2',
-      title: 'Build Sustainable Wealth',
-      description: 'Create multiple income streams through investments, business ventures, and financial planning. Achieve financial freedom and security.',
-      targetDate: '2028-12-31',
-      amount: '1000000',
-      category: 'wealth',
-      imageUrl: 'https://images.unsplash.com/photo-1518895949257-7621c3c786d7?w=400&h=300&fit=crop',
-      createdAt: new Date().toISOString(),
-      completed: false
-    }
-  ]);
+  const [visions, setVisions] = useState<Vision[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [tasks, setTasks] = useState<Array<{ id: string; visionId?: string; title: string; completed: boolean }>>([]);
+  const [todos, setTodos] = useState<Array<{ id: string; visionId?: string; title: string; completed: boolean }>>([]);
+  const [reminders, setReminders] = useState<Array<{ id: string; visionId?: string; title: string }>>([]);
 
-  const [goals, setGoals] = useState<Goal[]>([
-    {
-      id: 'g1',
-      title: 'Complete 100-Hour Yoga Training',
-      description: 'Advance certification course covering advanced asanas and teaching methodology',
-      visionId: '1',
-      startDate: '2025-12-15',
-      targetDate: '2026-06-30',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      completed: false,
-      priority: 'high',
-      status: 'not-started',
-    } as Goal
-  ]);
+  useEffect(() => {
+    (async () => {
+      const [v, g, t, td, r] = await Promise.all([
+        lifePlannerStorage.getVisions(),
+        lifePlannerStorage.getGoals(),
+        lifePlannerStorage.getTasks(),
+        lifePlannerStorage.getTodos(),
+        lifePlannerStorage.getReminders(),
+      ]);
+      setVisions(Array.isArray(v) ? (v as any[]) : []);
+      setGoals(Array.isArray(g) ? g : []);
+      setTasks(Array.isArray(t) ? t : []);
+      setTodos(Array.isArray(td) ? td : []);
+      setReminders(Array.isArray(r) ? r : []);
+    })();
+  }, []);
 
   const [showVisionForm, setShowVisionForm] = useState(false);
   const [showGoalForm, setShowGoalForm] = useState(false);
@@ -65,27 +48,13 @@ export default function VisionPage() {
 
   // Get all work related to a vision
   const getRelatedWork = useCallback((visionId: string): RelatedWork => {
-    const relatedGoals = goals.filter(g => g.visionId === visionId);
-    
     return {
-      goals: relatedGoals,
-      tasks: [
-        { id: 't1', title: 'Learn Sun Salutation variations', completed: true },
-        { id: 't2', title: 'Study Pranayama techniques', completed: false },
-        { id: 't3', title: 'Complete meditation practice log', completed: false }
-      ],
-      todos: [
-        { id: 'td1', title: 'Daily 1-hour yoga practice', completed: true },
-        { id: 'td2', title: 'Review breath work exercises', completed: false },
-        { id: 'td3', title: 'Complete online module 3', completed: true }
-      ],
-      reminders: [
-        { id: 'r1', title: 'Morning meditation session' },
-        { id: 'r2', title: 'Evening yoga practice' },
-        { id: 'r3', title: 'Weekly reflection' }
-      ]
+      goals: goals.filter(g => g.visionId === visionId),
+      tasks: tasks.filter(t => t.visionId === visionId),
+      todos: todos.filter(td => td.visionId === visionId),
+      reminders: reminders.filter(r => r.visionId === visionId),
     };
-  }, [goals]);
+  }, [goals, tasks, todos, reminders]);
 
   // Calculate vision statistics
   const getVisionStats = useCallback((visionId: string) => {
@@ -106,32 +75,34 @@ export default function VisionPage() {
     };
   }, [getRelatedWork]);
 
-  const handleVisionSubmit = useCallback((visionData: Vision) => {
-    if (editingVision) {
-      setVisions(prev => prev.map(v => v.id === visionData.id ? visionData : v));
-      setEditingVision(null);
-    } else {
-      setVisions(prev => [...prev, visionData]);
-    }
+  const handleVisionSubmit = useCallback(async (visionData: Vision) => {
+    const next = editingVision
+      ? visions.map(v => v.id === visionData.id ? visionData : v)
+      : [...visions, visionData];
+    setVisions(next);
+    setEditingVision(null);
     setShowVisionForm(false);
-  }, [editingVision]);
+    await lifePlannerStorage.saveVisions(next as any);
+  }, [editingVision, visions]);
 
-  const handleGoalSubmit = useCallback((goalData: Goal) => {
-    if (editingGoal) {
-      setGoals(prev => prev.map(g => g.id === goalData.id ? goalData : g));
-      setEditingGoal(null);
-    } else {
-      setGoals(prev => [...prev, goalData]);
-    }
+  const handleGoalSubmit = useCallback(async (goalData: Goal) => {
+    const next = editingGoal
+      ? goals.map(g => g.id === goalData.id ? goalData : g)
+      : [...goals, goalData];
+    setGoals(next);
+    setEditingGoal(null);
     setShowGoalForm(false);
-  }, [editingGoal]);
+    await lifePlannerStorage.saveGoals(next);
+  }, [editingGoal, goals]);
 
-  const handleDeleteVision = useCallback((id: string) => {
-    setVisions(prev => prev.filter(v => v.id !== id));
+  const handleDeleteVision = useCallback(async (id: string) => {
+    const next = visions.filter(v => v.id !== id);
+    setVisions(next);
     if (selectedVision?.id === id) {
       setSelectedVision(null);
     }
-  }, [selectedVision]);
+    await lifePlannerStorage.saveVisions(next as any);
+  }, [selectedVision, visions]);
 
 
 

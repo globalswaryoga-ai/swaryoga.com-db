@@ -123,6 +123,9 @@ export default function LifePlannerLandingPage() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'guide') return;
+
     const token =
       localStorage.getItem('token') ||
       localStorage.getItem('lifePlannerToken') ||

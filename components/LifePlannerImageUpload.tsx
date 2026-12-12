@@ -69,9 +69,23 @@ export default function LifePlannerImageUpload({
       const formData = new FormData();
       formData.append('file', file);
 
+      const token =
+        typeof window !== 'undefined'
+          ? localStorage.getItem('admin_token') ||
+            localStorage.getItem('adminToken') ||
+            localStorage.getItem('crm_token') ||
+            localStorage.getItem('lifePlannerToken') ||
+            localStorage.getItem('token')
+          : null;
+      const tenantId = typeof window !== 'undefined' ? localStorage.getItem('tenantId') : null;
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      if (tenantId) headers['x-tenant-id'] = tenantId;
+
       // Upload to Life Planner Bunny endpoint
       const response = await fetch('/api/life-planner/upload-image', {
         method: 'POST',
+        headers,
         body: formData,
       });
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyToken } from '@/lib/auth';
-import { connectDB, BudgetPlan, Transaction } from '@/lib/db';
+import { getBunnyPlannerData } from '@/lib/bunnyPlannerRepository';
+import { resolvePlannerOwnerId } from '@/lib/bunnyNotesRepository';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,8 +11,9 @@ const getUserOwner = (request: NextRequest) => {
   const token = authHeader?.startsWith('Bearer ') ? authHeader.slice('Bearer '.length) : null;
   if (!token) return null;
   const decoded = verifyToken(token);
-  if (!decoded?.userId) return null;
-  return { ownerType: 'user' as const, ownerId: decoded.userId };
+  const ownerId = resolvePlannerOwnerId(decoded);
+  if (!ownerId) return null;
+  return { ownerType: 'user' as const, ownerId };
 };
 
 const escapeHtml = (s: any) =>
@@ -345,8 +347,10 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    await connectDB();
-    const plan = await BudgetPlan.findOne({ ...owner, year });
+    const planner = await getBunnyPlannerData(owner.ownerId);
+    const plan =
+      (planner as any)?.[`budgetPlan_${year}`] ||
+      ((planner?.accounting?.budget?.year === year) ? planner.accounting.budget : null);
 
     if (!plan) {
       return NextResponse.json({ error: 'Budget plan not found. Save your plan first.' }, { status: 404 });
@@ -364,15 +368,22 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Compute reality/variance from transactions
+    // Compute reality/variance from Bunny transactions
     const startDate = new Date(startDateISO);
     const endDate = new Date(endDateISO);
     endDate.setHours(23, 59, 59, 999);
 
-    const txns = await Transaction.find({
-      ...owner,
-      date: { $gte: startDate, $lte: endDate },
-    }).select('type amount category');
+    const allTxns: any[] = Array.isArray(planner?.accounting?.transactions)
+      ? planner.accounting.transactions
+      : Array.isArray((planner as any)?.crmAccounting?.transactions)
+        ? (planner as any).crmAccounting.transactions
+        : [];
+
+    const txns = allTxns.filter((t: any) => {
+      if (!t?.date) return false;
+      const d = new Date(t.date);
+      return !Number.isNaN(d.getTime()) && d >= startDate && d <= endDate;
+    });
 
     let income = 0;
     let outflow = 0;

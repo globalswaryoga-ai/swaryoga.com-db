@@ -1,23 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { connectDB, BudgetPlan, Transaction } from '@/lib/db';
 import { verifyToken } from '@/lib/auth';
+import { getBunnyPlannerData } from '@/lib/bunnyPlannerRepository';
+import { resolvePlannerOwnerId } from '@/lib/bunnyNotesRepository';
 
 export const dynamic = 'force-dynamic';
 
-
-const getUserOwner = (request: NextRequest) => {
+const getUserOwnerId = (request: NextRequest) => {
   const authHeader = request.headers.get('authorization');
   const token = authHeader?.startsWith('Bearer ') ? authHeader.slice('Bearer '.length) : null;
   if (!token) return null;
   const decoded = verifyToken(token);
-  if (!decoded?.userId) return null;
-  return { ownerType: 'user' as const, ownerId: decoded.userId };
+  return resolvePlannerOwnerId(decoded);
 };
 
-const toISODate = (d: Date) => d.toISOString().split('T')[0];
-
 const normalize = (v: unknown) => String(v ?? '').trim().toLowerCase();
-
 const outflowTypes = new Set(['expense', 'investment_in', 'emi']);
 const inflowTypes = new Set(['income', 'loan', 'investment_out']);
 
@@ -35,7 +31,6 @@ const computePeriodBaseIncome = (params: {
 
   if (params.baseMode === 'actual') return params.incomeActual;
 
-  // Heuristic: if range is within a month, use monthly target; else yearly.
   const start = new Date(params.startDateISO);
   const end = new Date(params.endDateISO);
   const days = Math.max(1, Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
@@ -47,7 +42,6 @@ const computePeriodBaseIncome = (params: {
   if (days <= 8 && weekly > 0) return weekly;
   if (days <= 35 && monthly > 0) return monthly;
   if (yearly > 0) {
-    // If range looks like a full year, use yearly; otherwise prorate.
     if (days >= 360) return yearly;
     return (yearly / 365) * days;
   }
@@ -57,11 +51,10 @@ const computePeriodBaseIncome = (params: {
 
 export async function POST(request: NextRequest) {
   try {
-    const owner = getUserOwner(request);
-    if (!owner) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const ownerId = getUserOwnerId(request);
+    if (!ownerId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await request.json();
-
     const year = Number(body?.year ?? new Date().getFullYear());
     const startDateISO = String(body?.startDate ?? '').trim();
     const endDateISO = String(body?.endDate ?? '').trim();
@@ -70,55 +63,52 @@ export async function POST(request: NextRequest) {
     if (!Number.isFinite(year) || year < 2000 || year > 3000) {
       return NextResponse.json({ error: 'Invalid year' }, { status: 400 });
     }
-
     if (!/^\d{4}-\d{2}-\d{2}$/.test(startDateISO) || !/^\d{4}-\d{2}-\d{2}$/.test(endDateISO)) {
       return NextResponse.json({ error: 'Invalid startDate/endDate. Use YYYY-MM-DD.' }, { status: 400 });
     }
 
-    await connectDB();
+    const planner = await getBunnyPlannerData(ownerId);
+    const plan =
+      (planner as any)?.[`budgetPlan_${year}`] ||
+      ((planner?.accounting?.budget?.year === year) ? planner.accounting.budget : null);
 
-    const plan = await BudgetPlan.findOne({ ...owner, year });
     if (!plan) {
       return NextResponse.json({ error: 'Budget plan not found. Save your plan first.' }, { status: 404 });
     }
 
     const startDate = new Date(startDateISO);
     const endDate = new Date(endDateISO);
-    // Ensure end-of-day inclusion
     endDate.setHours(23, 59, 59, 999);
 
-    const txns = await Transaction.find({
-      ...owner,
-      date: { $gte: startDate, $lte: endDate },
-    }).select('type amount category date');
+    const allTxns: any[] = Array.isArray(planner?.accounting?.transactions)
+      ? planner.accounting.transactions
+      : Array.isArray((planner as any)?.crmAccounting?.transactions)
+        ? (planner as any).crmAccounting.transactions
+        : [];
 
-    const totals = {
-      income: 0,
-      outflow: 0,
-      profit: 0,
-    };
+    const txns = allTxns.filter((t) => {
+      if (!t?.date) return false;
+      const d = new Date(t.date);
+      return !Number.isNaN(d.getTime()) && d >= startDate && d <= endDate;
+    });
 
+    const totals = { income: 0, outflow: 0, profit: 0 };
     const outflowByCategory = new Map<string, number>();
 
     for (const t of txns) {
-      const type = String((t as any).type);
-      const amount = Number((t as any).amount ?? 0);
-      const category = normalize((t as any).category);
-
+      const type = String(t.type);
+      const amount = Number(t.amount ?? 0);
+      const category = normalize(t.category);
       if (!Number.isFinite(amount)) continue;
 
       if (inflowTypes.has(type)) {
         totals.income += amount;
         continue;
       }
-
       if (outflowTypes.has(type)) {
         totals.outflow += amount;
         outflowByCategory.set(category, (outflowByCategory.get(category) ?? 0) + amount);
-        continue;
       }
-
-      // Ignore unknown types for now.
     }
 
     totals.profit = totals.income - totals.outflow;
@@ -132,8 +122,7 @@ export async function POST(request: NextRequest) {
       baseIncomeOverride: typeof body?.baseIncome === 'number' ? body.baseIncome : Number(body?.baseIncome),
     });
 
-    const allocations = Array.isArray((plan as any).allocations) ? (plan as any).allocations : [];
-
+    const allocations = Array.isArray(plan.allocations) ? plan.allocations : [];
     const buckets = allocations.map((a: any) => {
       const key = String(a?.key ?? '').trim();
       const label = String(a?.label ?? key).trim();
@@ -142,16 +131,13 @@ export async function POST(request: NextRequest) {
 
       const keyNorm = normalize(key);
       const labelNorm = normalize(label);
+      const budgetAmount = ((Number.isFinite(percent) ? percent : 0) * baseIncome) / 100;
 
-      const budgetAmount = (Number.isFinite(percent) ? percent : 0) * baseIncome / 100;
-
-      let actualAmount = 0;
-      if (kind === 'profit' || keyNorm === 'profit') {
-        actualAmount = totals.profit;
-      } else {
-        // match by key OR label
-        actualAmount = (outflowByCategory.get(keyNorm) ?? 0) + (labelNorm && labelNorm !== keyNorm ? (outflowByCategory.get(labelNorm) ?? 0) : 0);
-      }
+      const actualAmount =
+        kind === 'profit' || keyNorm === 'profit'
+          ? totals.profit
+          : (outflowByCategory.get(keyNorm) ?? 0) +
+            (labelNorm && labelNorm !== keyNorm ? (outflowByCategory.get(labelNorm) ?? 0) : 0);
 
       const varianceAmount = actualAmount - budgetAmount;
       const variancePercent = baseIncome > 0 ? (varianceAmount / baseIncome) * 100 : 0;
@@ -160,7 +146,7 @@ export async function POST(request: NextRequest) {
         key,
         label,
         kind,
-        percent,
+        percent: Number.isFinite(percent) ? percent : 0,
         budgetAmount,
         actualAmount,
         varianceAmount,
@@ -172,23 +158,20 @@ export async function POST(request: NextRequest) {
       success: true,
       data: {
         year,
-        range: {
-          startDate: startDateISO,
-          endDate: endDateISO,
-        },
-        currency: (plan as any).currency ?? 'INR',
+        range: { startDate: startDateISO, endDate: endDateISO },
+        currency: plan.currency ?? 'INR',
         baseMode,
         baseIncome,
         totals,
         buckets,
         meta: {
           transactionsCount: txns.length,
-          generatedAt: toISODate(new Date()),
+          generatedAt: new Date().toISOString(),
         },
       },
     });
   } catch (error) {
-    console.error('Error generating budget report:', error);
+    console.error('Error generating Bunny budget report:', error);
     return NextResponse.json({ error: 'Failed to generate budget report' }, { status: 500 });
   }
 }

@@ -1,18 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { connectDB, BudgetPlan } from '@/lib/db';
 import { verifyToken } from '@/lib/auth';
-import type { AuthContext, BudgetAllocation, NormalizedAllocationsResult } from '@/lib/types';
+import { getBunnyPlannerData, saveBunnyPlannerField } from '@/lib/bunnyPlannerRepository';
+import { resolvePlannerOwnerId } from '@/lib/bunnyNotesRepository';
+import type { BudgetAllocation, NormalizedAllocationsResult } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-
-const getUserOwner = (request: NextRequest): AuthContext | null => {
+const getUserOwnerId = (request: NextRequest): string | null => {
   const authHeader = request.headers.get('authorization');
   const token = authHeader?.startsWith('Bearer ') ? authHeader.slice('Bearer '.length) : null;
   if (!token) return null;
   const decoded = verifyToken(token);
-  if (!decoded?.userId) return null;
-  return { ownerType: 'user', ownerId: decoded.userId };
+  return resolvePlannerOwnerId(decoded);
 };
 
 const normalizeAllocations = (allocations: unknown[]): NormalizedAllocationsResult => {
@@ -34,12 +33,10 @@ const normalizeAllocations = (allocations: unknown[]): NormalizedAllocationsResu
   }
 
   const sum = normalized.reduce((s, a) => s + a.percent, 0);
-  // allow tiny floating error
   if (Math.abs(sum - 100) > 0.01) {
     return { allocations: normalized, error: `Allocation total must be 100%. Current: ${sum.toFixed(2)}%` };
   }
 
-  // Ensure at most one profit bucket.
   const profitBuckets = normalized.filter((a) => a.kind === 'profit');
   if (profitBuckets.length > 1) {
     return { allocations: normalized, error: 'Only one Profit bucket is allowed' };
@@ -70,23 +67,10 @@ const defaultBudgetPlan = (year: number): Record<string, any> => ({
   notes: '',
 });
 
-const formatBudgetPlan = (doc: any): Record<string, any> => ({
-  id: doc?._id?.toString(),
-  year: doc?.year,
-  currency: doc?.currency ?? 'INR',
-  incomeTargetYearly: doc?.incomeTargetYearly ?? 0,
-  incomeTargetMonthly: doc?.incomeTargetMonthly ?? 0,
-  incomeTargetWeekly: doc?.incomeTargetWeekly ?? 0,
-  allocations: Array.isArray(doc?.allocations) ? doc.allocations : [],
-  notes: doc?.notes ?? '',
-  createdAt: doc?.createdAt ? doc.createdAt.toISOString() : undefined,
-  updatedAt: doc?.updatedAt ? doc.updatedAt.toISOString() : undefined,
-});
-
 export async function GET(request: NextRequest) {
   try {
-    const owner = getUserOwner(request);
-    if (!owner) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const ownerId = getUserOwnerId(request);
+    if (!ownerId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(request.url);
     const yearParam = searchParams.get('year');
@@ -96,24 +80,26 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid year' }, { status: 400 });
     }
 
-    await connectDB();
-
-    const plan = await BudgetPlan.findOne({ ...owner, year }).lean();
+    const planner = await getBunnyPlannerData(ownerId);
+    const planKey = `budgetPlan_${year}`;
+    const saved =
+      (planner as any)?.[planKey] ||
+      ((planner?.accounting?.budget?.year === year) ? planner.accounting.budget : null);
 
     return NextResponse.json({
       success: true,
-      data: plan ? formatBudgetPlan(plan) : defaultBudgetPlan(year),
+      data: saved || defaultBudgetPlan(year),
     });
   } catch (error) {
-    console.error('Error fetching budget plan:', error);
+    console.error('Error fetching Bunny budget plan:', error);
     return NextResponse.json({ error: 'Failed to fetch budget plan' }, { status: 500 });
   }
 }
 
 export async function PUT(request: NextRequest) {
   try {
-    const owner = getUserOwner(request);
-    if (!owner) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const ownerId = getUserOwnerId(request);
+    if (!ownerId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await request.json();
     const year = Number(body?.year);
@@ -137,27 +123,24 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error }, { status: 400 });
     }
 
-    await connectDB();
+    const now = new Date().toISOString();
+    const planData = {
+      id: `${ownerId}-${year}`,
+      year,
+      currency,
+      incomeTargetYearly,
+      incomeTargetMonthly,
+      incomeTargetWeekly,
+      allocations,
+      notes,
+      updatedAt: now,
+    };
 
-    const plan = await BudgetPlan.findOneAndUpdate(
-      { ...owner, year },
-      {
-        ...owner,
-        year,
-        currency,
-        incomeTargetYearly,
-        incomeTargetMonthly,
-        incomeTargetWeekly,
-        allocations,
-        notes,
-        updatedAt: new Date(),
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    await saveBunnyPlannerField(ownerId, 'user', `budgetPlan_${year}`, planData);
 
-    return NextResponse.json({ success: true, data: formatBudgetPlan(plan) });
+    return NextResponse.json({ success: true, data: planData });
   } catch (error) {
-    console.error('Error saving budget plan:', error);
+    console.error('Error saving Bunny budget plan:', error);
     return NextResponse.json({ error: 'Failed to save budget plan' }, { status: 500 });
   }
 }
