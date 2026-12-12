@@ -7,7 +7,7 @@ import { CalendarCheck2, Flame, LayoutGrid, Menu, Target } from 'lucide-react';
 import Navigation from '@/components/Navigation';
 import LifePlannerSidebar from '@/components/LifePlannerSidebar';
 import LifePlannerTopNav from '@/components/LifePlannerTopNav';
-import { ensureSessionExpiry, extendSession } from '@/lib/sessionManager';
+import { clearSession, ensureSessionExpiry, extendSession, isJwtExpired } from '@/lib/sessionManager';
 import { useLifePlannerLook } from '@/lib/useLifePlannerLook';
 
 export default function LifePlannerDashboardLayout({ children }: { children: ReactNode }) {
@@ -19,7 +19,7 @@ export default function LifePlannerDashboardLayout({ children }: { children: Rea
     if (typeof window === 'undefined') return true;
     return window.innerWidth >= 768;
   });
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isCrmAccess, setIsCrmAccess] = useState(false);
 
@@ -47,16 +47,24 @@ export default function LifePlannerDashboardLayout({ children }: { children: Rea
       const plannerSessionRaw = localStorage.getItem('lifePlannerUser');
       const plannerToken = localStorage.getItem('lifePlannerToken');
 
-      const appToken = localStorage.getItem('token');
+      const appToken = localStorage.getItem('token') || localStorage.getItem('admin_token') || localStorage.getItem('crm_token');
       const appUserRaw = localStorage.getItem('user');
 
-      const effectiveToken = plannerToken || appToken;
+      const effectiveToken = appToken || plannerToken;
 
-      if (!plannerToken && appToken) {
-        localStorage.setItem('lifePlannerToken', appToken);
+      if (!effectiveToken || isJwtExpired(effectiveToken)) {
+        clearSession();
+        setIsAuthenticated(false);
+        setIsCheckingAuth(false);
+        router.replace('/signin?redirect=/life-planner/dashboard');
+        return;
       }
 
-      if (!plannerSessionRaw && appUserRaw) {
+      if (effectiveToken !== plannerToken) {
+        localStorage.setItem('lifePlannerToken', effectiveToken);
+      }
+
+      if (appUserRaw) {
         try {
           const appUser = JSON.parse(appUserRaw);
           const email = typeof appUser?.email === 'string' ? appUser.email : '';
@@ -66,10 +74,6 @@ export default function LifePlannerDashboardLayout({ children }: { children: Rea
         } catch {
           // ignore
         }
-      }
-
-      if (!appToken && plannerToken) {
-        localStorage.setItem('token', plannerToken);
       }
 
       if (!appUserRaw && plannerSessionRaw) {
@@ -82,23 +86,6 @@ export default function LifePlannerDashboardLayout({ children }: { children: Rea
         } catch {
           // ignore
         }
-      }
-
-      if (!plannerSessionRaw && !appUserRaw) {
-        const legacyEmail = localStorage.getItem('userEmail') || localStorage.getItem('savedEmail') || '';
-        if (legacyEmail && !localStorage.getItem('lifePlannerUser')) {
-          localStorage.setItem('lifePlannerUser', JSON.stringify({ email: legacyEmail, createdAt: Date.now() }));
-        }
-        if (legacyEmail && !localStorage.getItem('user')) {
-          localStorage.setItem('user', JSON.stringify({ email: legacyEmail, name: legacyEmail.split('@')[0] || 'User' }));
-        }
-      }
-
-      if (!effectiveToken) {
-        setIsAuthenticated(false);
-        setIsCheckingAuth(false);
-        router.replace('/signin?redirect=/life-planner/dashboard');
-        return;
       }
 
       ensureSessionExpiry();

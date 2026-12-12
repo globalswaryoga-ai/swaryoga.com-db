@@ -41,11 +41,11 @@ class LifePlannerMongoStorage {
   private getToken(): string | null {
     if (typeof window === 'undefined') return null;
     return (
+      localStorage.getItem('token') ||
       localStorage.getItem('admin_token') ||
       localStorage.getItem('adminToken') ||
       localStorage.getItem('crm_token') ||
       localStorage.getItem('lifePlannerToken') ||
-      localStorage.getItem('token') ||
       getSession()?.token ||
       null
     );

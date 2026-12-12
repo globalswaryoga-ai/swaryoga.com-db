@@ -120,23 +120,28 @@ export default function LifePlannerLandingPage() {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTier, setFilterTier] = useState<'all' | 'high' | 'mid' | 'low'>('all');
+  const [authorizedGuide, setAuthorizedGuide] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('view') === 'guide') return;
-
     const token =
       localStorage.getItem('token') ||
       localStorage.getItem('lifePlannerToken') ||
       localStorage.getItem('crm_token') ||
       localStorage.getItem('admin_token');
 
-    if (token) {
-      router.replace('/life-planner/dashboard');
-    } else {
+    if (!token) {
       router.replace('/signin?redirect=/life-planner/dashboard');
+      return;
     }
+
+    if (params.get('view') === 'guide') {
+      setAuthorizedGuide(true);
+      return;
+    }
+
+    router.replace('/life-planner/dashboard');
   }, [router]);
 
   const filteredData = useMemo(() => {
@@ -162,6 +167,14 @@ export default function LifePlannerLandingPage() {
 
     return list;
   }, [searchQuery, filterTier]);
+
+  if (!authorizedGuide) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600">
+        <div className="w-8 h-8 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <>

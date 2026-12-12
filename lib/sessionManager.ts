@@ -22,17 +22,59 @@ export interface SessionData {
  * User can logout anytime if they want
  * Call this after successful login
  */
+export const isJwtExpired = (token: string | null | undefined): boolean => {
+  if (!token || typeof token !== 'string') return true;
+  const parts = token.split('.');
+  if (parts.length !== 3) return true;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    const payload = JSON.parse(json);
+    if (typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now()) {
+      return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+};
+
 export const setSession = (sessionData: SessionData): void => {
   if (typeof window === 'undefined') return; // Only run on client
 
   try {
-    // Calculate expiry time (15 days from now)
     const expiryTime = Date.now() + SESSION_DURATION_MS;
 
-    // Store session data
+    // Store unified app session (single source of truth)
     localStorage.setItem(TOKEN_KEY, sessionData.token);
     localStorage.setItem(USER_KEY, JSON.stringify(sessionData.user));
     localStorage.setItem(SESSION_EXPIRY_KEY, expiryTime.toString());
+
+    // Keep Life Planner keys in sync with the unified sign-in session
+    localStorage.setItem('lifePlannerToken', sessionData.token);
+    localStorage.setItem(
+      'lifePlannerUser',
+      JSON.stringify({
+        email: sessionData.user.email,
+        name: sessionData.user.name,
+        id: sessionData.user.id,
+        createdAt: Date.now(),
+      })
+    );
+
+    // Sync to Android WebView native storage if running inside the app
+    try {
+      const nativeBridge = (window as any).SwarYoga;
+      nativeBridge?.saveToken?.(sessionData.token);
+      nativeBridge?.saveUser?.(JSON.stringify(sessionData.user));
+    } catch {
+      // ignore native bridge errors
+    }
 
     // Also store individual fields for backward compatibility
     localStorage.setItem('userName', sessionData.user.name);
@@ -166,6 +208,12 @@ export const clearSession = (): void => {
     // Also clear legacy Life Planner keys so website + life-planner remain the same
     localStorage.removeItem('lifePlannerToken');
     localStorage.removeItem('lifePlannerUser');
+
+    try {
+      (window as any).SwarYoga?.logout?.();
+    } catch {
+      // ignore native bridge errors
+    }
   } catch (error) {
     console.error('Failed to clear session:', error);
   }

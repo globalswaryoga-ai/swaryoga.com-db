@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { LogIn, Eye, EyeOff, Mail, Lock, AlertCircle, CheckCircle } from 'lucide-react';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
-import { setSession } from '@/lib/sessionManager';
+import { clearSession, setSession } from '@/lib/sessionManager';
 
 export const dynamic = 'force-dynamic';
 
@@ -130,8 +130,9 @@ function SignInInner() {
         console.warn('Could not save remembered credentials:', e);
       }
 
-      // Use session manager to store token with 1-year expiry
+      // Reset any stale legacy keys and store unified token for all modules (Website + Life Planner + App)
       if (token && user) {
+        clearSession();
         setSession({
           token,
           user: {
@@ -183,11 +184,14 @@ function SignInInner() {
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
                 <LogIn className="h-8 w-8 text-green-600" />
               </div>
-              <h1 className="text-2xl font-bold text-gray-800 mb-2">Welcome Back</h1>
-              <p className="text-gray-600">Sign in to access your account and workshops</p>
+              <h1 className="text-2xl font-bold text-gray-800 mb-2">One Sign In for Everything</h1>
+              <p className="text-gray-600 text-sm">
+                Sign in once to access Life Planner, Workshops, E-Learning &amp; your Swar Yoga account
+              </p>
               {redirectPath && redirectPath !== '/' && (
-                <div className="mt-2 text-sm text-green-600">
-                  Sign in to continue to {redirectPath === 'account' ? 'your account' : 
+                <div className="mt-2 text-sm text-green-600 font-medium">
+                  Please sign in to open {redirectPath.startsWith('/life-planner') ? 'Life Planner' :
+                                         redirectPath === 'account' ? 'your account' : 
                                          redirectPath === 'cart' ? 'your cart' : 
                                          redirectPath === 'checkout' ? 'checkout' : redirectPath}
                 </div>
@@ -312,7 +316,7 @@ function SignInInner() {
             {/* Access Info */}
             <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg text-center">
               <p className="text-sm text-green-800">
-                Sign in to access your personal account and track your journey.
+                Single sign-in unlocks Life Planner, Workshops, E-Learning &amp; Community across web and mobile app.
               </p>
             </div>
 

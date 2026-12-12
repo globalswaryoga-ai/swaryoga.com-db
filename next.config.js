@@ -151,6 +151,17 @@ const nextConfig = {
         destination: '/workshop/:id/registernow/cart/checkout/payu',
         permanent: true,
       },
+      // Redirect legacy Life Planner login/signup URLs to the single unified Sign In / Sign Up pages
+      {
+        source: '/life-planner/login',
+        destination: '/signin?redirect=/life-planner/dashboard',
+        permanent: false,
+      },
+      {
+        source: '/life-planner/signup',
+        destination: '/signup?redirect=/life-planner/dashboard',
+        permanent: false,
+      },
       // Redirect old Meta-specific paths to unified WhatsApp paths
       {
         source: '/admin/crm/whatsapp/meta',
