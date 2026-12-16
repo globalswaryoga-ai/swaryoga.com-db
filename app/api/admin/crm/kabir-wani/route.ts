@@ -41,10 +41,26 @@ export async function GET(request: NextRequest) {
     const category = searchParams.get('category');
     const search = searchParams.get('search');
 
-    const [all, verses] = await Promise.all([
-      listKabirVerses(),
-      listKabirVerses({ book, category, search }),
-    ]);
+    const all = await listKabirVerses();
+
+    let verses = all;
+    if (book && book !== 'all') {
+      verses = verses.filter((v) => v.book === book);
+    }
+    if (category && category !== 'all') {
+      verses = verses.filter((v) => v.category === category);
+    }
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      verses = verses.filter(
+        (x) =>
+          x.originalText.toLowerCase().includes(q) ||
+          x.meaningHi.toLowerCase().includes(q) ||
+          x.meaningEn.toLowerCase().includes(q) ||
+          (x.reference || '').toLowerCase().includes(q) ||
+          String(x.shlokNumber).includes(q)
+      );
+    }
 
     const countsByBook: Record<string, number> = { sakhi: 0, ramaini: 0, shabad: 0 };
     const countsByCategory: Record<string, number> = {};

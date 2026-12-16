@@ -313,44 +313,54 @@ const VERIFIED_STARTER_VERSES: KabirVerseInput[] = [
   },
 ];
 
-export async function seedDefaultKabirWaniIfEmpty(): Promise<number> {
-  await ensureKabirTable();
-  const countRs = await bunnyExecute({
-    sql: 'SELECT COUNT(*) as cnt FROM kabir_wani_sql',
-    args: [],
-  });
-  const count = Number((countRs.rows[0] as any)?.cnt || 0);
-  if (count > 0) return 0;
+let seedPromise: Promise<number> | null = null;
 
-  const now = new Date().toISOString();
-  for (const item of VERIFIED_STARTER_VERSES) {
-    const id = crypto.randomUUID();
-    const payload = {
-      reference: item.reference || '',
-      originalText: item.originalText,
-      meaningHi: item.meaningHi,
-      meaningEn: item.meaningEn,
-      doHi: item.doHi || '',
-      dontHi: item.dontHi || '',
-      doEn: item.doEn || '',
-      dontEn: item.dontEn || '',
-    };
-    await bunnyExecute({
-      sql: `INSERT INTO kabir_wani_sql (id, book, shlok_number, category, is_published, data_json, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [
-        id,
-        item.book,
-        item.shlokNumber,
-        item.category,
-        item.isPublished === false ? 0 : 1,
-        JSON.stringify(payload),
-        now,
-        now,
-      ],
+export async function seedDefaultKabirWaniIfEmpty(): Promise<number> {
+  if (seedPromise) return seedPromise;
+  seedPromise = (async () => {
+    await ensureKabirTable();
+    const countRs = await bunnyExecute({
+      sql: 'SELECT COUNT(*) as cnt FROM kabir_wani_sql',
+      args: [],
     });
-  }
-  return VERIFIED_STARTER_VERSES.length;
+    const count = Number((countRs.rows[0] as any)?.cnt || 0);
+    if (count > 0) return 0;
+
+    const now = new Date().toISOString();
+    for (const item of VERIFIED_STARTER_VERSES) {
+      const id = `seed-${item.book}-${item.shlokNumber}`;
+      const payload = {
+        reference: item.reference || '',
+        originalText: item.originalText,
+        meaningHi: item.meaningHi,
+        meaningEn: item.meaningEn,
+        doHi: item.doHi || '',
+        dontHi: item.dontHi || '',
+        doEn: item.doEn || '',
+        dontEn: item.dontEn || '',
+      };
+      await bunnyExecute({
+        sql: `INSERT INTO kabir_wani_sql (id, book, shlok_number, category, is_published, data_json, created_at, updated_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO NOTHING`,
+        args: [
+          id,
+          item.book,
+          item.shlokNumber,
+          item.category,
+          item.isPublished === false ? 0 : 1,
+          JSON.stringify(payload),
+          now,
+          now,
+        ],
+      });
+    }
+    return VERIFIED_STARTER_VERSES.length;
+  })().finally(() => {
+    seedPromise = null;
+  });
+
+  return seedPromise;
 }
 
 export async function listKabirVerses(filters?: {

@@ -15,10 +15,26 @@ export async function GET(request: NextRequest) {
     const category = searchParams.get('category');
     const search = searchParams.get('search');
 
-    const [allPublished, filtered] = await Promise.all([
-      listKabirVerses({ publishedOnly: true }),
-      listKabirVerses({ book, category, search, publishedOnly: true }),
-    ]);
+    const allPublished = await listKabirVerses({ publishedOnly: true });
+
+    let filtered = allPublished;
+    if (book && book !== 'all') {
+      filtered = filtered.filter((v) => v.book === book);
+    }
+    if (category && category !== 'all') {
+      filtered = filtered.filter((v) => v.category === category);
+    }
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      filtered = filtered.filter(
+        (x) =>
+          x.originalText.toLowerCase().includes(q) ||
+          x.meaningHi.toLowerCase().includes(q) ||
+          x.meaningEn.toLowerCase().includes(q) ||
+          (x.reference || '').toLowerCase().includes(q) ||
+          String(x.shlokNumber).includes(q)
+      );
+    }
 
     const countsByBook: Record<string, number> = { sakhi: 0, ramaini: 0, shabad: 0 };
     const countsByCategory: Record<string, number> = {};
