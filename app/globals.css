@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700;800;900&display=swap');
 @import 'tailwindcss/base';
 @import 'tailwindcss/components';
 @import 'tailwindcss/utilities';
@@ -7,37 +7,38 @@
 
 /* 1. Global Font Stack: -apple-system / BlinkMacSystemFont / system-ui FIRST for authentic modern Marathi & Hindi ('र' modern glyph) */
 *, *::before, *::after {
-  font-family: -apple-system, BlinkMacSystemFont, system-ui, 'Kohinoor Devanagari', 'SF Pro Display', 'Segoe UI', Roboto, 'Poppins', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'SF Pro Display', 'Segoe UI', Roboto, 'Poppins', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* 2. Devanagari (Hindi, Marathi, Sanskrit, Nepali) - Ultra-crisp, elegant sans-serif with modern 'र' glyph */
+/* 2. Devanagari (Hindi, Marathi, Sanskrit, Nepali) - Ultra-crisp Noto Sans Devanagari */
 :lang(hi), :lang(mr), :lang(sa), :lang(ne),
+:lang(hi) *, :lang(mr) *, :lang(sa) *, :lang(ne) *,
 [lang="hi"], [lang="mr"], [lang="sa"], [lang="ne"],
 [lang^="hi-"], [lang^="mr-"],
-.font-devanagari, .devanagari, .hindi, .marathi,
+.font-devanagari, .font-devanagari *, .devanagari, .hindi, .marathi,
 pre.font-devanagari, textarea.font-devanagari,
 code.font-devanagari,
 [data-font="devanagari"] {
-  font-family: -apple-system, BlinkMacSystemFont, system-ui, 'Kohinoor Devanagari', 'SF Pro Text', 'Segoe UI', Roboto, sans-serif !important;
+  font-family: 'Noto Sans Devanagari', 'Kohinoor Devanagari', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, sans-serif !important;
   font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  letter-spacing: 0.005em;
+  letter-spacing: 0.01em;
 }
 
 /* Pre, Textarea, Inputs, Buttons handling: guarantee modern Devanagari font everywhere */
 pre, textarea, input, select, button {
-  font-family: -apple-system, BlinkMacSystemFont, system-ui, 'Kohinoor Devanagari', 'SF Pro Text', 'Segoe UI', Roboto, 'Poppins', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'SF Pro Text', 'Segoe UI', Roboto, 'Poppins', sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 pre:lang(hi), pre:lang(mr),
 textarea:lang(hi), textarea:lang(mr),
 input:lang(hi), input:lang(mr) {
-  font-family: -apple-system, BlinkMacSystemFont, system-ui, 'Kohinoor Devanagari', 'SF Pro Text', 'Segoe UI', Roboto, sans-serif !important;
+  font-family: 'Noto Sans Devanagari', 'Kohinoor Devanagari', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, sans-serif !important;
 }
 
 /* 3. Gujarati */

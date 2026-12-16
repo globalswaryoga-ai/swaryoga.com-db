@@ -110,7 +110,7 @@ export default function KabirWaniPublicPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#faf7f2] text-slate-900">
+    <div lang={lang === 'hi' ? 'hi' : 'en'} className="min-h-screen flex flex-col bg-[#faf7f2] text-slate-900 font-devanagari">
       <Navigation />
 
       <main className="flex-1 pb-20">
@@ -327,10 +327,10 @@ export default function KabirWaniPublicPage() {
                       {/* Card Header */}
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2.5 py-1 rounded-full bg-[#046648] text-white text-[11px] font-extrabold">
+                          <span className="px-2.5 py-1 rounded-full bg-[#046648] text-white text-xs font-semibold font-devanagari">
                             {lang === 'hi' ? `${bookMeta?.titleHi} #${v.shlokNumber}` : `${bookMeta?.titleEn} #${v.shlokNumber}`}
                           </span>
-                          <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold">
+                          <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-950 border border-amber-200 text-xs font-medium font-devanagari">
                             {lang === 'hi' ? catMeta?.titleHi : catMeta?.titleEn}
                           </span>
                         </div>
@@ -346,35 +346,38 @@ export default function KabirWaniPublicPage() {
 
                       {/* Original Verse */}
                       <div className="rounded-2xl bg-gradient-to-br from-amber-50/90 to-orange-50/40 border border-amber-200/70 p-4">
-                        <p className="text-base sm:text-lg font-extrabold text-amber-950 whitespace-pre-line leading-relaxed">
+                        <p
+                          lang="hi"
+                          className="font-devanagari text-[17px] sm:text-[18px] font-medium text-amber-950 whitespace-pre-line leading-[1.85]"
+                        >
                           {v.originalText}
                         </p>
                         {v.reference && (
-                          <p className="text-[11px] font-semibold text-amber-700 mt-2">— {v.reference}</p>
+                          <p className="text-[11px] font-medium text-amber-700 mt-2">— {v.reference}</p>
                         )}
                       </div>
 
                       {/* Meaning / Bhavarth */}
                       <div className="space-y-1.5">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-emerald-800">
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-emerald-800 font-devanagari">
                           {lang === 'hi' ? 'भावार्थ' : 'Meaning'}
                         </h4>
-                        <p className="text-sm text-slate-700 leading-relaxed">{meaning}</p>
+                        <p className="font-devanagari text-[15px] font-normal text-slate-700 leading-[1.75]">{meaning}</p>
                       </div>
                     </div>
 
                     {/* Actionable Do / Don't */}
                     {(doText || dontText) && (
-                      <div className="pt-3 border-t border-slate-100 grid gap-2 text-xs">
+                      <div className="pt-3 border-t border-slate-100 grid gap-2 text-[13px] font-devanagari leading-relaxed">
                         {doText && (
-                          <p className="text-emerald-800 bg-emerald-50/80 px-3 py-2 rounded-xl border border-emerald-200/70">
-                            <span className="font-extrabold">{lang === 'hi' ? '✅ करें: ' : '✅ Do: '}</span>
+                          <p className="text-emerald-900 bg-emerald-50/80 px-3 py-2 rounded-xl border border-emerald-200/70">
+                            <span className="font-semibold">{lang === 'hi' ? '✅ करें: ' : '✅ Do: '}</span>
                             {doText}
                           </p>
                         )}
                         {dontText && (
-                          <p className="text-rose-800 bg-rose-50/80 px-3 py-2 rounded-xl border border-rose-200/70">
-                            <span className="font-extrabold">{lang === 'hi' ? '❌ न करें: ' : '❌ Don’t: '}</span>
+                          <p className="text-rose-900 bg-rose-50/80 px-3 py-2 rounded-xl border border-rose-200/70">
+                            <span className="font-semibold">{lang === 'hi' ? '❌ न करें: ' : '❌ Don’t: '}</span>
                             {dontText}
                           </p>
                         )}

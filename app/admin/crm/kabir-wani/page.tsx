@@ -268,7 +268,7 @@ export default function CrmKabirWaniPage() {
   const selectedCategoryMeta = KABIR_CATEGORIES.find((c) => c.key === activeCategory);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 space-y-6">
+    <div lang="hi" className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 space-y-6 font-devanagari">
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 bg-emerald-600 text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" />
@@ -544,7 +544,7 @@ export default function CrmKabirWaniPage() {
 
                 {/* Original Verse */}
                 <div className="bg-slate-950 border border-slate-800 rounded-xl p-4">
-                  <p className="text-base sm:text-lg font-bold text-amber-200 whitespace-pre-line leading-relaxed">
+                  <p lang="hi" className="font-devanagari text-[17px] font-medium text-amber-200 whitespace-pre-line leading-[1.85]">
                     {v.originalText}
                   </p>
                 </div>

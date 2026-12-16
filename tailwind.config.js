@@ -8,9 +8,9 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Kohinoor Devanagari', 'SF Pro Display', 'Segoe UI', 'Roboto', 'Poppins', 'sans-serif'],
-        poppins: ['-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Kohinoor Devanagari', 'Poppins', 'Segoe UI', 'Roboto', 'sans-serif'],
-        devanagari: ['-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Kohinoor Devanagari', 'SF Pro Text', 'Segoe UI', 'Roboto', 'sans-serif'],
+        sans: ['-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'SF Pro Display', 'Segoe UI', 'Roboto', 'Poppins', 'sans-serif'],
+        poppins: ['-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Poppins', 'Segoe UI', 'Roboto', 'sans-serif'],
+        devanagari: ['Noto Sans Devanagari', 'Kohinoor Devanagari', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
       colors: {
         // ===== SWAR YOGA DESIGN SYSTEM - LOCKED COLOR PALETTE =====
