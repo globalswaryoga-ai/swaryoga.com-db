@@ -1231,6 +1231,24 @@ export default function AdminSidebar({ isOpen = true, onClose = () => {}, collap
         },
       ],
     },
+
+    // ===== 18. KABIR WANI =====
+    {
+      key: 'kabir-wani',
+      label: 'Kabir Wani',
+      icon: BookOpen,
+      items: [
+        {
+          icon: BookOpen,
+          label: 'Kabir Wani',
+          href: '/admin/crm/kabir-wani',
+          color: 'text-emerald-400',
+          module: 'dashboard' as CrmModule,
+          planModule: 'dashboard' as CrmModule,
+          description: 'Sakhi, Ramaini & Shabad in Hindi & English',
+        },
+      ],
+    },
   ];
 
   // Super admin only developer & system utilities

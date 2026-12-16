@@ -33,6 +33,12 @@ const communityDropdownItems = [
     description: 'Articles, insights, and wisdom',
     icon: BookOpen,
   },
+  {
+    name: 'Kabir Wani',
+    href: '/kabir-wani',
+    description: 'Sakhi, Ramaini & Shabad in Hindi & English',
+    icon: Sparkles,
+  },
 ];
 
 export default function Navigation() {
@@ -932,6 +938,15 @@ export default function Navigation() {
                   bg: 'bg-[#F7FEE7] border-[#D9F99D] hover:bg-[#ECFCCB]',
                   iconBg: 'bg-[#65A30D] text-white',
                   descColor: 'text-[#4D7C0F]'
+                },
+                { 
+                  name: 'Kabir Wani', 
+                  href: '/kabir-wani', 
+                  icon: Sparkles, 
+                  desc: 'Sakhi, Ramaini & Shabad',
+                  bg: 'bg-[#FFFBEB] border-[#FDE68A] hover:bg-[#FEF3C7]',
+                  iconBg: 'bg-[#B45309] text-white',
+                  descColor: 'text-[#92400E]'
                 },
                 { 
                   name: 'Contact Us', 

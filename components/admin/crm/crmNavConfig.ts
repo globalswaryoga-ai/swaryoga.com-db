@@ -565,6 +565,19 @@ export const sectionConfigs: SectionConfig[] = [
     prefixes: ['/admin/crm/mohan-rag'],
   },
 
+  // Kabir Wani — Sakhi, Ramaini & Shabad CMS
+  {
+    key: 'kabir-wani',
+    title: 'Kabir Wani',
+    icon: BookOpen,
+    items: [
+      { label: 'Kabir Wani CMS', href: '/admin/crm/kabir-wani', icon: BookOpen },
+      { label: 'Public Page', href: '/kabir-wani', icon: Globe },
+    ],
+    moreItems: [],
+    prefixes: ['/admin/crm/kabir-wani'],
+  },
+
   // Calls — ai_calling bundle
   {
     key: 'calls',
