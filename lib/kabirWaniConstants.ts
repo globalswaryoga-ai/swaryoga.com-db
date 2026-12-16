@@ -1,13 +1,22 @@
 export type KabirBookKey = 'sakhi' | 'ramaini' | 'shabad';
 
-export type KabirCategoryKey =
+export type KabirBuiltInCategoryKey =
   | 'body'
   | 'mind'
   | 'living'
   | 'aatma_gyan'
   | 'stri'
   | 'wealth_marriage_morality'
-  | 'vivek';
+  | 'vivek'
+  | 'guru_satsang'
+  | 'bhakti_prem'
+  | 'time_urgency'
+  | 'vani_ahankar'
+  | 'karma_truth'
+  | 'sadhana_simran'
+  | 'maya_sansar';
+
+export type KabirCategoryKey = KabirBuiltInCategoryKey | (string & {});
 
 export interface KabirBookMeta {
   key: KabirBookKey;
@@ -30,6 +39,7 @@ export interface KabirCategoryMeta {
   dontSummaryEn: string;
   dontSummaryHi: string;
   color: string;
+  isCustom?: boolean;
 }
 
 export const KABIR_BOOKS: KabirBookMeta[] = [
@@ -151,12 +161,105 @@ export const KABIR_CATEGORIES: KabirCategoryMeta[] = [
     dontSummaryHi: 'अंधविश्वास, क्रोध, लोभ और भीड़ के भ्रम में बिना सोचे-समझे न बहें।',
     color: 'from-indigo-600 to-violet-700',
   },
+  {
+    key: 'guru_satsang',
+    order: 8,
+    titleEn: '8. Guru & Satsang (True Guidance)',
+    titleHi: '८. सद्गुरु, सत्संग व मार्गदर्शन',
+    descriptionEn: 'The necessity of a true awakened Guru and uplifting company (Satsang) in life.',
+    descriptionHi: 'जीवन में सच्चे सद्गुरु के मार्गदर्शन और श्रेष्ठ संतों की संगति का महत्व।',
+    doSummaryEn: 'Honor a true Guru whose words bring inner clarity, and keep wise, uplifting company daily.',
+    doSummaryHi: 'विवेकपूर्ण सद्गुरु के वचनों का पालन करें और प्रतिदिन अच्छे विचारों व सज्जनों की संगति में रहें।',
+    dontSummaryEn: 'Do not follow blind teachers or waste life in toxic, gossipy company.',
+    dontSummaryHi: 'अज्ञानी या पाखंडी मार्गदर्शक के पीछे न चलें और कुसंगति से दूर रहें।',
+    color: 'from-amber-600 to-yellow-700',
+  },
+  {
+    key: 'bhakti_prem',
+    order: 9,
+    titleEn: '9. Devotion, Love & Compassion',
+    titleHi: '९. भक्ति, प्रेम व करुणा',
+    descriptionEn: 'True spiritual realization blooms only through pure love (Prem), humility, and kindness to all beings.',
+    descriptionHi: 'अहंकार से रहित निश्छल प्रेम, भक्ति और प्राणिमात्र के प्रति दया ही सच्चा धर्म है।',
+    doSummaryEn: 'Cultivate selfless love, forgiveness, and compassion for every living creature.',
+    doSummaryHi: 'हृदय में निश्छल प्रेम, दया, क्षमा और सेवा का भाव रखें—यही ईश्वर-प्राप्ति का सरल मार्ग है।',
+    dontSummaryEn: 'Do not boast about bookish knowledge while lacking kindness and love in your heart.',
+    dontSummaryHi: 'प्रेम और करुणा के बिना केवल कोरे पोथी-ज्ञान का घमंड न करें।',
+    color: 'from-rose-500 to-red-600',
+  },
+  {
+    key: 'time_urgency',
+    order: 10,
+    titleEn: '10. Value of Time & Urgency',
+    titleHi: '१०. समय का मूल्य व मृत्यु-बोध',
+    descriptionEn: 'Life passes swiftly like water or a passing night; act on righteousness and meditation right now.',
+    descriptionHi: 'जीवन का हर श्वास अनमोल है—शुभ कार्य व साधना को कल पर टालने के बजाय आज ही प्रारंभ करें।',
+    doSummaryEn: 'Do good right now, value every breath today, and prepare your inner life early.',
+    doSummaryHi: 'शुभ कर्म और आत्म-विकास आज व अभी करें; समय रहते प्रभु व कर्तव्य का स्मरण रखें।',
+    dontSummaryEn: 'Do not procrastinate noble work to tomorrow assuming endless time ahead.',
+    dontSummaryHi: 'आलस्य में शुभ काम कल पर न टालें और न ही नश्वर आयु पर झूठा भरोसा करें।',
+    color: 'from-cyan-600 to-sky-700',
+  },
+  {
+    key: 'vani_ahankar',
+    order: 11,
+    titleEn: '11. Sweet Speech & Dropping Ego',
+    titleHi: '११. वाणी, विनम्रता व अहंकार-त्याग',
+    descriptionEn: 'Using gentle, healing speech and removing pride (“Main” / Ego) so inner peace and Divine grace shine.',
+    descriptionHi: 'मीठी, संवेदनशील वाणी का प्रयोग और "मैं" (अहंकार) के त्याग से जीवन में शांति व प्रेम का उदय।',
+    doSummaryEn: 'Weigh words before speaking, accept constructive criticism humbly, and dissolve ego.',
+    doSummaryHi: 'तौलकर मधुर बोलें, विनम्र रहें और निंदक की सीख से भी स्वयं को निखारें।',
+    dontSummaryEn: 'Do not wound people with bitter speech or cling to pride of caste, fame, or status.',
+    dontSummaryHi: 'कठोर शब्दों से किसी का दिल न दुखाएं और पद, कुल या विद्या का घमंड न करें।',
+    color: 'from-emerald-500 to-lime-700',
+  },
+  {
+    key: 'karma_truth',
+    order: 12,
+    titleEn: '12. Karma, Truth & Character',
+    titleHi: '१२. कर्म, सत्य व सदाचार',
+    descriptionEn: 'As you sow, so shall you reap; truth, honesty, patience, and noble character determine life destiny.',
+    descriptionHi: 'जैसे कर्म मनुष्य करता है वैसा ही फल पाता है—सत्य, धैर्य, परिश्रम और पवित्र आचरण ही जीवन की नींव हैं।',
+    doSummaryEn: 'Stand by truth, work patiently through effort, and take ownership of every action.',
+    doSummaryHi: 'सदा सत्य बोलें, ईमानदार पुरुषार्थ व धैर्य रखें और अपने हर कर्म के प्रति सजग रहें।',
+    dontSummaryEn: 'Do not sow seeds of deceit or hatred expecting sweet fruits later.',
+    dontSummaryHi: 'बबूल (गलत कर्म) बोकर आम की आशा न रखें और असत्य का सहारा न लें।',
+    color: 'from-orange-600 to-amber-700',
+  },
+  {
+    key: 'sadhana_simran',
+    order: 13,
+    titleEn: '13. Meditation, Breath & Simran',
+    titleHi: '१३. साधना, सुमिरन व श्वास-ध्यान',
+    descriptionEn: 'Constant inner remembrance (Ajapa Jaap) in every breath—moving from mechanical rituals to deep stillness.',
+    descriptionHi: 'सुख-दुःख दोनों में अखंड सुमिरन, श्वास-साधना (अजपा जप) और अंतर्मन के अनहद नाद की अनुभूति।',
+    doSummaryEn: 'Remember the Divine in joy as much as sorrow; watch each breath with silent gratitude.',
+    doSummaryHi: 'दुःख ही नहीं सुख में भी ईश्वर का स्मरण रखें और हर श्वास में शांत ध्यान (सुमिरन) साधें।',
+    dontSummaryEn: 'Do not remember Truth only during crises or treat meditation as noisy outward show.',
+    dontSummaryHi: 'केवल विपत्ति आने पर ही प्रार्थना न करें और साधना को बाहरी आडंबर न बनाएं।',
+    color: 'from-violet-600 to-purple-700',
+  },
+  {
+    key: 'maya_sansar',
+    order: 14,
+    titleEn: '14. Maya & Understanding the World',
+    titleHi: '१४. माया, मोह व संसार-बोध',
+    descriptionEn: 'Seeing clearly through worldly illusions, flattery, and fleeting pleasures while staying detached inside.',
+    descriptionHi: 'संसार के स्वार्थ, माया के प्रलोभन और नश्वर आकर्षणों को समझकर भीतर से निर्लिप्त व सजग रहना।',
+    doSummaryEn: 'Live actively in the world like a lotus in water—untainted by greed, flattery, or attachment.',
+    doSummaryHi: 'संसार में कर्तव्य निभाते हुए भी कमल के पत्ते की तरह मोह-माया से निर्लिप्त रहें।',
+    dontSummaryEn: 'Do not be fooled by fair-weather praise or trade eternal peace for temporary illusion.',
+    dontSummaryHi: 'स्वार्थी प्रशंसा व मायावी चमक-दमक में फँसकर जीवन का मूल लक्ष्य न भूलें।',
+    color: 'from-slate-600 to-zinc-800',
+  },
 ];
 
 export interface KabirVerseInput {
   book: KabirBookKey;
   shlokNumber: number;
   category: KabirCategoryKey;
+  headingHi?: string;
+  headingEn?: string;
   reference?: string;
   originalText: string;
   meaningHi: string;

@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { listKabirVerses } from '@/lib/bunnyKabirWaniRepository';
-import { KABIR_BOOKS, KABIR_CATEGORIES } from '@/lib/kabirWaniConstants';
+import { listKabirCategories, listKabirVerses } from '@/lib/bunnyKabirWaniRepository';
+import { KABIR_BOOKS } from '@/lib/kabirWaniConstants';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * Public API: GET /api/kabir-wani?book=sakhi&category=body&search=...
- * Serves published Kabir Wani verses from Bunny Database.
+ * Serves published Kabir Wani verses & dynamic life categories from Bunny Database.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -15,7 +15,10 @@ export async function GET(request: NextRequest) {
     const category = searchParams.get('category');
     const search = searchParams.get('search');
 
-    const allPublished = await listKabirVerses({ publishedOnly: true });
+    const [allPublished, categories] = await Promise.all([
+      listKabirVerses({ publishedOnly: true }),
+      listKabirCategories(),
+    ]);
 
     let filtered = allPublished;
     if (book && book !== 'all') {
@@ -29,6 +32,8 @@ export async function GET(request: NextRequest) {
       filtered = filtered.filter(
         (x) =>
           x.originalText.toLowerCase().includes(q) ||
+          x.headingHi.toLowerCase().includes(q) ||
+          x.headingEn.toLowerCase().includes(q) ||
           x.meaningHi.toLowerCase().includes(q) ||
           x.meaningEn.toLowerCase().includes(q) ||
           (x.reference || '').toLowerCase().includes(q) ||
@@ -48,7 +53,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       books: KABIR_BOOKS,
-      categories: KABIR_CATEGORIES,
+      categories,
       countsByBook,
       countsByCategory,
       totalPublished: allPublished.length,

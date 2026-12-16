@@ -4,14 +4,15 @@ import { isSuperAdmin } from '@/lib/crm-handlers';
 import {
   bulkImportKabirVerses,
   createKabirVerse,
+  createOrUpdateCustomCategory,
   deleteKabirVerse,
+  listKabirCategories,
   listKabirVerses,
   seedDefaultKabirWaniIfEmpty,
   updateKabirVerse,
 } from '@/lib/bunnyKabirWaniRepository';
 import {
   KABIR_BOOKS,
-  KABIR_CATEGORIES,
   type KabirBookKey,
   type KabirCategoryKey,
   type KabirVerseInput,
@@ -28,7 +29,6 @@ function checkCrmAdmin(request: NextRequest): boolean {
 }
 
 const VALID_BOOKS = new Set<string>(['sakhi', 'ramaini', 'shabad']);
-const VALID_CATEGORIES = new Set<string>(KABIR_CATEGORIES.map((c) => c.key));
 
 export async function GET(request: NextRequest) {
   try {
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
     const category = searchParams.get('category');
     const search = searchParams.get('search');
 
-    const all = await listKabirVerses();
+    const [all, categories] = await Promise.all([listKabirVerses(), listKabirCategories()]);
 
     let verses = all;
     if (book && book !== 'all') {
@@ -55,6 +55,8 @@ export async function GET(request: NextRequest) {
       verses = verses.filter(
         (x) =>
           x.originalText.toLowerCase().includes(q) ||
+          x.headingHi.toLowerCase().includes(q) ||
+          x.headingEn.toLowerCase().includes(q) ||
           x.meaningHi.toLowerCase().includes(q) ||
           x.meaningEn.toLowerCase().includes(q) ||
           (x.reference || '').toLowerCase().includes(q) ||
@@ -74,7 +76,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       books: KABIR_BOOKS,
-      categories: KABIR_CATEGORIES,
+      categories,
       countsByBook,
       countsByCategory,
       total: all.length,
@@ -95,9 +97,32 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
 
     if (body?.action === 'seed_defaults') {
-      const seeded = await seedDefaultKabirWaniIfEmpty();
+      const seeded = await seedDefaultKabirWaniIfEmpty(true);
       return NextResponse.json({ success: true, seeded });
     }
+
+    if (body?.action === 'create_category') {
+      const titleHi = String(body?.titleHi || '').trim();
+      const titleEn = String(body?.titleEn || '').trim();
+      if (!titleHi && !titleEn) {
+        return NextResponse.json({ error: 'Category name (Hindi or English) is required' }, { status: 400 });
+      }
+      const category = await createOrUpdateCustomCategory({
+        key: body?.key,
+        titleHi: titleHi || titleEn,
+        titleEn: titleEn || titleHi,
+        descriptionHi: body?.descriptionHi,
+        descriptionEn: body?.descriptionEn,
+        doSummaryHi: body?.doSummaryHi,
+        doSummaryEn: body?.doSummaryEn,
+        dontSummaryHi: body?.dontSummaryHi,
+        dontSummaryEn: body?.dontSummaryEn,
+      });
+      return NextResponse.json({ success: true, category }, { status: 201 });
+    }
+
+    const categories = await listKabirCategories();
+    const validCategories = new Set<string>(categories.map((c) => c.key));
 
     if (body?.action === 'bulk_import' && Array.isArray(body?.items)) {
       const sanitized: KabirVerseInput[] = body.items
@@ -105,7 +130,9 @@ export async function POST(request: NextRequest) {
         .map((x: any) => ({
           book: (VALID_BOOKS.has(x.book) ? x.book : body.defaultBook || 'sakhi') as KabirBookKey,
           shlokNumber: Number(x.shlokNumber) || 1,
-          category: (VALID_CATEGORIES.has(x.category) ? x.category : body.defaultCategory || 'living') as KabirCategoryKey,
+          category: (validCategories.has(x.category) ? x.category : body.defaultCategory || 'living') as KabirCategoryKey,
+          headingHi: String(x.headingHi || '').trim(),
+          headingEn: String(x.headingEn || '').trim(),
           reference: String(x.reference || ''),
           originalText: String(x.originalText || '').trim(),
           meaningHi: String(x.meaningHi || '').trim(),
@@ -122,11 +149,11 @@ export async function POST(request: NextRequest) {
     }
 
     const book = String(body?.book || '') as KabirBookKey;
-    const category = String(body?.category || '') as KabirCategoryKey;
+    const category = String(body?.category || '').trim() as KabirCategoryKey;
     if (!VALID_BOOKS.has(book)) {
       return NextResponse.json({ error: 'Valid book (sakhi, ramaini, shabad) is required' }, { status: 400 });
     }
-    if (!VALID_CATEGORIES.has(category)) {
+    if (!category || !validCategories.has(category)) {
       return NextResponse.json({ error: 'Valid category is required' }, { status: 400 });
     }
     if (!String(body?.originalText || '').trim()) {
@@ -137,6 +164,8 @@ export async function POST(request: NextRequest) {
       book,
       shlokNumber: Number(body?.shlokNumber) || 1,
       category,
+      headingHi: String(body?.headingHi || '').trim(),
+      headingEn: String(body?.headingEn || '').trim(),
       reference: body?.reference || '',
       originalText: String(body.originalText).trim(),
       meaningHi: String(body?.meaningHi || '').trim(),
@@ -167,10 +196,13 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Verse ID is required' }, { status: 400 });
     }
 
+    const categories = await listKabirCategories();
+    const validCategories = new Set<string>(categories.map((c) => c.key));
+
     if (body.book !== undefined && !VALID_BOOKS.has(body.book)) {
       return NextResponse.json({ error: 'Invalid book' }, { status: 400 });
     }
-    if (body.category !== undefined && !VALID_CATEGORIES.has(body.category)) {
+    if (body.category !== undefined && !validCategories.has(body.category)) {
       return NextResponse.json({ error: 'Invalid category' }, { status: 400 });
     }
 

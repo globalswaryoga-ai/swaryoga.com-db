@@ -24,6 +24,7 @@ import {
   KABIR_CATEGORIES,
   type KabirBookKey,
   type KabirCategoryKey,
+  type KabirCategoryMeta,
 } from '@/lib/kabirWaniConstants';
 
 interface KabirVerse {
@@ -32,6 +33,8 @@ interface KabirVerse {
   book: KabirBookKey;
   shlokNumber: number;
   category: KabirCategoryKey;
+  headingHi?: string;
+  headingEn?: string;
   reference?: string;
   originalText: string;
   meaningHi: string;
@@ -48,6 +51,8 @@ const emptyForm = (defaultBook: KabirBookKey = 'sakhi') => ({
   book: defaultBook,
   shlokNumber: 1,
   category: 'body' as KabirCategoryKey,
+  headingHi: '',
+  headingEn: '',
   reference: '',
   originalText: '',
   meaningHi: '',
@@ -59,9 +64,21 @@ const emptyForm = (defaultBook: KabirBookKey = 'sakhi') => ({
   isPublished: true,
 });
 
+const emptyCategoryForm = () => ({
+  titleHi: '',
+  titleEn: '',
+  descriptionHi: '',
+  descriptionEn: '',
+  doSummaryHi: '',
+  dontSummaryHi: '',
+  doSummaryEn: '',
+  dontSummaryEn: '',
+});
+
 export default function CrmKabirWaniPage() {
   const token = useAuth();
   const [verses, setVerses] = useState<KabirVerse[]>([]);
+  const [categories, setCategories] = useState<KabirCategoryMeta[]>(KABIR_CATEGORIES);
   const [countsByBook, setCountsByBook] = useState<Record<string, number>>({ sakhi: 0, ramaini: 0, shabad: 0 });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -73,6 +90,9 @@ export default function CrmKabirWaniPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(emptyForm('sakhi'));
+
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [catForm, setCatForm] = useState(emptyCategoryForm());
 
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkJson, setBulkJson] = useState('');
@@ -94,6 +114,9 @@ export default function CrmKabirWaniPage() {
       const data = await res.json();
       if (data?.success) {
         setVerses(Array.isArray(data.verses) ? data.verses : []);
+        if (Array.isArray(data.categories) && data.categories.length > 0) {
+          setCategories(data.categories);
+        }
         setCountsByBook(data.countsByBook || { sakhi: 0, ramaini: 0, shabad: 0 });
       }
     } catch (err) {
@@ -115,6 +138,8 @@ export default function CrmKabirWaniPage() {
         const q = search.trim().toLowerCase();
         return (
           v.originalText.toLowerCase().includes(q) ||
+          (v.headingHi || '').toLowerCase().includes(q) ||
+          (v.headingEn || '').toLowerCase().includes(q) ||
           v.meaningHi.toLowerCase().includes(q) ||
           v.meaningEn.toLowerCase().includes(q) ||
           (v.reference || '').toLowerCase().includes(q) ||
@@ -155,6 +180,8 @@ export default function CrmKabirWaniPage() {
       book: v.book,
       shlokNumber: v.shlokNumber,
       category: v.category,
+      headingHi: v.headingHi || '',
+      headingEn: v.headingEn || '',
       reference: v.reference || '',
       originalText: v.originalText,
       meaningHi: v.meaningHi,
@@ -166,6 +193,35 @@ export default function CrmKabirWaniPage() {
       isPublished: v.isPublished,
     });
     setModalOpen(true);
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setSaving(true);
+    try {
+      const res = await fetch('/api/admin/crm/kabir-wani', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: 'create_category',
+          ...catForm,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || 'Failed to add category');
+      setCatModalOpen(false);
+      setCatForm(emptyCategoryForm());
+      showToast('New category added to Bunny DB');
+      await fetchVerses();
+    } catch (err: any) {
+      alert(err?.message || 'Failed to add category');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -265,7 +321,7 @@ export default function CrmKabirWaniPage() {
   };
 
   const selectedBookMeta = KABIR_BOOKS.find((b) => b.key === activeBook);
-  const selectedCategoryMeta = KABIR_CATEGORIES.find((c) => c.key === activeCategory);
+  const selectedCategoryMeta = categories.find((c) => c.key === activeCategory);
 
   return (
     <div lang="hi" className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 space-y-6 font-devanagari">
@@ -287,7 +343,7 @@ export default function CrmKabirWaniPage() {
             Kabir Wani (कबीर वाणी)
           </h1>
           <p className="text-xs sm:text-sm text-emerald-100/80 mt-1">
-            Manage all 3 texts — Sakhi, Ramaini, Shabad — organized across all 7 categories in Hindi &amp; English.
+            Manage all 3 texts — Sakhi, Ramaini, Shabad — across {categories.length} categories with headings in Hindi &amp; English.
           </p>
         </div>
 
@@ -325,6 +381,15 @@ export default function CrmKabirWaniPage() {
             <ExternalLink className="w-4 h-4" />
             <span>View Website</span>
           </Link>
+
+          <button
+            type="button"
+            onClick={() => setCatModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-xs sm:text-sm font-bold border border-amber-400/40 transition cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Category (नया विषय)</span>
+          </button>
 
           <button
             type="button"
@@ -406,7 +471,7 @@ export default function CrmKabirWaniPage() {
           <h2 className="text-sm font-bold text-slate-200 flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-amber-400" />
             <span>
-              7 Categories {selectedBookMeta ? `in ${selectedBookMeta.titleEn} (${selectedBookMeta.titleHi})` : ''}
+              {categories.length} Categories {selectedBookMeta ? `in ${selectedBookMeta.titleEn} (${selectedBookMeta.titleHi})` : ''}
             </span>
           </h2>
           <div className="relative w-full sm:w-72">
@@ -434,7 +499,7 @@ export default function CrmKabirWaniPage() {
             All Categories ({Object.values(categoryCounts).reduce((a, b) => a + b, 0)})
           </button>
 
-          {KABIR_CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const active = activeCategory === cat.key;
             return (
               <button
@@ -490,7 +555,7 @@ export default function CrmKabirWaniPage() {
       ) : (
         <div className="grid gap-4">
           {filteredVerses.map((v) => {
-            const catMeta = KABIR_CATEGORIES.find((c) => c.key === v.category);
+            const catMeta = categories.find((c) => c.key === v.category);
             const bookMeta = KABIR_BOOKS.find((b) => b.key === v.book);
             return (
               <div
@@ -503,7 +568,7 @@ export default function CrmKabirWaniPage() {
                       {bookMeta?.titleEn} #{v.shlokNumber}
                     </span>
                     <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs font-bold">
-                      {lang === 'hi' ? catMeta?.titleHi : catMeta?.titleEn}
+                      {lang === 'hi' ? catMeta?.titleHi || v.category : catMeta?.titleEn || v.category}
                     </span>
                     {v.reference && (
                       <span className="text-xs text-slate-400 font-medium">{v.reference}</span>
@@ -541,6 +606,21 @@ export default function CrmKabirWaniPage() {
                     </button>
                   </div>
                 </div>
+
+                {/* Heading / Subject of Verse */}
+                {(v.headingHi || v.headingEn) && (
+                  <div className="bg-emerald-950/40 border border-emerald-800/50 rounded-xl px-4 py-2.5 space-y-0.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                      विषय / Heading
+                    </p>
+                    {lang !== 'en' && v.headingHi && (
+                      <p className="text-sm sm:text-base font-semibold text-white">{v.headingHi}</p>
+                    )}
+                    {lang !== 'hi' && v.headingEn && (
+                      <p className="text-xs sm:text-sm font-medium text-emerald-200">{v.headingEn}</p>
+                    )}
+                  </div>
+                )}
 
                 {/* Original Verse */}
                 <div className="bg-slate-950 border border-slate-800 rounded-xl p-4">
@@ -641,12 +721,39 @@ export default function CrmKabirWaniPage() {
                     onChange={(e) => setForm({ ...form, category: e.target.value as KabirCategoryKey })}
                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
                   >
-                    {KABIR_CATEGORIES.map((c) => (
+                    {categories.map((c) => (
                       <option key={c.key} value={c.key}>
                         {c.titleHi} / {c.titleEn}
                       </option>
                     ))}
                   </select>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-amber-300 mb-1">
+                    दोहे का विषय / Heading (हिन्दी) *
+                  </label>
+                  <input
+                    type="text"
+                    value={form.headingHi}
+                    onChange={(e) => setForm({ ...form, headingHi: e.target.value })}
+                    placeholder="उदा. मिट्टी की काया पर अहंकार न करें"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-sky-300 mb-1">
+                    Verse Topic Heading (English)
+                  </label>
+                  <input
+                    type="text"
+                    value={form.headingEn}
+                    onChange={(e) => setForm({ ...form, headingEn: e.target.value })}
+                    placeholder="e.g. Do Not Hold Ego Over Clay Body"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                  />
                 </div>
               </div>
 
@@ -773,7 +880,7 @@ export default function CrmKabirWaniPage() {
             </div>
             <p className="text-xs text-slate-400">
               Paste a JSON array of objects with keys: <code>book</code> (<code>sakhi|ramaini|shabad</code>),{' '}
-              <code>shlokNumber</code>, <code>category</code> (<code>body|mind|living|aatma_gyan|stri|wealth_marriage_morality|vivek</code>),{' '}
+              <code>shlokNumber</code>, <code>category</code>, <code>headingHi</code>, <code>headingEn</code>,{' '}
               <code>originalText</code>, <code>meaningHi</code>, <code>meaningEn</code>.
             </p>
             <textarea
@@ -800,6 +907,120 @@ export default function CrmKabirWaniPage() {
                 {saving ? 'Importing...' : 'Import Now'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add New Custom Category Modal */}
+      {catModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="text-lg font-extrabold text-white">Add New Life Category (नया विषय जोड़ें)</h3>
+              <button
+                type="button"
+                onClick={() => setCatModalOpen(false)}
+                className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCategory} className="space-y-3 text-sm">
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-amber-300 mb-1">Category Name (हिन्दी) *</label>
+                  <input
+                    type="text"
+                    value={catForm.titleHi}
+                    onChange={(e) => setCatForm({ ...catForm, titleHi: e.target.value })}
+                    placeholder="उदा. १५. स्वास्थ्य व प्राणायाम"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-sky-300 mb-1">Category Name (English) *</label>
+                  <input
+                    type="text"
+                    value={catForm.titleEn}
+                    onChange={(e) => setCatForm({ ...catForm, titleEn: e.target.value })}
+                    placeholder="e.g. 15. Health & Breath"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Description (Hindi)</label>
+                  <textarea
+                    rows={2}
+                    value={catForm.descriptionHi}
+                    onChange={(e) => setCatForm({ ...catForm, descriptionHi: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Description (English)</label>
+                  <textarea
+                    rows={2}
+                    value={catForm.descriptionEn}
+                    onChange={(e) => setCatForm({ ...catForm, descriptionEn: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  placeholder="क्या करें (Do Summary - Hindi)"
+                  value={catForm.doSummaryHi}
+                  onChange={(e) => setCatForm({ ...catForm, doSummaryHi: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="क्या न करें (Don't Summary - Hindi)"
+                  value={catForm.dontSummaryHi}
+                  onChange={(e) => setCatForm({ ...catForm, dontSummaryHi: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="What to Do (English)"
+                  value={catForm.doSummaryEn}
+                  onChange={(e) => setCatForm({ ...catForm, doSummaryEn: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="What Not to Do (English)"
+                  value={catForm.dontSummaryEn}
+                  onChange={(e) => setCatForm({ ...catForm, dontSummaryEn: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCatModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold cursor-pointer disabled:opacity-60"
+                >
+                  {saving ? 'Saving...' : 'Save Category'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
