@@ -17,9 +17,19 @@ interface BijakJsonVerse extends KabirVerseInput {
 
 const BIJAK_CORPUS = BIJAK_CORPUS_RAW as BijakJsonVerse[];
 const SEED_VERSION = 'bijak-v1';
+const CACHE_TTL_MS = 10 * 60 * 1000;
 
 let tablesReady = false;
 let curatedSyncedThisBoot = false;
+let cachedVerses: { rows: KabirVerseRecord[]; at: number } | null = null;
+let cachedCategories: { rows: KabirCategoryMeta[]; at: number } | null = null;
+let versesLoadPromise: Promise<KabirVerseRecord[]> | null = null;
+let categoriesLoadPromise: Promise<KabirCategoryMeta[]> | null = null;
+
+export function invalidateKabirCache() {
+  cachedVerses = null;
+  cachedCategories = null;
+}
 
 async function ensureKabirTables() {
   if (tablesReady) return;
@@ -223,6 +233,7 @@ export async function seedDefaultKabirWaniIfEmpty(force = false): Promise<number
     });
 
     curatedSyncedThisBoot = true;
+    invalidateKabirCache();
     return statements.length;
   })().finally(() => {
     seedPromise = null;
@@ -232,45 +243,58 @@ export async function seedDefaultKabirWaniIfEmpty(force = false): Promise<number
 }
 
 export async function listKabirCategories(): Promise<KabirCategoryMeta[]> {
-  await ensureKabirTables();
-  const baseMap = new Map<string, KabirCategoryMeta>();
-  for (const cat of KABIR_CATEGORIES) {
-    baseMap.set(cat.key, cat);
+  if (cachedCategories && Date.now() - cachedCategories.at < CACHE_TTL_MS) {
+    return cachedCategories.rows;
   }
+  if (categoriesLoadPromise) return categoriesLoadPromise;
 
-  try {
-    const rs = await bunnyExecute({
-      sql: `SELECT key, sort_order, data_json FROM kabir_categories_sql ORDER BY sort_order ASC, created_at ASC`,
-      args: [],
-    });
-    for (const row of rs.rows) {
-      const key = String((row as any).key || '').trim();
-      if (!key) continue;
-      try {
-        const parsed = JSON.parse(String((row as any).data_json || '{}'));
-        baseMap.set(key, {
-          key,
-          order: Number((row as any).sort_order) || baseMap.size + 1,
-          titleEn: String(parsed.titleEn || key),
-          titleHi: String(parsed.titleHi || parsed.titleEn || key),
-          descriptionEn: String(parsed.descriptionEn || ''),
-          descriptionHi: String(parsed.descriptionHi || ''),
-          doSummaryEn: String(parsed.doSummaryEn || ''),
-          doSummaryHi: String(parsed.doSummaryHi || ''),
-          dontSummaryEn: String(parsed.dontSummaryEn || ''),
-          dontSummaryHi: String(parsed.dontSummaryHi || ''),
-          color: String(parsed.color || 'from-teal-600 to-emerald-700'),
-          isCustom: true,
-        });
-      } catch {
-        // skip malformed custom category row
-      }
+  categoriesLoadPromise = (async () => {
+    await ensureKabirTables();
+    const baseMap = new Map<string, KabirCategoryMeta>();
+    for (const cat of KABIR_CATEGORIES) {
+      baseMap.set(cat.key, cat);
     }
-  } catch (err) {
-    console.warn('[BunnyKabirWaniRepo] listKabirCategories fallback:', err);
-  }
 
-  return Array.from(baseMap.values()).sort((a, b) => a.order - b.order);
+    try {
+      const rs = await bunnyExecute({
+        sql: `SELECT key, sort_order, data_json FROM kabir_categories_sql ORDER BY sort_order ASC, created_at ASC`,
+        args: [],
+      });
+      for (const row of rs.rows) {
+        const key = String((row as any).key || '').trim();
+        if (!key) continue;
+        try {
+          const parsed = JSON.parse(String((row as any).data_json || '{}'));
+          baseMap.set(key, {
+            key,
+            order: Number((row as any).sort_order) || baseMap.size + 1,
+            titleEn: String(parsed.titleEn || key),
+            titleHi: String(parsed.titleHi || parsed.titleEn || key),
+            descriptionEn: String(parsed.descriptionEn || ''),
+            descriptionHi: String(parsed.descriptionHi || ''),
+            doSummaryEn: String(parsed.doSummaryEn || ''),
+            doSummaryHi: String(parsed.doSummaryHi || ''),
+            dontSummaryEn: String(parsed.dontSummaryEn || ''),
+            dontSummaryHi: String(parsed.dontSummaryHi || ''),
+            color: String(parsed.color || 'from-teal-600 to-emerald-700'),
+            isCustom: true,
+          });
+        } catch {
+          // skip malformed custom category row
+        }
+      }
+    } catch (err) {
+      console.warn('[BunnyKabirWaniRepo] listKabirCategories fallback:', err);
+    }
+
+    const sorted = Array.from(baseMap.values()).sort((a, b) => a.order - b.order);
+    cachedCategories = { rows: sorted, at: Date.now() };
+    return sorted;
+  })().finally(() => {
+    categoriesLoadPromise = null;
+  });
+
+  return categoriesLoadPromise;
 }
 
 export async function createOrUpdateCustomCategory(input: {
@@ -316,6 +340,7 @@ export async function createOrUpdateCustomCategory(input: {
           ON CONFLICT(key) DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at`,
     args: [key, order, JSON.stringify(payload), now, now],
   });
+  invalidateKabirCache();
 
   return {
     key,
@@ -325,22 +350,39 @@ export async function createOrUpdateCustomCategory(input: {
   };
 }
 
+async function loadAllKabirVersesCached(): Promise<KabirVerseRecord[]> {
+  if (cachedVerses && Date.now() - cachedVerses.at < CACHE_TTL_MS) {
+    return cachedVerses.rows;
+  }
+  if (versesLoadPromise) return versesLoadPromise;
+
+  versesLoadPromise = (async () => {
+    await seedDefaultKabirWaniIfEmpty();
+
+    const rs = await bunnyExecute({
+      sql: `SELECT id, book, shlok_number, category, is_published, data_json, created_at, updated_at
+            FROM kabir_wani_sql
+            ORDER BY book ASC, shlok_number ASC, created_at ASC`,
+      args: [],
+    });
+
+    const rows = rs.rows.map(rowToVerse).filter((x): x is KabirVerseRecord => x !== null);
+    cachedVerses = { rows, at: Date.now() };
+    return rows;
+  })().finally(() => {
+    versesLoadPromise = null;
+  });
+
+  return versesLoadPromise;
+}
+
 export async function listKabirVerses(filters?: {
   book?: string | null;
   category?: string | null;
   search?: string | null;
   publishedOnly?: boolean;
 }): Promise<KabirVerseRecord[]> {
-  await seedDefaultKabirWaniIfEmpty();
-
-  const rs = await bunnyExecute({
-    sql: `SELECT id, book, shlok_number, category, is_published, data_json, created_at, updated_at
-          FROM kabir_wani_sql
-          ORDER BY book ASC, shlok_number ASC, created_at ASC`,
-    args: [],
-  });
-
-  let rows = rs.rows.map(rowToVerse).filter((x): x is KabirVerseRecord => x !== null);
+  let rows = await loadAllKabirVersesCached();
 
   if (filters?.publishedOnly) {
     rows = rows.filter((x) => x.isPublished);
@@ -391,6 +433,7 @@ export async function createKabirVerse(input: KabirVerseInput): Promise<KabirVer
       now,
     ],
   });
+  invalidateKabirCache();
 
   return {
     id,
@@ -454,6 +497,7 @@ export async function updateKabirVerse(
       id,
     ],
   });
+  invalidateKabirCache();
 
   return {
     ...existing,
@@ -474,15 +518,35 @@ export async function deleteKabirVerse(id: string): Promise<boolean> {
   });
   if (existing.rows.length === 0) return false;
   await bunnyExecute({ sql: `DELETE FROM kabir_wani_sql WHERE id = ?`, args: [id] });
+  invalidateKabirCache();
   return true;
 }
 
 export async function bulkImportKabirVerses(items: KabirVerseInput[]): Promise<number> {
-  let created = 0;
-  for (const item of items) {
-    if (!item?.originalText?.trim()) continue;
-    await createKabirVerse(item);
-    created++;
+  await ensureKabirTables();
+  const valid = items.filter((x) => x && x.originalText && x.originalText.trim());
+  if (valid.length === 0) return 0;
+
+  const now = new Date().toISOString();
+  const statements: InStatement[] = valid.map((item) => ({
+    sql: `INSERT INTO kabir_wani_sql (id, book, shlok_number, category, is_published, data_json, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      crypto.randomUUID(),
+      item.book,
+      Math.max(1, Number(item.shlokNumber) || 1),
+      item.category,
+      item.isPublished !== false ? 1 : 0,
+      JSON.stringify(buildVersePayload(item)),
+      now,
+      now,
+    ],
+  }));
+
+  const CHUNK_SIZE = 80;
+  for (let i = 0; i < statements.length; i += CHUNK_SIZE) {
+    await bunnyBatch(statements.slice(i, i + CHUNK_SIZE));
   }
-  return created;
+  invalidateKabirCache();
+  return valid.length;
 }
