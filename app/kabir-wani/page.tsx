@@ -48,6 +48,7 @@ export default function KabirWaniPublicPage() {
   const [lang, setLang] = useState<'hi' | 'en'>('hi');
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(40);
 
   useEffect(() => {
     let cancelled = false;
@@ -112,8 +113,8 @@ export default function KabirWaniPublicPage() {
 
   const handleCopy = (v: PublicKabirVerse) => {
     const bookMeta = KABIR_BOOKS.find((b) => b.key === v.book);
-    const heading = lang === 'hi' ? v.headingHi : v.headingEn;
-    const meaning = lang === 'hi' ? v.meaningHi : v.meaningEn;
+    const heading = lang === 'hi' ? v.headingHi || v.headingEn : v.headingEn || v.headingHi;
+    const meaning = lang === 'hi' ? v.meaningHi : v.meaningEn || v.meaningHi;
     const headingLine = heading ? `${heading}\n\n` : '';
     const text = `${headingLine}${v.originalText}\n\n${lang === 'hi' ? 'भावार्थ:' : 'Meaning:'} ${meaning}\n— ${bookMeta?.titleEn || 'Kabir Wani'} #${v.shlokNumber} (Swar Yoga • Kabir Wani)`;
     navigator.clipboard
@@ -124,6 +125,15 @@ export default function KabirWaniPublicPage() {
       })
       .catch(() => {});
   };
+
+  useEffect(() => {
+    setVisibleCount(40);
+  }, [activeBook, activeCategory, search]);
+
+  const displayedVerses = useMemo(
+    () => filteredVerses.slice(0, visibleCount),
+    [filteredVerses, visibleCount]
+  );
 
   return (
     <div lang={lang === 'hi' ? 'hi' : 'en'} className="min-h-screen flex flex-col bg-[#faf7f2] text-slate-900 font-devanagari">
@@ -368,95 +378,138 @@ export default function KabirWaniPublicPage() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
-              {filteredVerses.map((v) => {
-                const catMeta = categories.find((c) => c.key === v.category);
-                const bookMeta = KABIR_BOOKS.find((b) => b.key === v.book);
-                const heading = lang === 'hi' ? v.headingHi || v.headingEn : v.headingEn || v.headingHi;
-                const meaning = lang === 'hi' ? v.meaningHi : v.meaningEn;
-                const doText = lang === 'hi' ? v.doHi : v.doEn;
-                const dontText = lang === 'hi' ? v.dontHi : v.dontEn;
-
-                return (
-                  <article
-                    key={v.id}
-                    className="bg-white rounded-3xl border border-amber-200/80 shadow-sm hover:shadow-md transition p-5 sm:p-6 flex flex-col justify-between space-y-4"
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 px-1">
+                <span>
+                  {lang === 'hi'
+                    ? `दिखाए जा रहे हैं: ${displayedVerses.length} / ${filteredVerses.length} पद`
+                    : `Showing ${displayedVerses.length} of ${filteredVerses.length} verses`}
+                </span>
+                {filteredVerses.length > visibleCount && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(filteredVerses.length)}
+                    className="font-semibold text-[#046648] hover:underline cursor-pointer"
                   >
-                    <div className="space-y-3.5">
-                      {/* Card Header */}
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2.5 py-1 rounded-full bg-[#046648] text-white text-xs font-semibold font-devanagari">
-                            {lang === 'hi' ? `${bookMeta?.titleHi} #${v.shlokNumber}` : `${bookMeta?.titleEn} #${v.shlokNumber}`}
-                          </span>
-                          <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-950 border border-amber-200 text-xs font-medium font-devanagari">
-                            {lang === 'hi' ? catMeta?.titleHi || v.category : catMeta?.titleEn || v.category}
-                          </span>
+                    {lang === 'hi' ? `सभी ${filteredVerses.length} पद एक साथ देखें` : `Show all ${filteredVerses.length}`}
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+                {displayedVerses.map((v) => {
+                  const catMeta = categories.find((c) => c.key === v.category);
+                  const bookMeta = KABIR_BOOKS.find((b) => b.key === v.book);
+                  const heading = lang === 'hi' ? v.headingHi || v.headingEn : v.headingEn || v.headingHi;
+                  const hasEn = Boolean(v.meaningEn && v.meaningEn.trim());
+                  const meaning = lang === 'hi' ? v.meaningHi : hasEn ? v.meaningEn : v.meaningHi;
+                  const doText = lang === 'hi' ? v.doHi : v.doEn;
+                  const dontText = lang === 'hi' ? v.dontHi : v.dontEn;
+
+                  return (
+                    <article
+                      key={v.id}
+                      className="bg-white rounded-3xl border border-amber-200/80 shadow-sm hover:shadow-md transition p-5 sm:p-6 flex flex-col justify-between space-y-4"
+                    >
+                      <div className="space-y-3.5">
+                        {/* Card Header */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-2.5 py-1 rounded-full bg-[#046648] text-white text-xs font-semibold font-devanagari">
+                              {lang === 'hi' ? `${bookMeta?.titleHi} #${v.shlokNumber}` : `${bookMeta?.titleEn} #${v.shlokNumber}`}
+                            </span>
+                            <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-950 border border-amber-200 text-xs font-medium font-devanagari">
+                              {lang === 'hi' ? catMeta?.titleHi || v.category : catMeta?.titleEn || v.category}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(v)}
+                            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition shrink-0 cursor-pointer"
+                            title={lang === 'hi' ? 'कॉपी करें' : 'Copy verse'}
+                          >
+                            {copiedId === v.id ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(v)}
-                          className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition shrink-0 cursor-pointer"
-                          title={lang === 'hi' ? 'कॉपी करें' : 'Copy verse'}
-                        >
-                          {copiedId === v.id ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                        </button>
+
+                        {/* Verse Subject / Message Heading */}
+                        {heading && (
+                          <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-800 mb-0.5">
+                              {lang === 'hi' ? 'इस पद का विषय / संदेश' : 'Key Message / Topic'}
+                            </span>
+                            <h3 className="font-devanagari text-[15px] sm:text-base font-semibold text-slate-900 leading-snug">
+                              {heading}
+                            </h3>
+                          </div>
+                        )}
+
+                        {/* Original Verse */}
+                        <div className="rounded-2xl bg-gradient-to-br from-amber-50/90 to-orange-50/40 border border-amber-200/70 p-4">
+                          <p
+                            lang="hi"
+                            className="font-devanagari text-[17px] sm:text-[18px] font-medium text-amber-950 whitespace-pre-line leading-[1.85]"
+                          >
+                            {v.originalText}
+                          </p>
+                          {v.reference && (
+                            <p className="text-[11px] font-medium text-amber-700 mt-2">— {v.reference}</p>
+                          )}
+                        </div>
+
+                        {/* Meaning / Bhavarth */}
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className="text-xs font-semibold uppercase tracking-wider text-emerald-800 font-devanagari">
+                              {lang === 'hi' ? 'भावार्थ' : hasEn ? 'Meaning' : 'Bhavarth (Original Hindi — Kabir Bijak)'}
+                            </h4>
+                          </div>
+                          <p className="font-devanagari text-[15px] font-normal text-slate-700 leading-[1.75]">{meaning}</p>
+                        </div>
                       </div>
 
-                      {/* Verse Subject / Message Heading */}
-                      {heading && (
-                        <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
-                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-800 mb-0.5">
-                            {lang === 'hi' ? 'इस पद का विषय / संदेश' : 'Key Message / Topic'}
-                          </span>
-                          <h3 className="font-devanagari text-[15px] sm:text-base font-semibold text-slate-900 leading-snug">
-                            {heading}
-                          </h3>
+                      {/* Actionable Do / Don't */}
+                      {(doText || dontText) && (
+                        <div className="pt-3 border-t border-slate-100 grid gap-2 text-[13px] font-devanagari leading-relaxed">
+                          {doText && (
+                            <p className="text-emerald-900 bg-emerald-50/80 px-3 py-2 rounded-xl border border-emerald-200/70">
+                              <span className="font-semibold">{lang === 'hi' ? '✅ करें: ' : '✅ Do: '}</span>
+                              {doText}
+                            </p>
+                          )}
+                          {dontText && (
+                            <p className="text-rose-900 bg-rose-50/80 px-3 py-2 rounded-xl border border-rose-200/70">
+                              <span className="font-semibold">{lang === 'hi' ? '❌ न करें: ' : '❌ Don’t: '}</span>
+                              {dontText}
+                            </p>
+                          )}
                         </div>
                       )}
+                    </article>
+                  );
+                })}
+              </div>
 
-                      {/* Original Verse */}
-                      <div className="rounded-2xl bg-gradient-to-br from-amber-50/90 to-orange-50/40 border border-amber-200/70 p-4">
-                        <p
-                          lang="hi"
-                          className="font-devanagari text-[17px] sm:text-[18px] font-medium text-amber-950 whitespace-pre-line leading-[1.85]"
-                        >
-                          {v.originalText}
-                        </p>
-                        {v.reference && (
-                          <p className="text-[11px] font-medium text-amber-700 mt-2">— {v.reference}</p>
-                        )}
-                      </div>
-
-                      {/* Meaning / Bhavarth */}
-                      <div className="space-y-1.5">
-                        <h4 className="text-xs font-semibold uppercase tracking-wider text-emerald-800 font-devanagari">
-                          {lang === 'hi' ? 'भावार्थ' : 'Meaning'}
-                        </h4>
-                        <p className="font-devanagari text-[15px] font-normal text-slate-700 leading-[1.75]">{meaning}</p>
-                      </div>
-                    </div>
-
-                    {/* Actionable Do / Don't */}
-                    {(doText || dontText) && (
-                      <div className="pt-3 border-t border-slate-100 grid gap-2 text-[13px] font-devanagari leading-relaxed">
-                        {doText && (
-                          <p className="text-emerald-900 bg-emerald-50/80 px-3 py-2 rounded-xl border border-emerald-200/70">
-                            <span className="font-semibold">{lang === 'hi' ? '✅ करें: ' : '✅ Do: '}</span>
-                            {doText}
-                          </p>
-                        )}
-                        {dontText && (
-                          <p className="text-rose-900 bg-rose-50/80 px-3 py-2 rounded-xl border border-rose-200/70">
-                            <span className="font-semibold">{lang === 'hi' ? '❌ न करें: ' : '❌ Don’t: '}</span>
-                            {dontText}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
+              {filteredVerses.length > visibleCount && (
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + 40)}
+                    className="px-6 py-3 rounded-2xl bg-[#046648] hover:bg-[#064e3b] text-white text-sm font-semibold shadow-md transition cursor-pointer"
+                  >
+                    {lang === 'hi'
+                      ? `अगले 40 पद दिखाएं (${filteredVerses.length - visibleCount} शेष)`
+                      : `Load Next 40 (${filteredVerses.length - visibleCount} more)`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(filteredVerses.length)}
+                    className="px-5 py-3 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-sm font-semibold transition cursor-pointer"
+                  >
+                    {lang === 'hi' ? `सभी ${filteredVerses.length} पद खोलें` : `Show All ${filteredVerses.length}`}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>

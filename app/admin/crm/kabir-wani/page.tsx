@@ -87,6 +87,7 @@ export default function CrmKabirWaniPage() {
   const [activeCategory, setActiveCategory] = useState<KabirCategoryKey | 'all'>('all');
   const [lang, setLang] = useState<'hi' | 'en' | 'both'>('both');
   const [search, setSearch] = useState('');
+  const [visibleCount, setVisibleCount] = useState(40);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(emptyForm('sakhi'));
@@ -149,6 +150,15 @@ export default function CrmKabirWaniPage() {
       return true;
     });
   }, [verses, activeBook, activeCategory, search]);
+
+  useEffect(() => {
+    setVisibleCount(40);
+  }, [activeBook, activeCategory, search]);
+
+  const displayedVerses = useMemo(
+    () => filteredVerses.slice(0, visibleCount),
+    [filteredVerses, visibleCount]
+  );
 
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -553,8 +563,21 @@ export default function CrmKabirWaniPage() {
           </button>
         </div>
       ) : (
-        <div className="grid gap-4">
-          {filteredVerses.map((v) => {
+        <div className="space-y-4">
+          <div className="flex items-center justify-between text-xs text-slate-400 px-1">
+            <span>Showing {displayedVerses.length} of {filteredVerses.length} verses</span>
+            {filteredVerses.length > visibleCount && (
+              <button
+                type="button"
+                onClick={() => setVisibleCount(filteredVerses.length)}
+                className="text-emerald-400 hover:underline font-bold cursor-pointer"
+              >
+                Show All {filteredVerses.length}
+              </button>
+            )}
+          </div>
+          <div className="grid gap-4">
+            {displayedVerses.map((v) => {
             const catMeta = categories.find((c) => c.key === v.category);
             const bookMeta = KABIR_BOOKS.find((b) => b.key === v.book);
             return (
@@ -652,7 +675,9 @@ export default function CrmKabirWaniPage() {
                         <Globe className="w-3 h-3" />
                         <span>Meaning (English)</span>
                       </p>
-                      <p className="text-sm text-slate-200 leading-relaxed">{v.meaningEn}</p>
+                      <p className="text-sm text-slate-200 leading-relaxed">
+                        {v.meaningEn || v.meaningHi}
+                      </p>
                       {(v.doEn || v.dontEn) && (
                         <div className="mt-2.5 pt-2 border-t border-slate-800 text-xs space-y-1">
                           {v.doEn && <p className="text-emerald-300">✅ Do: {v.doEn}</p>}
@@ -665,6 +690,26 @@ export default function CrmKabirWaniPage() {
               </div>
             );
           })}
+          </div>
+
+          {filteredVerses.length > visibleCount && (
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + 40)}
+                className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+              >
+                Load Next 40 ({filteredVerses.length - visibleCount} more)
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisibleCount(filteredVerses.length)}
+                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                Show All {filteredVerses.length}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

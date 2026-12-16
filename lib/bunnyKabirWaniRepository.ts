@@ -1,5 +1,6 @@
 import crypto from 'crypto';
-import { bunnyExecute } from '@/lib/bunnyDatabase';
+import type { InStatement } from '@libsql/client';
+import { bunnyBatch, bunnyExecute } from '@/lib/bunnyDatabase';
 import {
   KABIR_CATEGORIES,
   type KabirBookKey,
@@ -8,6 +9,14 @@ import {
   type KabirVerseInput,
 } from '@/lib/kabirWaniConstants';
 import { CURATED_KABIR_WANI_VERSES } from '@/lib/kabirWaniDataset';
+import BIJAK_CORPUS_RAW from '@/lib/kabirBijakDataset.json';
+
+interface BijakJsonVerse extends KabirVerseInput {
+  id: string;
+}
+
+const BIJAK_CORPUS = BIJAK_CORPUS_RAW as BijakJsonVerse[];
+const SEED_VERSION = 'bijak-v1';
 
 let tablesReady = false;
 let curatedSyncedThisBoot = false;
@@ -15,33 +24,42 @@ let curatedSyncedThisBoot = false;
 async function ensureKabirTables() {
   if (tablesReady) return;
   try {
-    await bunnyExecute({
-      sql: `CREATE TABLE IF NOT EXISTS kabir_wani_sql (
-        id TEXT PRIMARY KEY,
-        book TEXT NOT NULL,
-        shlok_number INTEGER NOT NULL DEFAULT 1,
-        category TEXT NOT NULL,
-        is_published INTEGER NOT NULL DEFAULT 1,
-        data_json TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      )`,
-      args: [],
-    });
-    await bunnyExecute({
-      sql: `CREATE INDEX IF NOT EXISTS idx_kabir_book_cat ON kabir_wani_sql (book, category, shlok_number)`,
-      args: [],
-    });
-    await bunnyExecute({
-      sql: `CREATE TABLE IF NOT EXISTS kabir_categories_sql (
-        key TEXT PRIMARY KEY,
-        sort_order INTEGER NOT NULL DEFAULT 100,
-        data_json TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      )`,
-      args: [],
-    });
+    await bunnyBatch([
+      {
+        sql: `CREATE TABLE IF NOT EXISTS kabir_wani_sql (
+          id TEXT PRIMARY KEY,
+          book TEXT NOT NULL,
+          shlok_number INTEGER NOT NULL DEFAULT 1,
+          category TEXT NOT NULL,
+          is_published INTEGER NOT NULL DEFAULT 1,
+          data_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )`,
+        args: [],
+      },
+      {
+        sql: `CREATE INDEX IF NOT EXISTS idx_kabir_book_cat ON kabir_wani_sql (book, category, shlok_number)`,
+        args: [],
+      },
+      {
+        sql: `CREATE TABLE IF NOT EXISTS kabir_categories_sql (
+          key TEXT PRIMARY KEY,
+          sort_order INTEGER NOT NULL DEFAULT 100,
+          data_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )`,
+        args: [],
+      },
+      {
+        sql: `CREATE TABLE IF NOT EXISTS kabir_meta_sql (
+          k TEXT PRIMARY KEY,
+          v TEXT NOT NULL
+        )`,
+        args: [],
+      },
+    ]);
     tablesReady = true;
   } catch (err) {
     console.warn('[BunnyKabirWaniRepo] ensureKabirTables warning:', err);
@@ -106,8 +124,8 @@ function rowToVerse(row: Record<string, any>): KabirVerseRecord | null {
 let seedPromise: Promise<number> | null = null;
 
 /**
- * Idempotently seeds new curated verses AND backfills missing headingHi / headingEn
- * on existing curated rows (`seed-*`) without overwriting custom admin edits.
+ * Idempotently syncs curated verses + Archive.org Kabir Bijak corpus using fast Bunny batch writes.
+ * Checks `kabir_meta_sql` (`seed_version`) so subsequent requests skip syncing in <40ms.
  */
 export async function seedDefaultKabirWaniIfEmpty(force = false): Promise<number> {
   if (!force && curatedSyncedThisBoot) return 0;
@@ -116,8 +134,19 @@ export async function seedDefaultKabirWaniIfEmpty(force = false): Promise<number
   seedPromise = (async () => {
     await ensureKabirTables();
 
+    if (!force) {
+      const metaRs = await bunnyExecute({
+        sql: `SELECT v FROM kabir_meta_sql WHERE k = 'seed_version' LIMIT 1`,
+        args: [],
+      });
+      if (String((metaRs.rows[0] as any)?.v || '') === SEED_VERSION) {
+        curatedSyncedThisBoot = true;
+        return 0;
+      }
+    }
+
     const existingRs = await bunnyExecute({
-      sql: `SELECT id, data_json FROM kabir_wani_sql WHERE id LIKE 'seed-%'`,
+      sql: `SELECT id, data_json FROM kabir_wani_sql WHERE id LIKE 'seed-%' OR id LIKE 'bijak-%'`,
       args: [],
     });
 
@@ -132,16 +161,26 @@ export async function seedDefaultKabirWaniIfEmpty(force = false): Promise<number
       }
     }
 
-    const now = new Date().toISOString();
-    let changed = 0;
+    const allSeedRecords: Array<{ id: string; item: KabirVerseInput }> = [
+      ...CURATED_KABIR_WANI_VERSES.map((item) => ({
+        id: `seed-${item.book}-${item.shlokNumber}`,
+        item,
+      })),
+      ...BIJAK_CORPUS.map((item) => ({
+        id: item.id,
+        item,
+      })),
+    ];
 
-    for (const item of CURATED_KABIR_WANI_VERSES) {
-      const id = `seed-${item.book}-${item.shlokNumber}`;
+    const now = new Date().toISOString();
+    const statements: InStatement[] = [];
+
+    for (const { id, item } of allSeedRecords) {
       const existingData = existingMap.get(id);
 
       if (!existingData) {
         const payload = buildVersePayload(item);
-        await bunnyExecute({
+        statements.push({
           sql: `INSERT INTO kabir_wani_sql (id, book, shlok_number, category, is_published, data_json, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO NOTHING`,
@@ -156,26 +195,35 @@ export async function seedDefaultKabirWaniIfEmpty(force = false): Promise<number
             now,
           ],
         });
-        changed++;
       } else if (
-        (!existingData.headingHi && item.headingHi) ||
-        (!existingData.headingEn && item.headingEn)
+        id.startsWith('seed-') &&
+        ((!existingData.headingHi && item.headingHi) || (!existingData.headingEn && item.headingEn))
       ) {
         const merged = {
           ...existingData,
           headingHi: existingData.headingHi || item.headingHi || '',
           headingEn: existingData.headingEn || item.headingEn || '',
         };
-        await bunnyExecute({
+        statements.push({
           sql: `UPDATE kabir_wani_sql SET data_json = ?, updated_at = ? WHERE id = ?`,
           args: [JSON.stringify(merged), now, id],
         });
-        changed++;
       }
     }
 
+    const CHUNK_SIZE = 80;
+    for (let i = 0; i < statements.length; i += CHUNK_SIZE) {
+      await bunnyBatch(statements.slice(i, i + CHUNK_SIZE));
+    }
+
+    await bunnyExecute({
+      sql: `INSERT INTO kabir_meta_sql (k, v) VALUES ('seed_version', ?)
+            ON CONFLICT(k) DO UPDATE SET v = excluded.v`,
+      args: [SEED_VERSION],
+    });
+
     curatedSyncedThisBoot = true;
-    return changed;
+    return statements.length;
   })().finally(() => {
     seedPromise = null;
   });
