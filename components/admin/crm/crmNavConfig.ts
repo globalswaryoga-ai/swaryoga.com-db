@@ -78,6 +78,7 @@ import {
   Bell,
   Moon,
   Sparkles,
+  Wind,
   BookMarked,
   CalendarClock,
   Plus,
@@ -565,7 +566,7 @@ export const sectionConfigs: SectionConfig[] = [
     prefixes: ['/admin/crm/mohan-rag'],
   },
 
-  // Kabir Wani — Sakhi, Ramaini & Shabad CMS
+  // Kabir Wani & Swarodaya CMS
   {
     key: 'kabir-wani',
     title: 'Kabir Wani',
@@ -576,6 +577,17 @@ export const sectionConfigs: SectionConfig[] = [
     ],
     moreItems: [],
     prefixes: ['/admin/crm/kabir-wani'],
+  },
+  {
+    key: 'swarodaya',
+    title: 'Swarodaya',
+    icon: Wind,
+    items: [
+      { label: 'Swarodaya CMS', href: '/admin/crm/swarodaya', icon: Wind },
+      { label: 'Public Page', href: '/swarodaya', icon: Globe },
+    ],
+    moreItems: [],
+    prefixes: ['/admin/crm/swarodaya'],
   },
 
   // Calls — ai_calling bundle

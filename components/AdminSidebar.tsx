@@ -70,6 +70,7 @@ import {
   GitBranch,
   Workflow,
   BookOpen,
+  Wind,
 } from 'lucide-react';
 import { PlanBadge, SidebarLock } from './admin/crm/PlanComponents';
 import type { CrmModule } from '@/lib/crm-site/planConfig';
@@ -1232,7 +1233,7 @@ export default function AdminSidebar({ isOpen = true, onClose = () => {}, collap
       ],
     },
 
-    // ===== 18. KABIR WANI =====
+    // ===== 18. KABIR WANI & SWARODAYA =====
     {
       key: 'kabir-wani',
       label: 'Kabir Wani',
@@ -1246,6 +1247,15 @@ export default function AdminSidebar({ isOpen = true, onClose = () => {}, collap
           module: 'dashboard' as CrmModule,
           planModule: 'dashboard' as CrmModule,
           description: 'Sakhi, Ramaini & Shabad in Hindi & English',
+        },
+        {
+          icon: Wind,
+          label: 'Swarodaya Shastra',
+          href: '/admin/crm/swarodaya',
+          color: 'text-cyan-400',
+          module: 'dashboard' as CrmModule,
+          planModule: 'dashboard' as CrmModule,
+          description: 'Pavana Vijaya Swarodaya (8 Chapters)',
         },
       ],
     },

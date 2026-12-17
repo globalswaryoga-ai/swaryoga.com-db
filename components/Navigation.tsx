@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState, useEffect, useRef } from 'react';
-import { Menu, X, ShoppingCart, User, LogOut, ChevronDown, Users, Sun, BookOpen, Film, Video, Flame, CreditCard, Building2, Sparkles, Home, GraduationCap, Calendar, Phone, Clock, MessageCircle, ArrowRight, ArrowLeft, Play, RefreshCw, Check } from 'lucide-react';
+import { Menu, X, ShoppingCart, User, LogOut, ChevronDown, Users, Sun, BookOpen, Film, Video, Flame, CreditCard, Building2, Sparkles, Wind, Home, GraduationCap, Calendar, Phone, Clock, MessageCircle, ArrowRight, ArrowLeft, Play, RefreshCw, Check } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { getStoredCart } from '@/lib/cart';
 import { clearSession } from '@/lib/sessionManager';
@@ -38,6 +38,12 @@ const communityDropdownItems = [
     href: '/kabir-wani',
     description: 'Sakhi, Ramaini & Shabad in Hindi & English',
     icon: Sparkles,
+  },
+  {
+    name: 'Swarodaya',
+    href: '/swarodaya',
+    description: 'Pavana Vijaya Swarodaya in Hindi & English',
+    icon: Wind,
   },
 ];
 
@@ -947,6 +953,15 @@ export default function Navigation() {
                   bg: 'bg-[#FFFBEB] border-[#FDE68A] hover:bg-[#FEF3C7]',
                   iconBg: 'bg-[#B45309] text-white',
                   descColor: 'text-[#92400E]'
+                },
+                { 
+                  name: 'Swarodaya', 
+                  href: '/swarodaya', 
+                  icon: Wind, 
+                  desc: 'Pavana Vijaya Swarodaya',
+                  bg: 'bg-[#ECFEFF] border-[#A5F3FC] hover:bg-[#CFFAFE]',
+                  iconBg: 'bg-[#0E7490] text-white',
+                  descColor: 'text-[#155E75]'
                 },
                 { 
                   name: 'Contact Us', 
