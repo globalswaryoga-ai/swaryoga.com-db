@@ -10,13 +10,15 @@ import {
 } from '@/lib/kabirWaniConstants';
 import { CURATED_KABIR_WANI_VERSES } from '@/lib/kabirWaniDataset';
 import BIJAK_CORPUS_RAW from '@/lib/kabirBijakDataset.json';
+import BIJAK_REMAINING_RAW from '@/lib/kabirBijakRemainingDataset.json';
 
 interface BijakJsonVerse extends KabirVerseInput {
   id: string;
 }
 
 const BIJAK_CORPUS = BIJAK_CORPUS_RAW as BijakJsonVerse[];
-const SEED_VERSION = 'bijak-v1';
+const BIJAK_REMAINING = BIJAK_REMAINING_RAW as BijakJsonVerse[];
+const SEED_VERSION = 'bijak-v2-complete';
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
 let tablesReady = false;
@@ -177,6 +179,10 @@ export async function seedDefaultKabirWaniIfEmpty(force = false): Promise<number
         item,
       })),
       ...BIJAK_CORPUS.map((item) => ({
+        id: item.id,
+        item,
+      })),
+      ...BIJAK_REMAINING.map((item) => ({
         id: item.id,
         item,
       })),
