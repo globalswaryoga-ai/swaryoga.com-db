@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import {
   CheckCircle2,
+  Download,
   Edit2,
   ExternalLink,
   Eye,
@@ -390,6 +391,17 @@ export default function CrmSwarodayaPage() {
             <ExternalLink className="w-4 h-4" />
             <span>View Website</span>
           </Link>
+
+          <a
+            href="/downloads/graha-swar-yoga-guide.pdf"
+            download="Graha-Swar-Yoga-Guide.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold shadow-sm transition"
+          >
+            <Download className="w-4 h-4" />
+            <span>Graha &amp; Swara PDF</span>
+          </a>
 
           <button
             type="button"

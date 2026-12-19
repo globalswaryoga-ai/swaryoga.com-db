@@ -64,11 +64,16 @@ export default function SwarodayaPublicPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(40);
   const [showGrahaCharts, setShowGrahaCharts] = useState(false);
+  const [showPdfEmbed, setShowPdfEmbed] = useState(false);
 
-  const openGrahaSection = () => {
+  const openGrahaSection = (withPdfPreview = false) => {
     setActiveChapter('all');
     setActiveCategory('graha_swara');
     setShowGrahaCharts(true);
+    if (withPdfPreview) setShowPdfEmbed(true);
+    setTimeout(() => {
+      document.getElementById('graha-swara-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   };
 
   useEffect(() => {
@@ -174,10 +179,10 @@ export default function SwarodayaPublicPage() {
                   <Wind className="w-3.5 h-3.5" />
                   <span>{lang === 'hi' ? 'शिव-पार्वती संवाद • प्राचीन स्वर विज्ञान ग्रंथ' : 'Shiva-Parvati Samvad • Ancient Swara Yoga Text'}</span>
                 </div>
-                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
+                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight !text-white">
                   {lang === 'hi' ? 'पवनविजय स्वरोदय (Swarodaya)' : 'Pavana Vijaya Swarodaya (पवनविजय स्वरोदय)'}
                 </h1>
-                <p className="text-sm sm:text-base text-cyan-50/90 max-w-2xl leading-relaxed">
+                <p className="text-sm sm:text-base !text-cyan-50/90 max-w-2xl leading-relaxed">
                   {lang === 'hi'
                     ? `इड़ा, पिंगला, सुषुम्ना, पंचतत्त्व, आरोग्य, काल-ज्ञान व नाड़ी-विज्ञान — 8 प्रमुख अध्यायों के संस्कृत श्लोक, विषय-हेडिंग व सरल भावार्थ।`
                     : `8 essential chapters covering Ida, Pingala, Sushumna, Pancha Tattva, Health, Time & Nadis — with Sanskrit verses, topic headings, and Hindi & English meanings.`}
@@ -199,7 +204,7 @@ export default function SwarodayaPublicPage() {
                   </a>
                   <button
                     type="button"
-                    onClick={openGrahaSection}
+                    onClick={() => openGrahaSection(false)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs sm:text-sm font-semibold transition cursor-pointer"
                   >
                     <Sun className="w-4 h-4 text-amber-300" />
@@ -269,7 +274,7 @@ export default function SwarodayaPublicPage() {
                         {countsByChapter[ch.key] || 0} {lang === 'hi' ? 'श्लोक' : 'verses'}
                       </span>
                     </div>
-                    <p className={`text-xs mt-1 leading-snug ${active ? 'text-slate-600' : 'text-cyan-50/85'}`}>
+                    <p className={`text-xs mt-1 leading-snug ${active ? '!text-slate-600' : '!text-cyan-50/85'}`}>
                       {lang === 'hi' ? ch.subtitleHi : ch.subtitleEn}
                     </p>
                   </button>
@@ -300,12 +305,89 @@ export default function SwarodayaPublicPage() {
                     {verses.length} {lang === 'hi' ? 'श्लोक' : 'verses'}
                   </span>
                 </div>
-                <p className={`text-xs mt-1 leading-snug ${activeChapter === 'all' ? 'text-slate-600' : 'text-cyan-50/85'}`}>
+                <p className={`text-xs mt-1 leading-snug ${activeChapter === 'all' ? '!text-slate-600' : '!text-cyan-50/85'}`}>
                   {lang === 'hi'
                     ? 'सभी अध्यायों के श्लोक, भावार्थ व विषय एक साथ पढ़ें व खोजें'
                     : 'Browse and search verses across all 8 Swarodaya chapters together'}
                 </p>
               </button>
+
+              {/* Featured Card inside Chapter Grid: Graha, Vara, Lagna & PDF */}
+              <div
+                className={`sm:col-span-2 lg:col-span-3 rounded-2xl border p-4 sm:p-5 transition ${
+                  activeCategory === 'graha_swara'
+                    ? 'bg-gradient-to-r from-amber-50 to-orange-50 text-slate-900 border-amber-300 shadow-xl'
+                    : 'bg-gradient-to-r from-amber-500/20 via-teal-900/50 to-emerald-900/60 text-white border-amber-300/60 shadow-lg'
+                }`}
+              >
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-bold">
+                        <Sun className="w-3.5 h-3.5" />
+                        {lang === 'hi' ? 'विशेष खंड • पुस्तक पृष्ठ ६९ व PDF' : 'Featured Guide • Book Pg 69 & PDF'}
+                      </span>
+                      <span
+                        className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                          activeCategory === 'graha_swara'
+                            ? 'bg-amber-200 text-amber-950'
+                            : 'bg-black/30 text-amber-200'
+                        }`}
+                      >
+                        {verses.filter((v) => v.category === 'graha_swara').length || 21}{' '}
+                        {lang === 'hi' ? 'श्लोक • ५ तालिकाएँ • ९ पृष्ठ PDF' : 'verses • 5 tables • 9-pg PDF'}
+                      </span>
+                    </div>
+                    <h2
+                      className={`text-lg sm:text-xl font-bold ${
+                        activeCategory === 'graha_swara' ? '!text-slate-950' : '!text-white'
+                      }`}
+                    >
+                      {lang === 'hi'
+                        ? '९. ग्रह, वार, १२ लग्न, संक्रान्ति व रोग-दोष × स्वर योग (PDF सहित)'
+                        : '9. Navagraha, Weekdays, 12 Lagnas, Sankranti & Planetary Dosha × Swara Yoga (With PDF)'}
+                    </h2>
+                    <p
+                      className={`text-xs sm:text-sm leading-relaxed ${
+                        activeCategory === 'graha_swara' ? '!text-slate-700' : '!text-amber-50/90'
+                      }`}
+                    >
+                      {lang === 'hi'
+                        ? 'पिंगला, इड़ा व सुषुम्ना नाड़ी के पाँचों तत्त्वों में सूर्य से राहु तक नवग्रह स्थिति (तत्त्वनिर्णय श्लोक ४६–४८), शुक्ल/कृष्ण पक्ष वार, १२ राशियाँ, ८-दिन विपरीत स्वर व तेज-तत्त्व ग्रह-दोष ("खेट") की सम्पूर्ण तालिका व पुस्तक-शैली PDF।'
+                        : 'Complete Navagraha placements across Pingala, Ida & Sushumna Nadis & the 5 Tattvas (Tattva-Nirnaya vv. 46–48), Shukla/Krishna Paksha weekday rules, 12 Zodiac Lagnas, 8-day reverse Swara effects & Tejas Graha dosha guide + downloadable book PDF.'}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0 print:hidden">
+                    <button
+                      type="button"
+                      onClick={() => openGrahaSection(false)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-amber-50 text-slate-950 text-xs sm:text-sm font-bold shadow-md transition cursor-pointer"
+                    >
+                      <Sun className="w-4 h-4 text-amber-600" />
+                      <span>{lang === 'hi' ? 'ग्रह तालिका व श्लोक खोलें' : 'Open Graha Tables & Verses'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openGrahaSection(true)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md transition cursor-pointer"
+                    >
+                      <FileText className="w-4 h-4 text-amber-200" />
+                      <span>{lang === 'hi' ? 'PDF यहीं पढ़ें' : 'Read PDF Here'}</span>
+                    </button>
+                    <a
+                      href="/downloads/graha-swar-yoga-guide.pdf"
+                      download="Graha-Swar-Yoga-Guide.pdf"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold shadow-md transition"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{lang === 'hi' ? 'PDF डाउनलोड करें' : 'Download PDF'}</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -443,7 +525,7 @@ export default function SwarodayaPublicPage() {
           </div>
 
           {(showGrahaCharts || activeCategory === 'graha_swara') && (
-            <div className="bg-white rounded-3xl border border-amber-300/80 shadow-md p-5 sm:p-7 space-y-6">
+            <div id="graha-swara-section" className="bg-white rounded-3xl border border-amber-300/80 shadow-md p-5 sm:p-7 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-amber-100 pb-4">
                 <div>
                   <span className="inline-block px-3 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold mb-1.5">
@@ -457,17 +539,60 @@ export default function SwarodayaPublicPage() {
                       : 'Navagraha, Weekday, 12 Lagnas & Graha-Dosha × Swara Yoga Tables'}
                   </h2>
                 </div>
-                <a
-                  href="/downloads/graha-swar-yoga-guide.pdf"
-                  download="Graha-Swar-Yoga-Guide.pdf"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-bold shadow-sm transition shrink-0 self-start sm:self-auto"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>{lang === 'hi' ? 'पुस्तक-शैली PDF डाउनलोड' : 'Download Book PDF'}</span>
-                </a>
+                <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setShowPdfEmbed((prev) => !prev)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4 text-amber-300" />
+                    <span>
+                      {showPdfEmbed
+                        ? lang === 'hi'
+                          ? 'PDF व्यूअर बंद करें'
+                          : 'Hide PDF Viewer'
+                        : lang === 'hi'
+                          ? 'PDF यहीं खोलें'
+                          : 'Open PDF Inline'}
+                    </span>
+                  </button>
+                  <a
+                    href="/downloads/graha-swar-yoga-guide.pdf"
+                    download="Graha-Swar-Yoga-Guide.pdf"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-bold shadow-sm transition"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>{lang === 'hi' ? 'पुस्तक-शैली PDF डाउनलोड' : 'Download Book PDF'}</span>
+                  </a>
+                </div>
               </div>
+
+              {showPdfEmbed && (
+                <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/40 p-3">
+                  <div className="flex items-center justify-between text-xs font-semibold text-amber-950 px-1">
+                    <span>
+                      {lang === 'hi'
+                        ? 'पवनविजय स्वरोदय — ग्रह व स्वर योग PDF (9 पृष्ठ)'
+                        : 'Pavana Vijaya Swarodaya — Graha & Swara Yoga PDF (9 Pages)'}
+                    </span>
+                    <a
+                      href="/downloads/graha-swar-yoga-guide.pdf"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-teal-800 underline"
+                    >
+                      {lang === 'hi' ? 'नई टैब में खोलें' : 'Open in New Tab'}
+                    </a>
+                  </div>
+                  <iframe
+                    src="/downloads/graha-swar-yoga-guide.pdf"
+                    title="Graha & Swara Yoga Book PDF"
+                    className="w-full h-[640px] rounded-xl border border-slate-200 bg-white"
+                  />
+                </div>
+              )}
 
               {/* 1. Tattva x Nadi x Navagraha Matrix */}
               <div className="space-y-2.5">
