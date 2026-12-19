@@ -1233,7 +1233,7 @@ export default function AdminSidebar({ isOpen = true, onClose = () => {}, collap
       ],
     },
 
-    // ===== 18. KABIR WANI & SWARODAYA =====
+    // ===== 18. KABIR WANI =====
     {
       key: 'kabir-wani',
       label: 'Kabir Wani',
@@ -1248,6 +1248,15 @@ export default function AdminSidebar({ isOpen = true, onClose = () => {}, collap
           planModule: 'dashboard' as CrmModule,
           description: 'Sakhi, Ramaini & Shabad in Hindi & English',
         },
+      ],
+    },
+
+    // ===== 19. SWARODAYA SHASTRA =====
+    {
+      key: 'swarodaya',
+      label: 'Swarodaya',
+      icon: Wind,
+      items: [
         {
           icon: Wind,
           label: 'Swarodaya Shastra',
