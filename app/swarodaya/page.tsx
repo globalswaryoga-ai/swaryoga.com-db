@@ -5,11 +5,17 @@ import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
+  Download,
+  FileText,
   Globe,
   Loader2,
+  Printer,
   Search,
   Sparkles,
+  Sun,
   Wind,
 } from 'lucide-react';
 import {
@@ -19,6 +25,14 @@ import {
   type SwarodayaCategoryMeta,
   type SwarodayaChapterKey,
 } from '@/lib/swarodayaConstants';
+import {
+  NAVAGRAHA_SWARA_ROWS,
+  RASHI_SWARA_ROWS,
+  REVERSE_SWARA_DAYS,
+  ROGA_KHETA_ROWS,
+  TATTVA_GRAHA_MATRIX,
+  WEEKDAY_SWARA_ROWS,
+} from '@/lib/swarodayaGrahaGuide';
 
 interface PublicSwarodayaVerse {
   id: string;
@@ -49,6 +63,13 @@ export default function SwarodayaPublicPage() {
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(40);
+  const [showGrahaCharts, setShowGrahaCharts] = useState(false);
+
+  const openGrahaSection = () => {
+    setActiveChapter('all');
+    setActiveCategory('graha_swara');
+    setShowGrahaCharts(true);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -139,7 +160,9 @@ export default function SwarodayaPublicPage() {
 
   return (
     <div lang={lang === 'hi' ? 'hi' : 'en'} className="min-h-screen flex flex-col bg-[#f4f8f9] text-slate-900 font-devanagari">
-      <Navigation />
+      <div className="print:hidden">
+        <Navigation />
+      </div>
 
       <main className="flex-1 pb-20">
         {/* Hero Header */}
@@ -161,27 +184,58 @@ export default function SwarodayaPublicPage() {
                 </p>
               </div>
 
-              {/* Language Switcher: Hindi / English */}
-              <div className="flex items-center gap-1.5 bg-black/25 backdrop-blur-md p-1.5 rounded-2xl border border-white/20 self-start md:self-auto shrink-0">
-                <Globe className="w-4 h-4 text-cyan-300 ml-2 mr-1" />
-                <button
-                  type="button"
-                  onClick={() => setLang('hi')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
-                    lang === 'hi' ? 'bg-cyan-400 text-slate-950 shadow-md' : 'text-white/85 hover:text-white'
-                  }`}
-                >
-                  हिन्दी
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLang('en')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
-                    lang === 'en' ? 'bg-cyan-400 text-slate-950 shadow-md' : 'text-white/85 hover:text-white'
-                  }`}
-                >
-                  English
-                </button>
+              {/* Language Switcher + Graha PDF Actions */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 self-start md:self-auto shrink-0 print:hidden">
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href="/downloads/graha-swar-yoga-guide.pdf"
+                    download="Graha-Swar-Yoga-Guide.pdf"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold shadow-md transition"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>{lang === 'hi' ? 'ग्रह व स्वर योग PDF' : 'Graha & Swara PDF'}</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={openGrahaSection}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs sm:text-sm font-semibold transition cursor-pointer"
+                  >
+                    <Sun className="w-4 h-4 text-amber-300" />
+                    <span>{lang === 'hi' ? 'नवग्रह व वार चार्ट' : 'Graha & Vara Chart'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-black/25 hover:bg-black/40 text-cyan-100 border border-white/20 text-xs font-medium transition cursor-pointer"
+                    title={lang === 'hi' ? 'पेज प्रिंट करें या PDF सेव करें' : 'Print or Save Page as PDF'}
+                  >
+                    <Printer className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 bg-black/25 backdrop-blur-md p-1.5 rounded-2xl border border-white/20 self-start sm:self-auto">
+                  <Globe className="w-4 h-4 text-cyan-300 ml-2 mr-1" />
+                  <button
+                    type="button"
+                    onClick={() => setLang('hi')}
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                      lang === 'hi' ? 'bg-cyan-400 text-slate-950 shadow-md' : 'text-white/85 hover:text-white'
+                    }`}
+                  >
+                    हिन्दी
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLang('en')}
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                      lang === 'en' ? 'bg-cyan-400 text-slate-950 shadow-md' : 'text-white/85 hover:text-white'
+                    }`}
+                  >
+                    English
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -301,7 +355,13 @@ export default function SwarodayaPublicPage() {
                   <button
                     key={cat.key}
                     type="button"
-                    onClick={() => setActiveCategory(cat.key)}
+                    onClick={() => {
+                      if (cat.key === 'graha_swara') {
+                        setActiveChapter('all');
+                        setShowGrahaCharts(true);
+                      }
+                      setActiveCategory(cat.key);
+                    }}
                     className={`px-3.5 py-2 rounded-xl text-xs font-medium transition cursor-pointer ${
                       active
                         ? 'bg-teal-600 text-white shadow-sm'
@@ -348,7 +408,232 @@ export default function SwarodayaPublicPage() {
                 )}
               </div>
             )}
+
+            {/* Toggle / Quick Strip for Navagraha & Vara Reference Charts */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 print:hidden">
+              <button
+                type="button"
+                onClick={() => setShowGrahaCharts((prev) => !prev)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 text-xs sm:text-sm font-semibold transition cursor-pointer"
+              >
+                <Sun className="w-4 h-4 text-amber-600" />
+                <span>
+                  {lang === 'hi'
+                    ? 'नवग्रह × नाड़ी × पंचतत्त्व, वार व लग्न महा-तालिका (पृष्ठ ६९)'
+                    : 'Navagraha × Swara Nadi × Pancha Tattva, Weekday & Lagna Master Charts'}
+                </span>
+                {showGrahaCharts ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </button>
+
+              <a
+                href="/downloads/graha-swar-yoga-guide.pdf"
+                download="Graha-Swar-Yoga-Guide.pdf"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0e4d52] hover:bg-[#064e3b] text-white text-xs sm:text-sm font-semibold shadow-xs transition"
+              >
+                <FileText className="w-4 h-4 text-amber-300" />
+                <span>
+                  {lang === 'hi'
+                    ? 'ग्रह व स्वर योग सम्पूर्ण PDF डाउनलोड करें'
+                    : 'Download Full Graha & Swara Guide PDF'}
+                </span>
+              </a>
+            </div>
           </div>
+
+          {(showGrahaCharts || activeCategory === 'graha_swara') && (
+            <div className="bg-white rounded-3xl border border-amber-300/80 shadow-md p-5 sm:p-7 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-amber-100 pb-4">
+                <div>
+                  <span className="inline-block px-3 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold mb-1.5">
+                    {lang === 'hi'
+                      ? 'पवनविजय स्वरोदय (KSTS 116) • तत्त्वनिर्णय श्लोक ४६–५१ व स्वर-प्रकरण'
+                      : 'Pavana Vijaya Swarodaya (KSTS 116) • Tattva-Nirnaya & Swara Prakarana'}
+                  </span>
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                    {lang === 'hi'
+                      ? 'नवग्रह, वार, १२ लग्न व रोग-दोष × स्वर योग तालिका'
+                      : 'Navagraha, Weekday, 12 Lagnas & Graha-Dosha × Swara Yoga Tables'}
+                  </h2>
+                </div>
+                <a
+                  href="/downloads/graha-swar-yoga-guide.pdf"
+                  download="Graha-Swar-Yoga-Guide.pdf"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-bold shadow-sm transition shrink-0 self-start sm:self-auto"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{lang === 'hi' ? 'पुस्तक-शैली PDF डाउनलोड' : 'Download Book PDF'}</span>
+                </a>
+              </div>
+
+              {/* 1. Tattva x Nadi x Navagraha Matrix */}
+              <div className="space-y-2.5">
+                <h3 className="text-sm sm:text-base font-bold text-[#0e4d52]">
+                  {lang === 'hi'
+                    ? '१. पञ्चतत्त्व के अनुसार पिंगला, इड़ा व सुषुम्ना में ग्रह-स्थिति (श्लोक ४६–५१)'
+                    : '1. Planetary Placements by Pancha Tattva & Nadi (Ch. 2, Verses 46–51)'}
+                </h3>
+                <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                  <table className="w-full text-left text-xs sm:text-sm border-collapse">
+                    <thead>
+                      <tr className="bg-[#0e4d52] text-white">
+                        <th className="p-3 font-semibold">{lang === 'hi' ? 'पञ्चतत्त्व' : 'Pancha Tattva'}</th>
+                        <th className="p-3 font-semibold">{lang === 'hi' ? 'पिंगला / सूर्य (दायाँ)' : 'Pingala (Right)'}</th>
+                        <th className="p-3 font-semibold">{lang === 'hi' ? 'इड़ा / चन्द्र (बायाँ)' : 'Ida (Left)'}</th>
+                        <th className="p-3 font-semibold">{lang === 'hi' ? 'सुषुम्ना (मध्य)' : 'Sushumna (Center)'}</th>
+                        <th className="p-3 font-semibold">{lang === 'hi' ? 'फल व संकेत (श्लोक ४९–५१)' : 'Effect (vv. 49–51)'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {TATTVA_GRAHA_MATRIX.map((row) => (
+                        <tr key={row.tattvaKey} className="border-t border-slate-200 odd:bg-white even:bg-slate-50/70">
+                          <td className="p-3 font-semibold text-slate-900">{lang === 'hi' ? row.tattvaHi : row.tattvaEn}</td>
+                          <td className="p-3 text-slate-800">{lang === 'hi' ? row.pingalaGrahaHi : row.pingalaGrahaEn}</td>
+                          <td className="p-3 text-slate-800">{lang === 'hi' ? row.idaGrahaHi : row.idaGrahaEn}</td>
+                          <td className="p-3 text-slate-800">{lang === 'hi' ? row.sushumnaGrahaHi : row.sushumnaGrahaEn}</td>
+                          <td className="p-3 text-slate-600">{lang === 'hi' ? row.resultHi : row.resultEn}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* 2. Planet-by-Planet Breakdown */}
+              <div className="space-y-2.5">
+                <h3 className="text-sm sm:text-base font-bold text-[#0e4d52]">
+                  {lang === 'hi'
+                    ? '२. नवग्रह वार (सूर्य से राहु व केतु टिप्पणी) सारणी'
+                    : '2. Planet-by-Planet Swara Tattva Guide'}
+                </h3>
+                <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                  <table className="w-full text-left text-xs sm:text-sm border-collapse">
+                    <thead>
+                      <tr className="bg-slate-800 text-white">
+                        <th className="p-3 font-semibold">{lang === 'hi' ? 'ग्रह' : 'Planet'}</th>
+                        <th className="p-3 font-semibold">{lang === 'hi' ? 'पिंगला तत्त्व' : 'In Pingala'}</th>
+                        <th className="p-3 font-semibold">{lang === 'hi' ? 'इड़ा तत्त्व' : 'In Ida'}</th>
+                        <th className="p-3 font-semibold">{lang === 'hi' ? 'सुषुम्ना तत्त्व' : 'In Sushumna'}</th>
+                        <th className="p-3 font-semibold">{lang === 'hi' ? 'स्वर योग में भूमिका' : 'Role in Swara Yoga'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {NAVAGRAHA_SWARA_ROWS.map((row) => (
+                        <tr key={row.planetEn} className="border-t border-slate-200 odd:bg-white even:bg-slate-50/70">
+                          <td className="p-3 font-semibold text-slate-900 whitespace-nowrap">{lang === 'hi' ? row.planetHi : row.planetEn}</td>
+                          <td className="p-3 text-slate-700">{lang === 'hi' ? row.pingalaTattvaHi : row.pingalaTattvaEn}</td>
+                          <td className="p-3 text-slate-700">{lang === 'hi' ? row.idaTattvaHi : row.idaTattvaEn}</td>
+                          <td className="p-3 text-slate-700">{lang === 'hi' ? row.sushumnaTattvaHi : row.sushumnaTattvaEn}</td>
+                          <td className="p-3 text-slate-600">{lang === 'hi' ? row.roleHi : row.roleEn}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* 3. Weekday & Paksha + 12 Rashi Grid */}
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+                <div className="space-y-2.5">
+                  <h3 className="text-sm sm:text-base font-bold text-[#0e4d52]">
+                    {lang === 'hi'
+                      ? '३. वार, पक्ष व सूर्योदय-सूर्यास्त स्वर नियम'
+                      : '3. Weekdays, Paksha & Daily Swara Rules'}
+                  </h3>
+                  <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-teal-900 text-white">
+                          <th className="p-2.5 font-semibold">{lang === 'hi' ? 'वार / पक्ष' : 'Day / Phase'}</th>
+                          <th className="p-2.5 font-semibold">{lang === 'hi' ? 'शुभ नाड़ी' : 'Favorable Swara'}</th>
+                          <th className="p-2.5 font-semibold">{lang === 'hi' ? 'परिणाम' : 'Guidance'}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {WEEKDAY_SWARA_ROWS.map((row) => (
+                          <tr key={row.daysEn} className="border-t border-slate-200 odd:bg-white even:bg-teal-50/30">
+                            <td className="p-2.5 font-semibold text-slate-900">
+                              <div>{lang === 'hi' ? row.daysHi : row.daysEn}</div>
+                              <div className="text-[11px] font-normal text-teal-700">{row.shlokRef}</div>
+                            </td>
+                            <td className="p-2.5 text-slate-800">{lang === 'hi' ? row.favorableNadiHi : row.favorableNadiEn}</td>
+                            <td className="p-2.5 text-slate-600">{lang === 'hi' ? row.guidanceHi : row.guidanceEn}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="space-y-2.5">
+                    <h3 className="text-sm sm:text-base font-bold text-[#0e4d52]">
+                      {lang === 'hi'
+                        ? '४. १२ लग्न / राशियाँ व स्वर नियम (श्लोक ६७–६८)'
+                        : '4. 12 Zodiac Signs (Lagna) & Swara (vv. 67–68)'}
+                    </h3>
+                    <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="bg-teal-900 text-white">
+                            <th className="p-2.5 font-semibold">{lang === 'hi' ? 'नाड़ी' : 'Nadi'}</th>
+                            <th className="p-2.5 font-semibold">{lang === 'hi' ? 'शुभ राशियाँ / लग्न' : 'Auspicious Rashis'}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {RASHI_SWARA_ROWS.map((row) => (
+                            <tr key={row.nadiEn} className="border-t border-slate-200 odd:bg-white even:bg-slate-50/60">
+                              <td className="p-2.5 font-semibold text-slate-900">
+                                <div>{lang === 'hi' ? row.nadiHi : row.nadiEn}</div>
+                                <div className="text-[11px] font-normal text-slate-500">{lang === 'hi' ? row.natureHi : row.natureEn}</div>
+                              </td>
+                              <td className="p-2.5 text-slate-700">{lang === 'hi' ? row.signsHi : row.signsEn}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <h3 className="text-sm sm:text-base font-bold text-[#0e4d52]">
+                      {lang === 'hi'
+                        ? '५. रोग-प्रश्न में ग्रह-दोष ("तेजसी खेट") व उपाय'
+                        : '5. Illness Diagnosis & Planetary Dosha (Ch. 7, v. 1)'}
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      {ROGA_KHETA_ROWS.map((row) => (
+                        <div key={row.tattvaEn} className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200">
+                          <span className="font-bold text-amber-950 block">{lang === 'hi' ? row.tattvaHi : row.tattvaEn}</span>
+                          <span className="text-slate-700">{lang === 'hi' ? row.causeHi : row.causeEn}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 6. 8-day Reverse Swara Effects */}
+              <div className="space-y-2">
+                <h3 className="text-sm sm:text-base font-bold text-rose-800">
+                  {lang === 'hi'
+                    ? '६. लगातार विपरीत स्वर चलने के ८ दिवसीय संकेत (श्लोक ७५–७७)'
+                    : '6. Multi-Day Reverse Swara Indicators (vv. 75–77)'}
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  {REVERSE_SWARA_DAYS.map((d) => (
+                    <div key={d.dayEn} className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/80">
+                      <span className="font-bold text-rose-900 block">{lang === 'hi' ? d.dayHi : d.dayEn}</span>
+                      <span className="text-slate-700">{lang === 'hi' ? d.effectHi : d.effectEn}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
           {loading ? (
             <div className="flex items-center justify-center py-16 text-slate-600 gap-2">
@@ -501,7 +786,9 @@ export default function SwarodayaPublicPage() {
         </section>
       </main>
 
-      <Footer />
+      <div className="print:hidden">
+        <Footer />
+      </div>
     </div>
   );
 }

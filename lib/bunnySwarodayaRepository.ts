@@ -15,7 +15,7 @@ interface SwarodayaJsonVerse extends SwarodayaVerseInput {
 }
 
 const SWARODAYA_CORPUS = SWARODAYA_CORPUS_RAW as SwarodayaJsonVerse[];
-const SEED_VERSION = 'pavana-v1-no-vashikaran';
+const SEED_VERSION = 'pavana-v2-graha';
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
 let tablesReady = false;
@@ -150,21 +150,19 @@ export async function seedDefaultSwarodayaIfEmpty(force = false): Promise<number
       }
     }
 
-    const existingRs = await bunnyExecute({
-      sql: `SELECT id FROM swarodaya_sql WHERE id LIKE 'pavana-%'`,
-      args: [],
-    });
-    const existingIds = new Set<string>(existingRs.rows.map((r: any) => String(r.id || '')));
-
     const now = new Date().toISOString();
     const statements: InStatement[] = [];
 
     for (const item of SWARODAYA_CORPUS) {
-      if (existingIds.has(item.id)) continue;
       statements.push({
         sql: `INSERT INTO swarodaya_sql (id, chapter, shlok_number, category, is_published, data_json, created_at, updated_at)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-              ON CONFLICT(id) DO NOTHING`,
+              ON CONFLICT(id) DO UPDATE SET
+                chapter = excluded.chapter,
+                shlok_number = excluded.shlok_number,
+                category = excluded.category,
+                data_json = excluded.data_json,
+                updated_at = excluded.updated_at`,
         args: [
           item.id,
           item.chapter,

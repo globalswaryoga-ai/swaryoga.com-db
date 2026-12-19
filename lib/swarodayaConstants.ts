@@ -17,7 +17,8 @@ export type SwarodayaBuiltInCategoryKey =
   | 'health_roga'
   | 'family_garbha'
   | 'time_destiny'
-  | 'aatma_tatva';
+  | 'aatma_tatva'
+  | 'graha_swara';
 
 export type SwarodayaCategoryKey = SwarodayaBuiltInCategoryKey | (string & {});
 
@@ -229,6 +230,25 @@ export const SWARODAYA_CATEGORIES: SwarodayaCategoryMeta[] = [
     dontSummaryEn: 'Do not overlook the inner Guru of breath while searching only outside.',
     dontSummaryHi: 'अपने ही शरीर में स्थित इस दिव्य स्वर-ज्योति को भूलकर बाहर भ्रम में न भटकें।',
     color: 'from-indigo-600 to-violet-700',
+  },
+  {
+    key: 'graha_swara',
+    order: 10,
+    titleEn: '10. Graha, Vara & Swara Alignment',
+    titleHi: '१०. ग्रह, वार, लग्न व स्वर योग',
+    descriptionEn:
+      'Navagraha placements across Pingala, Ida & Sushumna Nadis and the 5 Tattvas, auspicious weekdays, Zodiac Lagna alignment, Sankranti, and planetary dosha indicators.',
+    descriptionHi:
+      'पिंगला, इड़ा व सुषुम्ना नाड़ी के पाँचों तत्त्वों में नवग्रहों की स्थिति (तत्त्वनिर्णय श्लोक ४६–४८), शुभ वार, १२ लग्न/राशि, संक्रान्ति एवं तेज तत्त्व के ग्रह-दोष रोग संकेत।',
+    doSummaryEn:
+      'Align deeds with active Nadi-Tattva planetary lords, favor Shukla Paksha Mon/Wed/Thu/Fri in Ida Nadi, and remember steady Swara overcomes planetary obstacles.',
+    doSummaryHi:
+      'इड़ा व पिंगला के अनुकूल ग्रह-तत्त्व पहचानकर कर्म करें; शुक्ल पक्ष के सोम, बुध, गुरु व शुक्र को इड़ा नाड़ी में शुभ कार्य निश्चित सिद्ध होते हैं।',
+    dontSummaryEn:
+      'Avoid mundane disputes during Sushumna or Akasha dominance, and do not ignore multi-day reverse Swara cycles or Tejas-Tattva Graha dosha health signals.',
+    dontSummaryHi:
+      'सुषुम्ना, आकाश तत्त्व या लगातार विपरीत स्वर चलते समय बड़े विवाद व आर्थिक जोखिम न लें; तेज तत्त्व के रोग प्रश्न में ग्रह-दोष की अनदेखी न करें।',
+    color: 'from-amber-600 to-orange-700',
   },
 ];
 
