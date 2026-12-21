@@ -609,6 +609,17 @@ export default function LifePlannerDashboardHome() {
                 <span>L-Plan Guide</span>
               </Link>
 
+              <a
+                href="https://planner.swaryoga.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md active:scale-95"
+                title="Open Separate Standalone Life Planner App (planner.swaryoga.com)"
+              >
+                <ExternalLink className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span>New Life Planner App</span>
+              </a>
+
               {/* Toggle between "Web Look" and "Mobile App Look" */}
               <div className="flex items-center gap-1 p-1 bg-black/20 backdrop-blur-md rounded-2xl border border-white/20 shadow-inner">
                 <button

@@ -212,13 +212,24 @@ export default function LifePlannerLandingPage() {
                 </p>
               </div>
 
-              <Link
-                href="/life-planner/dashboard"
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 hover:from-amber-500 hover:to-yellow-600 text-slate-950 font-black text-xs sm:text-sm transition shadow-lg shadow-amber-950/20 flex items-center justify-center gap-2 active:scale-95 whitespace-nowrap"
-              >
-                <span>Open Launchpad</span>
-                <ArrowRight className="w-4 h-4 stroke-[3]" />
-              </Link>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <a
+                  href="https://planner.swaryoga.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-950 font-black text-xs sm:text-sm transition shadow-lg flex items-center justify-center gap-1.5 whitespace-nowrap"
+                >
+                  <span>Standalone Life Planner</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <Link
+                  href="/life-planner/dashboard"
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 hover:from-amber-500 hover:to-yellow-600 text-slate-950 font-black text-xs sm:text-sm transition shadow-lg shadow-amber-950/20 flex items-center justify-center gap-2 active:scale-95 whitespace-nowrap"
+                >
+                  <span>Open Launchpad</span>
+                  <ArrowRight className="w-4 h-4 stroke-[3]" />
+                </Link>
+              </div>
             </div>
 
             {/* Quick Navigation Cards */}

@@ -1,0 +1,22 @@
+{
+  "name": "Life Planner — Tasks, Alarms & Vision",
+  "short_name": "Life Planner",
+  "description": "Free standalone Life Planner with custom categories, smart repeats, auto-ringing alarms, WhatsApp reminders, Vision, Action Plan, Goals, Words & Diamond People.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f766e",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/logo-square.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

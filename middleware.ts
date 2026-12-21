@@ -16,6 +16,7 @@ import type { NextRequest } from 'next/server';
 // ---------------------------------------------------------------------------
 const TENANT_APP_DOMAIN = process.env.TENANT_APP_DOMAIN || 'app.swaryoga.com';
 const CRM_SITE_DOMAIN = process.env.CRM_SITE_DOMAIN || 'crm.swaryoga.com';
+const PLANNER_SITE_DOMAIN = process.env.PLANNER_SITE_DOMAIN || 'planner.swaryoga.com';
 const TENANT_HEADER = 'x-tenant-id';
 const TENANT_RESPONSE_HEADER = 'x-tenant-slug';
 
@@ -101,6 +102,7 @@ const ALLOWED_ORIGINS = [
   'https://www.swaryoga.com',
   'https://crm.swaryoga.com',
   'https://app.swaryoga.com',
+  'https://planner.swaryoga.com',
   'http://localhost:3000',
   'http://localhost:3001',
   'http://127.0.0.1:3000',
@@ -223,6 +225,26 @@ export function middleware(request: NextRequest) {
     }
   }
 
+  // ── 0c. Standalone Life Planner Subdomain Rewrite ──
+  if (lowerHost === PLANNER_SITE_DOMAIN || lowerHost === 'planner.localhost') {
+    const p = request.nextUrl.pathname;
+    if (
+      !p.startsWith('/planner') &&
+      !p.startsWith('/api') &&
+      !p.startsWith('/_next') &&
+      !p.startsWith('/favicon') &&
+      !p.startsWith('/icon') &&
+      !p.startsWith('/logo') &&
+      !p.startsWith('/manifest') &&
+      !p.startsWith('/images') &&
+      !p.startsWith('/downloads')
+    ) {
+      const rewriteUrl = request.nextUrl.clone();
+      rewriteUrl.pathname = `/planner${p === '/' ? '' : p}`;
+      return NextResponse.rewrite(rewriteUrl);
+    }
+  }
+
   // ── Extract client IP ──
   const forwardedFor = request.headers.get('x-forwarded-for');
   const ip =
@@ -289,6 +311,12 @@ export function middleware(request: NextRequest) {
   } else if (path.startsWith('/api/admin/crm/')) {
     bucket = 'crm_admin';
     baseLimit = hasAuthHeader ? 600 : 300;
+  } else if (path.startsWith('/api/planner/auth/')) {
+    bucket = 'planner_otp';
+    baseLimit = 10;
+  } else if (path.startsWith('/api/planner/')) {
+    bucket = 'planner_api';
+    baseLimit = hasAuthHeader ? 120 : 40;
   } else if (path.startsWith('/api/life-planner/')) {
     bucket = 'life_planner';
     baseLimit = hasAuthHeader ? 100 : 30;
