@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
-import { Plus, Edit2, Trash2, Video, Eye, EyeOff, GraduationCap, X, Upload, ShieldAlert, Users, Copy, Folder, BarChart3, Award, Check, Link as LinkIcon, ArrowUp, ArrowDown, Loader2, Sparkles } from 'lucide-react';
+import { Plus, Edit2, Trash2, Video, Eye, EyeOff, GraduationCap, X, Upload, ShieldAlert, Users, Copy, Folder, BarChart3, Award, Check, Link as LinkIcon, ArrowUp, ArrowDown, Loader2, Sparkles, Globe } from 'lucide-react';
+import CourseMultiLangDubModal from '@/components/admin/crm/CourseMultiLangDubModal';
 
 // All 19 language options
 const languageOptions = [
@@ -86,6 +87,7 @@ export default function ELearningPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
   const [courseToDuplicate, setCourseToDuplicate] = useState<Course | null>(null);
+  const [courseToDub, setCourseToDub] = useState<Course | null>(null);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [languageFolders, setLanguageFolders] = useState<any[]>([]);
@@ -775,6 +777,13 @@ export default function ELearningPage() {
                         <Copy size={18} />
                       </button>
                       <button
+                        onClick={() => setCourseToDub(course)}
+                        className="p-2 hover:bg-cyan-500/20 text-cyan-400 rounded-lg transition-colors"
+                        title="AI Dub Into All Languages"
+                      >
+                        <Globe size={18} />
+                      </button>
+                      <button
                         onClick={() => deleteCourse(course._id)}
                         className="p-2 hover:bg-red-500/20 text-red-400 rounded-lg transition-colors"
                         title="Delete Course"
@@ -843,6 +852,17 @@ export default function ELearningPage() {
             setLanguageFolderToEdit(null);
             fetchLanguageFolders();
           }}
+        />
+      )}
+
+      {/* AI Multilingual Course Clone & Dub Modal */}
+      {courseToDub && token && (
+        <CourseMultiLangDubModal
+          token={token}
+          courseId={courseToDub._id}
+          courseTitle={getCourseTitle(courseToDub)}
+          sourceLang={(courseToDub as any).videoLanguage || 'hi'}
+          onClose={() => setCourseToDub(null)}
         />
       )}
     </div>

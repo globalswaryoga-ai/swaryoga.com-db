@@ -90,6 +90,10 @@ def render_with_gpu_adapter(job):
         "background_id": job["backgroundId"],
         "clothing_id": job["clothingId"],
         "posture": job["posture"],
+        "dub_mode": claim.get("dubMode", "avatar_render"),
+        "reference_voice_url": claim.get("referenceVoiceUrl", ""),
+        "target_video_id": claim.get("targetVideoId", ""),
+        "use_voice_clone": True,
         "output_requirement": {
             "format": "mp4",
             "storage": "Bunny CDN",
@@ -161,8 +165,9 @@ def main():
     if not INFERENCE_URL or not INFERENCE_TOKEN:
         log("AVATAR_INFERENCE_URL and AVATAR_INFERENCE_TOKEN are required.")
         sys.exit(2)
-    if not INFERENCE_URL.startswith("https://"):
-        log("AVATAR_INFERENCE_URL must use HTTPS.")
+    is_local_adapter = INFERENCE_URL.startswith("http://127.0.0.1:") or INFERENCE_URL.startswith("http://localhost:")
+    if not INFERENCE_URL.startswith("https://") and not is_local_adapter:
+        log("AVATAR_INFERENCE_URL must use HTTPS (or local loopback http://127.0.0.1 / localhost).")
         sys.exit(2)
     if not API_BASE_URL.startswith("https://"):
         log("SWAR_API_BASE_URL must use HTTPS.")

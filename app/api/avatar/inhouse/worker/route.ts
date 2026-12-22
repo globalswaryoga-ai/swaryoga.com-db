@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { InhouseRenderQueue } from '@/lib/avatarEngine/inhouseRenderQueue';
+import { getDubbingLinkForJob, markDubbedLessonComplete } from '@/lib/elearningDubQueue';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +28,21 @@ export async function POST(request: NextRequest) {
     switch (body?.action) {
       case 'claim': {
         const claim = await InhouseRenderQueue.claimNextJob(String(body.workerId || ''));
-        return NextResponse.json({ success: true, claim });
+        if (!claim) {
+          return NextResponse.json({ success: true, claim: null });
+        }
+        const dubLink = await getDubbingLinkForJob(claim.job.id).catch(() => null);
+        return NextResponse.json({
+          success: true,
+          claim: dubLink
+            ? {
+                ...claim,
+                dubMode: dubLink.dubMode,
+                referenceVoiceUrl: dubLink.referenceVoiceUrl,
+                targetVideoId: dubLink.targetVideoId,
+              }
+            : claim,
+        });
       }
       case 'heartbeat': {
         if (!body.jobId || !body.claimToken) {
@@ -48,6 +63,7 @@ export async function POST(request: NextRequest) {
             ? undefined
             : Number(body.durationSeconds),
         });
+        await markDubbedLessonComplete(String(body.jobId), String(body.videoUrl)).catch(() => {});
         return NextResponse.json({ success: true, job });
       }
       case 'fail': {
