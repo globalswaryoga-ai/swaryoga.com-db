@@ -46,10 +46,16 @@ export function buildKaggleWorkerNotebookJson(config: KaggleNotebookConfig): str
   ].join('\n');
 
   const cell2InstallAi = [
-    '# Step 2: Install Whisper transcription + Edge-TTS + Coqui XTTS-v2 Voice Clone',
-    '!pip install -q faster-whisper edge-tts requests',
-    '# Optional Coqui XTTS-v2 voice clone (gracefully skipped if wheel conflict on Kaggle)',
+    '# Step 2: Install Whisper transcription + Edge-TTS + Coqui XTTS-v2 Voice Clone + MuseTalk Lip-Sync',
+    '!pip install -q faster-whisper edge-tts requests huggingface_hub omegaconf',
+    '# Coqui XTTS-v2 voice cloning (gracefully skipped only if wheel conflict)',
     '!pip install -q coqui-tts || echo "coqui-tts skipped; Edge-TTS neural fallback ready"',
+    '# Optional MuseTalk neural lip-sync setup (downloaded cleanly into /kaggle/working/MuseTalk)',
+    'import os, subprocess',
+    'if not os.path.isdir("/kaggle/working/MuseTalk"):',
+    '    subprocess.run(["git", "clone", "--depth", "1", "https://github.com/TMElyralab/MuseTalk.git", "/kaggle/working/MuseTalk"], check=False)',
+    'if os.path.isdir("/kaggle/working/MuseTalk"):',
+    '    subprocess.run(["pip", "install", "-q", "-r", "/kaggle/working/MuseTalk/requirements.txt"], check=False)',
   ].join('\n');
 
   const cell3Config = [

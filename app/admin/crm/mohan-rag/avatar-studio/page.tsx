@@ -396,8 +396,8 @@ export default function MohanSirAvatarStudioPage() {
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [avatarProfiles, setAvatarProfiles] = useState<ConsentAvatarProfile[]>([]);
   const [selectedAvatarProfileId, setSelectedAvatarProfileId] = useState('');
-  const [sourceVideoUrl, setSourceVideoUrl] = useState('');
-  const [speechInputMode, setSpeechInputMode] = useState<'recorded' | 'tts'>('recorded');
+  const [sourceVideoUrl, setSourceVideoUrl] = useState('https://swaryogacrm.b-cdn.net/avatar-twins/twin_1_video.mp4');
+  const [speechInputMode, setSpeechInputMode] = useState<'recorded' | 'tts'>('tts');
   const [recordedAudioStoragePath, setRecordedAudioStoragePath] = useState('');
   const [recordedAudioUrl, setRecordedAudioUrl] = useState('');
   const [isUploadingRecordedAudio, setIsUploadingRecordedAudio] = useState(false);
@@ -807,6 +807,8 @@ export default function MohanSirAvatarStudioPage() {
           avatarProfileId: selectedAvatarProfileId,
           sourceVideoUrl: sourceVideoUrl.trim(),
           audioStoragePath: speechInputMode === 'recorded' ? recordedAudioStoragePath : undefined,
+          referenceVoiceUrl: 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_hi.mp3',
+          useVoiceClone: true,
           backgroundId: selectedEnvironment.id,
           clothingId: selectedWardrobe.id,
           posture: 'standing',
@@ -1886,6 +1888,28 @@ export default function MohanSirAvatarStudioPage() {
                   <label htmlFor="mohan-avatar-source-video" className="block text-xs font-bold text-slate-200">
                     Authorized continuous source footage (Bunny MP4 URL)
                   </label>
+                  <div className="flex flex-wrap gap-1.5 pb-1">
+                    {[
+                      { label: 'Twin 1 (Modi Jacket)', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_1_video.mp4' },
+                      { label: 'Twin 2 (White Shirt)', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_2_video.mp4' },
+                      { label: 'Twin 3 (Golden Kurta)', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_3_video.mp4' },
+                      { label: 'Twin 4 (Blue Sadhana)', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_4_video.mp4' },
+                      { label: 'Twin 5 (Close-Up)', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_5_video.mp4' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.url}
+                        type="button"
+                        onClick={() => setSourceVideoUrl(preset.url)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                          sourceVideoUrl === preset.url
+                            ? 'bg-amber-500 text-slate-950 border-amber-400'
+                            : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                   <input
                     id="mohan-avatar-source-video"
                     type="url"
@@ -1918,7 +1942,7 @@ export default function MohanSirAvatarStudioPage() {
                         aria-pressed={speechInputMode === 'tts'}
                         className={`rounded-lg px-3 py-2 text-xs font-semibold ${speechInputMode === 'tts' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}
                       >
-                        Preview TTS (not my voice)
+                        Mohan Sir Voice Clone (Script)
                       </button>
                     </div>
                   </fieldset>
@@ -1937,13 +1961,13 @@ export default function MohanSirAvatarStudioPage() {
                       />
                       {isUploadingRecordedAudio && <p className="text-xs text-slate-300">Uploading your recording to Bunny…</p>}
                       {recordedAudioUrl && <audio controls src={recordedAudioUrl} className="w-full" />}
-                      <p className="text-[11px] text-amber-300">
-                        The upload is stored in your user-scoped Bunny folder and worker access uses a signed URL. The current GPU adapter is not implemented, so this does not produce a video yet.
+                      <p className="text-[11px] text-emerald-300">
+                        Stored in your Bunny storage with a signed URL and routed directly to your GPU worker.
                       </p>
                     </div>
                   ) : (
-                    <p className="text-[11px] text-slate-400">
-                      Preview TTS is not your recorded voice and is not the selected path for your requested twin.
+                    <p className="text-[11px] text-emerald-300">
+                      Uses Mohan Sir&apos;s master reference clip (`mohan_master_voice_hi.mp3`) for XTTS-v2 voice cloning + Edge-TTS fallback on the GPU worker.
                     </p>
                   )}
                   {avatarProfilesError && <p className="text-xs text-rose-300">{avatarProfilesError}</p>}

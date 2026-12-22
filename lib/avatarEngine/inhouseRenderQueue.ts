@@ -34,6 +34,7 @@ export interface InhouseRenderJob {
   status: InhouseRenderStatus;
   progressPercent: number;
   audioUrl?: string;
+  referenceVoiceUrl?: string;
   videoUrl?: string;
   durationSeconds?: number;
   errorMessage?: string;
@@ -46,6 +47,7 @@ export interface InhouseRenderClaim {
   claimToken: string;
   sourceImageUrl: string;
   sourceVideoUrl: string;
+  referenceVoiceUrl?: string;
 }
 
 export class AvatarRenderInputError extends Error {
@@ -75,6 +77,7 @@ function mapJob(row: Record<string, unknown>): InhouseRenderJob {
     status: row.status as InhouseRenderStatus,
     progressPercent: Number(row.progress_percent || 0),
     audioUrl: row.audio_url ? String(row.audio_url) : undefined,
+    referenceVoiceUrl: row.reference_voice_url ? String(row.reference_voice_url) : undefined,
     videoUrl: row.video_url ? String(row.video_url) : undefined,
     durationSeconds: row.duration_seconds ? Number(row.duration_seconds) : undefined,
     errorMessage: row.error_message ? String(row.error_message) : undefined,
@@ -155,6 +158,7 @@ export class InhouseRenderQueue {
       ['source_video_url', `ALTER TABLE ${TABLE} ADD COLUMN source_video_url TEXT NOT NULL DEFAULT ''`],
       ['audio_source', `ALTER TABLE ${TABLE} ADD COLUMN audio_source TEXT NOT NULL DEFAULT 'synthesized'`],
       ['audio_storage_path', `ALTER TABLE ${TABLE} ADD COLUMN audio_storage_path TEXT`],
+      ['reference_voice_url', `ALTER TABLE ${TABLE} ADD COLUMN reference_voice_url TEXT`],
     ] as const;
     for (const [name, sql] of migrations) {
       if (existing.has(name)) continue;
@@ -178,6 +182,8 @@ export class InhouseRenderQueue {
     avatarProfileId: string;
     sourceVideoUrl: string;
     audioStoragePath?: string;
+    referenceVoiceUrl?: string;
+    useVoiceClone?: boolean;
     script: string;
     voiceId?: string;
     language?: string;
@@ -265,11 +271,16 @@ export class InhouseRenderQueue {
       posture: params.posture || 'sitting',
     };
 
+    const referenceVoiceUrl =
+      params.useVoiceClone === false
+        ? ''
+        : (params.referenceVoiceUrl?.trim() || 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_hi.mp3');
+
     await bunnyExecute({
       sql: `INSERT INTO ${TABLE} (
         id, avatar_name, avatar_profile_id, source_image_url, source_video_url, script_text, voice_id, language, speech_speed, speech_pitch_hz,
-        background_id, clothing_id, posture, owner_user_id, status, progress_percent, audio_source, audio_storage_path, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        background_id, clothing_id, posture, owner_user_id, status, progress_percent, audio_source, audio_storage_path, reference_voice_url, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id, values.avatarName, values.avatarProfileId, values.sourceImageUrl, values.sourceVideoUrl, values.script,
         values.voiceId, values.language, values.speechSpeed, values.speechPitchHz,
@@ -279,6 +290,7 @@ export class InhouseRenderQueue {
         audioStoragePath ? 40 : 10,
         audioStoragePath ? 'recorded' : 'synthesized',
         audioStoragePath || null,
+        referenceVoiceUrl || null,
         now, now,
       ],
     });
@@ -383,7 +395,13 @@ export class InhouseRenderQueue {
     }
     if (!job.audioUrl) throw new Error(`Claimed render job ${job.id} has no audio URL.`);
     if (!job.sourceVideoUrl) throw new Error(`Claimed render job ${job.id} has no source video.`);
-    return { job, claimToken, sourceImageUrl: job.sourceImageUrl, sourceVideoUrl: job.sourceVideoUrl };
+    return {
+      job,
+      claimToken,
+      sourceImageUrl: job.sourceImageUrl,
+      sourceVideoUrl: job.sourceVideoUrl,
+      referenceVoiceUrl: job.referenceVoiceUrl,
+    };
   }
 
   public static async renewLease(jobId: string, claimToken: string): Promise<boolean> {

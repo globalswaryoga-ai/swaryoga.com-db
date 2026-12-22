@@ -38,10 +38,13 @@ export async function POST(request: NextRequest) {
             ? {
                 ...claim,
                 dubMode: dubLink.dubMode,
-                referenceVoiceUrl: dubLink.referenceVoiceUrl,
+                referenceVoiceUrl: dubLink.referenceVoiceUrl || claim.referenceVoiceUrl,
                 targetVideoId: dubLink.targetVideoId,
               }
-            : claim,
+            : {
+                ...claim,
+                referenceVoiceUrl: claim.referenceVoiceUrl || '',
+              },
         });
       }
       case 'heartbeat': {

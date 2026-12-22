@@ -35,6 +35,7 @@ import MohanSirAvatarDnaLibrary from '@/components/admin/crm/mohan-rag/MohanSirA
 import YouTubeChannelIntake from '@/components/admin/crm/mohan-rag/YouTubeChannelIntake';
 import { formatTranscriptLines } from '@/lib/mohanRag/transcriptFormatter';
 import VoiceMicInputButton from '@/components/admin/crm/mohan-rag/VoiceMicInputButton';
+import RagMultiLangVideoModal from '@/components/admin/crm/mohan-rag/RagMultiLangVideoModal';
 import { detectTextLanguageClient } from '@/lib/mohanRag/languageDetectionClient';
 import { SUPPORTED_27_LANGUAGES } from '@/lib/mohanRag/multiLanguageSynthesisEngine';
 import type { MohanRagModule } from '@/lib/mohanRag/knowledgeRepository';
@@ -2693,6 +2694,7 @@ function SpellCheckerModule({
   };
 
   const [extractingHummer, setExtractingHummer] = useState(false);
+  const [showCloneVideoModal, setShowCloneVideoModal] = useState(false);
 
   const handleExtractHummerText = async () => {
     if (!token || !text.trim()) return;
@@ -2947,6 +2949,18 @@ function SpellCheckerModule({
                 <span>{translating ? 'Converting...' : `Auto-Convert to ${currentLangObj.name}`}</span>
               </button>
 
+              {/* Queue Mohan Clone Videos across Languages */}
+              <button
+                type="button"
+                onClick={() => setShowCloneVideoModal(true)}
+                disabled={!text.trim()}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-xs transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                title="Translate script & render Mohan Sir Voice-Clone Avatar Videos"
+              >
+                <span>🎬</span>
+                <span>Clone Video (43 Langs)</span>
+              </button>
+
               {/* Spell Check */}
               <button
                 type="button"
@@ -3089,6 +3103,17 @@ function SpellCheckerModule({
           </div>
         </div>
       </div>
+
+      {/* Multilingual Mohan Clone Video Modal */}
+      {showCloneVideoModal && token && (
+        <RagMultiLangVideoModal
+          token={token}
+          scriptText={text}
+          sourceLang={selectedLang}
+          topicLabel={currentTopicLabel}
+          onClose={() => setShowCloneVideoModal(false)}
+        />
+      )}
 
       {/* Add New Workshop Modal in RAG Management */}
       {showAddWorkshopModal && (
