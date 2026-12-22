@@ -25,6 +25,7 @@ import {
   Trash2,
   Users,
   Volume2,
+  Wallet,
 } from 'lucide-react';
 import {
   fireBrowserNotification,
@@ -35,6 +36,7 @@ import {
 } from '@/lib/plannerSoundEngine';
 import TaskEditorModal from '@/components/planner/TaskEditorModal';
 import VisionAndPowerSections from '@/components/planner/VisionAndPowerSections';
+import PlannerAccountsSection from '@/components/planner/PlannerAccountsSection';
 import {
   COUNTRY_DIAL_OPTIONS,
   detectDeviceCountryDial,
@@ -49,7 +51,7 @@ import type {
   PlannerUser,
 } from '@/components/planner/types';
 
-type ActiveTab = 'today' | 'tasks' | 'vision_plan' | 'words_diamond' | 'settings';
+type ActiveTab = 'today' | 'tasks' | 'vision_plan' | 'words_diamond' | 'accounts' | 'settings';
 type TaskViewFilter = 'all' | 'pending' | 'overdue' | 'completed' | 'repeating';
 
 export default function StandaloneLifePlannerApp() {
@@ -828,6 +830,7 @@ export default function StandaloneLifePlannerApp() {
               { id: 'tasks', label: 'All Tasks & Calendar', icon: CalendarDays },
               { id: 'vision_plan', label: 'Vision, Plan & Goals', icon: Target },
               { id: 'words_diamond', label: 'Words & Diamond People', icon: Users },
+              { id: 'accounts', label: 'Accounts & Balance Sheet', icon: Wallet },
               { id: 'settings', label: 'Settings & Alerts', icon: Settings },
             ] as Array<{ id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }>
           ).map((nav) => {
@@ -864,7 +867,7 @@ export default function StandaloneLifePlannerApp() {
               type="button"
               onClick={() => {
                 setSelectedCategoryId('all');
-                if (activeTab === 'vision_plan' || activeTab === 'words_diamond' || activeTab === 'settings') {
+                if (activeTab === 'vision_plan' || activeTab === 'words_diamond' || activeTab === 'accounts' || activeTab === 'settings') {
                   setActiveTab('tasks');
                 }
               }}
@@ -882,7 +885,7 @@ export default function StandaloneLifePlannerApp() {
                   type="button"
                   onClick={() => {
                     setSelectedCategoryId(cat.id);
-                    if (activeTab === 'vision_plan' || activeTab === 'words_diamond' || activeTab === 'settings') {
+                    if (activeTab === 'vision_plan' || activeTab === 'words_diamond' || activeTab === 'accounts' || activeTab === 'settings') {
                       setActiveTab('tasks');
                     }
                   }}
@@ -940,6 +943,8 @@ export default function StandaloneLifePlannerApp() {
                   ? 'Vision, Action Plan & Goals'
                   : activeTab === 'words_diamond'
                   ? 'Words & Diamond People'
+                  : activeTab === 'accounts'
+                  ? 'Accounts, P&L & Balance Sheet'
                   : 'Settings & Notifications'}
               </h1>
               <p className="text-[11px] !text-slate-500 hidden sm:block">
@@ -1181,6 +1186,31 @@ export default function StandaloneLifePlannerApp() {
             />
           )}
 
+          {/* ACCOUNTS, INCOME/EXPENSE, P&L & BALANCE SHEET */}
+          {activeTab === 'accounts' && (
+            <PlannerAccountsSection
+              token={token}
+              onShowToast={showToast}
+              onCreateEmiReminder={async ({ title, dueDate }) => {
+                const financeCat =
+                  categories.find((c) => c.name.toLowerCase().includes('finance')) || categories[0];
+                await handleSaveTask({
+                  categoryId: financeCat?.id || '',
+                  title,
+                  notes: 'Auto-created from Life Planner Accounts Loan EMI tracker',
+                  priority: 'high',
+                  dueDate,
+                  dueTime: '09:00',
+                  repeatType: 'monthly',
+                  alertMode: 'both',
+                  ringtone: 'loud_alarm',
+                  preReminderMins: 0,
+                  whatsappReminder: true,
+                });
+              }}
+            />
+          )}
+
           {/* SETTINGS */}
           {activeTab === 'settings' && (
             <div className="space-y-5 max-w-2xl">
@@ -1286,13 +1316,14 @@ export default function StandaloneLifePlannerApp() {
       </div>
 
       {/* Mobile & Tablet Bottom Navigation Bar */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid grid-cols-5 py-1.5 px-1 shadow-lg">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid grid-cols-6 py-1.5 px-1 shadow-lg">
         {(
           [
             { id: 'today', label: 'Today', icon: AlarmClock },
             { id: 'tasks', label: 'Tasks', icon: CalendarDays },
             { id: 'vision_plan', label: 'Vision', icon: Target },
-            { id: 'words_diamond', label: 'Diamond', icon: Users },
+            { id: 'words_diamond', label: 'Words', icon: Users },
+            { id: 'accounts', label: 'Accounts', icon: Wallet },
             { id: 'settings', label: 'Settings', icon: Settings },
           ] as Array<{ id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }>
         ).map((nav) => {
