@@ -252,23 +252,69 @@ export class InhouseAudioService {
 
     console.log(`[InhouseAudioService] Synthesizing zero-expense speech with voice: ${voice}, speed: ${rateStr}`);
 
-    // Call native Edge-TTS client
-    const synthesis = await synthesizeEdgeTts(script, {
-      voice,
-      rate: rateStr,
-      pitch: pitchStr,
-    });
+    let audioBuffer: Buffer;
+    let durationSeconds: number;
+    let wordBoundaries: WordBoundaryEvent[] = [];
+    let provider: 'edge_tts_inhouse' | 'openai_fallback' = 'edge_tts_inhouse';
+
+    try {
+      const synthesis = await synthesizeEdgeTts(script, {
+        voice,
+        rate: rateStr,
+        pitch: pitchStr,
+      });
+      audioBuffer = synthesis.audioBuffer;
+      durationSeconds = synthesis.durationSeconds;
+      wordBoundaries = synthesis.wordBoundaries;
+    } catch (edgeErr: any) {
+      const openaiKey = (process.env.OPENAI_API_KEY || '').trim();
+      if (!openaiKey) {
+        throw edgeErr;
+      }
+      console.warn(`[InhouseAudioService] Edge-TTS failed (${edgeErr?.message}), using OpenAI TTS fallback`);
+      const oaRes = await fetch('https://api.openai.com/v1/audio/speech', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${openaiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'tts-1',
+          voice: 'onyx',
+          input: script.slice(0, 4096),
+          speed: Math.max(0.25, Math.min(4.0, speedMultiplier)),
+          response_format: 'mp3',
+        }),
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!oaRes.ok) {
+        const oaErr = await oaRes.text().catch(() => '');
+        throw new Error(`Edge-TTS failed (${edgeErr?.message}); OpenAI TTS fallback failed (${oaRes.status}): ${oaErr.slice(0, 200)}`);
+      }
+      audioBuffer = Buffer.from(await oaRes.arrayBuffer());
+      durationSeconds = Math.max(1, Number((audioBuffer.length / 16000).toFixed(2)));
+      const words = script.split(/\s+/).filter(Boolean);
+      if (words.length > 0) {
+        const msPerWord = Math.floor((durationSeconds * 1000) / words.length);
+        wordBoundaries = words.map((w, idx) => ({
+          offsetMs: idx * msPerWord,
+          durationMs: Math.max(120, msPerWord - 30),
+          text: w,
+        }));
+      }
+      provider = 'openai_fallback';
+    }
 
     const fileName = `inhouse_avatar_${Date.now()}_${crypto.randomUUID().substring(0, 8)}.mp3`;
-    const audioUrl = await uploadToBunnyStorage(synthesis.audioBuffer, fileName, { contentType: 'audio/mpeg' });
+    const audioUrl = await uploadToBunnyStorage(audioBuffer, fileName, { contentType: 'audio/mpeg' });
     if (!audioUrl || !audioUrl.startsWith('https://')) {
       throw new Error('Audio was synthesized but Bunny Storage did not return a durable HTTPS URL.');
     }
     console.log(`[InhouseAudioService] Permanent Bunny CDN Audio created: ${audioUrl}`);
 
     // Generate ARKit 52 blendshape viseme timeline for real-time lip-sync
-    const totalDurationMs = Math.round(synthesis.durationSeconds * 1000);
-    const visemeFrames = generateVisemeTimeline(synthesis.wordBoundaries, totalDurationMs, 30);
+    const totalDurationMs = Math.round(durationSeconds * 1000);
+    const visemeFrames = generateVisemeTimeline(wordBoundaries, totalDurationMs, 30);
 
     // Save cache in Bunny DB
     try {
@@ -285,7 +331,7 @@ export class InhouseAudioService {
           voice,
           language,
           audioUrl,
-          synthesis.durationSeconds,
+          durationSeconds,
           JSON.stringify(visemeFrames),
           params.adminId || 'admin',
           now,
@@ -300,12 +346,12 @@ export class InhouseAudioService {
       audioUrl,
       voiceId: voice,
       language,
-      durationSeconds: synthesis.durationSeconds,
+      durationSeconds,
       wordCount: script.split(/\s+/).length,
-      wordBoundaries: synthesis.wordBoundaries,
+      wordBoundaries,
       visemeFrames,
-      provider: 'edge_tts_inhouse',
-      costExpenseUsd: 0.0,
+      provider,
+      costExpenseUsd: provider === 'edge_tts_inhouse' ? 0.0 : 0.015,
     };
   }
 

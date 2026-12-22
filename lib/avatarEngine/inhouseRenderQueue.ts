@@ -301,19 +301,48 @@ export class InhouseRenderQueue {
         if (!job) throw new Error(`Recorded-audio render job ${id} could not be reloaded.`);
         return job;
       }
-      const audio = await InhouseAudioService.synthesizeSpeech({
-        script: values.script,
-        voiceId: values.voiceId,
-        language: values.language,
-        speed: values.speechSpeed,
-        pitchHz: values.speechPitchHz,
-      });
-      await bunnyExecute({
-        sql: `UPDATE ${TABLE}
-          SET status = 'ready_for_worker', progress_percent = 40, audio_url = ?, duration_seconds = ?, updated_at = ?
-          WHERE id = ? AND status = 'synthesizing_speech'`,
-        args: [audio.audioUrl, audio.durationSeconds, new Date().toISOString(), id],
-      });
+      if (params.useVoiceClone !== false && referenceVoiceUrl && values.script) {
+        // Mohan Voice-Clone jobs synthesize speech directly on the GPU worker (XTTS-v2 + Edge-TTS fallback).
+        // Preview TTS is best-effort so external TTS rate limits never block GPU rendering.
+        let previewAudioUrl: string | null = null;
+        let previewDuration: number | null = null;
+        try {
+          const audio = await InhouseAudioService.synthesizeSpeech({
+            script: values.script,
+            voiceId: values.voiceId,
+            language: values.language,
+            speed: values.speechSpeed,
+            pitchHz: values.speechPitchHz,
+          });
+          previewAudioUrl = audio.audioUrl;
+          previewDuration = audio.durationSeconds;
+        } catch (previewErr) {
+          console.warn(
+            '[InhouseRenderQueue] Preview TTS skipped for voice-clone job; GPU worker will synthesize speech:',
+            previewErr instanceof Error ? previewErr.message : previewErr
+          );
+        }
+        await bunnyExecute({
+          sql: `UPDATE ${TABLE}
+            SET status = 'ready_for_worker', progress_percent = 40, audio_url = ?, duration_seconds = ?, updated_at = ?
+            WHERE id = ? AND status = 'synthesizing_speech'`,
+          args: [previewAudioUrl, previewDuration, new Date().toISOString(), id],
+        });
+      } else {
+        const audio = await InhouseAudioService.synthesizeSpeech({
+          script: values.script,
+          voiceId: values.voiceId,
+          language: values.language,
+          speed: values.speechSpeed,
+          pitchHz: values.speechPitchHz,
+        });
+        await bunnyExecute({
+          sql: `UPDATE ${TABLE}
+            SET status = 'ready_for_worker', progress_percent = 40, audio_url = ?, duration_seconds = ?, updated_at = ?
+            WHERE id = ? AND status = 'synthesizing_speech'`,
+          args: [audio.audioUrl, audio.durationSeconds, new Date().toISOString(), id],
+        });
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Audio preparation failed.';
       await bunnyExecute({
@@ -365,7 +394,7 @@ export class InhouseRenderQueue {
         WHERE id = (
           SELECT id FROM ${TABLE}
           WHERE source_video_url <> ''
-            AND (audio_url IS NOT NULL OR audio_storage_path IS NOT NULL)
+            AND (audio_url IS NOT NULL OR audio_storage_path IS NOT NULL OR (script_text <> '' AND reference_voice_url IS NOT NULL))
             AND (status = 'ready_for_worker'
               OR (status = 'rendering_video' AND lease_expires_at < ?))
           ORDER BY created_at ASC LIMIT 1
@@ -393,7 +422,9 @@ export class InhouseRenderQueue {
         throw error;
       }
     }
-    if (!job.audioUrl) throw new Error(`Claimed render job ${job.id} has no audio URL.`);
+    if (!job.audioUrl && !(job.script && job.referenceVoiceUrl)) {
+      throw new Error(`Claimed render job ${job.id} has neither audio URL nor script + referenceVoiceUrl.`);
+    }
     if (!job.sourceVideoUrl) throw new Error(`Claimed render job ${job.id} has no source video.`);
     return {
       job,

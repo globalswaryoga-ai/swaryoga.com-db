@@ -76,25 +76,31 @@ export async function POST(req: NextRequest) {
     const sourceVideoUrl = String(body?.sourceVideoUrl || DEFAULT_TWIN_VIDEO).trim();
     const referenceVoiceUrl = String(body?.referenceVoiceUrl || DEFAULT_MOHAN_VOICE).trim();
 
+    const uniqueLanguages = Array.from(new Set(targetLanguages)).slice(0, ELEARNING_LANGUAGES.length);
     const createdJobs: InhouseRenderJob[] = [];
-    for (const lang of targetLanguages.slice(0, 15)) {
-      const translatedScript =
-        lang === sourceLang ? rawScript : await translateScriptForClone(rawScript, lang, sourceLang);
-
-      const job = await InhouseRenderQueue.createAndPrepare({
-        requesterId,
-        allowSharedProfile: isSuperAdmin(decoded),
-        avatarProfileId,
-        sourceVideoUrl,
-        referenceVoiceUrl,
-        useVoiceClone: true,
-        script: translatedScript,
-        language: lang,
-        backgroundId: 'bg_studio',
-        clothingId: 'cloth_kurta',
-        posture: 'sitting',
-      });
-      createdJobs.push(job);
+    const CHUNK_SIZE = 6;
+    for (let i = 0; i < uniqueLanguages.length; i += CHUNK_SIZE) {
+      const batch = uniqueLanguages.slice(i, i + CHUNK_SIZE);
+      const batchJobs = await Promise.all(
+        batch.map(async (lang) => {
+          const translatedScript =
+            lang === sourceLang ? rawScript : await translateScriptForClone(rawScript, lang, sourceLang);
+          return InhouseRenderQueue.createAndPrepare({
+            requesterId,
+            allowSharedProfile: isSuperAdmin(decoded),
+            avatarProfileId,
+            sourceVideoUrl,
+            referenceVoiceUrl,
+            useVoiceClone: true,
+            script: translatedScript,
+            language: lang,
+            backgroundId: 'bg_studio',
+            clothingId: 'cloth_kurta',
+            posture: 'sitting',
+          });
+        })
+      );
+      createdJobs.push(...batchJobs);
     }
 
     return NextResponse.json(

@@ -67,7 +67,8 @@ class LeaseHeartbeat(threading.Thread):
                 log(f"Heartbeat failed for {self.job_id}: {error}")
 
 
-def render_with_gpu_adapter(job):
+def render_with_gpu_adapter(claim):
+    job = claim["job"]
     if not INFERENCE_URL:
         raise RuntimeError("AVATAR_INFERENCE_URL is not configured on this GPU worker.")
     if not INFERENCE_TOKEN:
@@ -81,7 +82,8 @@ def render_with_gpu_adapter(job):
         "avatar_profile_id": job["avatarProfileId"],
         "source_image_url": job["sourceImageUrl"],
         "source_video_url": source_video_url,
-        "audio_url": job["audioUrl"],
+        "audio_url": job.get("audioUrl") or "",
+        "audio_source": job.get("audioSource", "synthesized"),
         "script": job["script"],
         "voice_id": job["voiceId"],
         "language": job["language"],
@@ -91,9 +93,9 @@ def render_with_gpu_adapter(job):
         "clothing_id": job["clothingId"],
         "posture": job["posture"],
         "dub_mode": claim.get("dubMode", "avatar_render"),
-        "reference_voice_url": claim.get("referenceVoiceUrl", ""),
+        "reference_voice_url": claim.get("referenceVoiceUrl") or job.get("referenceVoiceUrl") or "",
         "target_video_id": claim.get("targetVideoId", ""),
-        "use_voice_clone": True,
+        "use_voice_clone": job.get("audioSource") != "recorded",
         "output_requirement": {
             "format": "mp4",
             "storage": "Bunny CDN",
@@ -117,7 +119,7 @@ def process_claim(claim):
 
     try:
         log(f"Rendering job {job_id} with profile {job['avatarProfileId']}.")
-        output = render_with_gpu_adapter(job)
+        output = render_with_gpu_adapter(claim)
         if heartbeat.claim_lost.is_set():
             return
 

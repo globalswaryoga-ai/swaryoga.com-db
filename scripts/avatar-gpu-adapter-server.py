@@ -397,17 +397,29 @@ class GPUAdapterHandler(http.server.BaseHTTPRequestHandler):
                 audio_wav, voice_engine = run_dub_class_pipeline(
                     work_dir, source_vid_local, language, ref_voice_url
                 )
-            elif ref_voice_url and script and language.lower() in XTTS_LANG_MAP and payload.get("use_voice_clone", True):
-                ref_dl = str(work_dir / "ref_voice_raw")
-                ref_wav = str(work_dir / "ref_voice.wav")
-                download_file(ref_voice_url, ref_dl)
+            elif payload.get("audio_source") == "recorded" and audio_url:
+                audio_dl = str(work_dir / "audio_raw")
+                download_file(audio_url, audio_dl)
                 subprocess.run(
-                    ["ffmpeg", "-y", "-i", ref_dl, "-ar", "22050", "-ac", "1", "-t", "20", ref_wav],
+                    ["ffmpeg", "-y", "-i", audio_dl, "-ar", "24000", "-ac", "1", audio_wav],
                     check=True,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
-                voice_engine = synthesize_voice_segment(script, language, ref_wav, audio_wav)
+            elif ref_voice_url and script and payload.get("use_voice_clone", True):
+                if language.lower() in XTTS_LANG_MAP:
+                    ref_dl = str(work_dir / "ref_voice_raw")
+                    ref_wav = str(work_dir / "ref_voice.wav")
+                    download_file(ref_voice_url, ref_dl)
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-i", ref_dl, "-ar", "22050", "-ac", "1", "-t", "20", ref_wav],
+                        check=True,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    voice_engine = synthesize_voice_segment(script, language, ref_wav, audio_wav)
+                else:
+                    voice_engine = synthesize_voice_segment(script, language, "", audio_wav)
             elif audio_url:
                 audio_dl = str(work_dir / "audio_raw")
                 download_file(audio_url, audio_dl)
