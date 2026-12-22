@@ -217,6 +217,16 @@ def run_dub_class_pipeline(work_dir: Path, source_video_path: str, target_lang: 
     if not segments:
         raise RuntimeError("No spoken speech segments detected in source video.")
 
+    # Free cached CUDA blocks before loading XTTS-v2 / MuseTalk on 16 GB Kaggle T4 GPUs
+    try:
+        import gc
+        import torch
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
+
     # Batch translate paragraphs cleanly, preserving segment cadence
     concat_list = work_dir / "concat.txt"
     engine_used = "edge_tts_neural"

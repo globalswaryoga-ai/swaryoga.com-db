@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Globe, Loader2, Play, RefreshCw, X } from 'lucide-react';
+import { CheckCircle2, Download, Globe, Loader2, Play, RefreshCw, X } from 'lucide-react';
 import { ELEARNING_LANGUAGES } from '@/lib/elearningLanguages';
 
 interface Props {
@@ -99,6 +99,28 @@ export default function CourseMultiLangDubModal({
     }
   };
 
+  const handleDownloadKaggleNotebook = async () => {
+    setError('');
+    try {
+      const res = await fetch('/api/admin/e-learning/dub-course?download=kaggle_notebook', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        setError('Could not download Kaggle notebook');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Swar_Yoga_Kaggle_Free_GPU_Worker.ipynb';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Network error while downloading notebook');
+    }
+  };
+
   return (
     <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 overflow-y-auto">
       <div className="bg-gray-900 rounded-2xl border border-gray-800 w-full max-w-3xl my-8 overflow-hidden">
@@ -167,7 +189,29 @@ export default function CourseMultiLangDubModal({
               {ELEARNING_LANGUAGES.map((lang) => {
                 const isSource = lang.code.toLowerCase() === sourceLang.toLowerCase();
                 const active = selectedLangs.includes(lang.code);
-                return (
+                const handleDownloadKaggleNotebook = async () => {
+    setError('');
+    try {
+      const res = await fetch('/api/admin/e-learning/dub-course?download=kaggle_notebook', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        setError('Could not download Kaggle notebook');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Swar_Yoga_Kaggle_Free_GPU_Worker.ipynb';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Network error while downloading notebook');
+    }
+  };
+
+  return (
                   <button
                     key={lang.code}
                     type="button"
@@ -208,6 +252,27 @@ export default function CourseMultiLangDubModal({
               <span>
                 {queueing ? 'Queueing...' : `Queue AI Dubbing (${selectedLangs.length} Languages)`}
               </span>
+            </button>
+          </div>
+
+          {/* Free Kaggle GPU Phase 2 Worker Card */}
+          <div className="p-4 rounded-xl bg-gradient-to-r from-emerald-950/60 to-cyan-950/60 border border-emerald-700/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="text-xs font-extrabold text-emerald-300">
+                ⚡ Phase 2: Run With Free Kaggle GPU (₹0 • 30 hrs/week)
+              </div>
+              <p className="text-[11px] text-gray-300">
+                Download this pre-configured notebook → upload at <strong>kaggle.com/code</strong> → turn ON{' '}
+                <strong>Accelerator: GPU T4 x2</strong> &amp; <strong>Internet</strong> → click <strong>Run All</strong>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleDownloadKaggleNotebook}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-extrabold shrink-0 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download Kaggle .ipynb</span>
             </button>
           </div>
 

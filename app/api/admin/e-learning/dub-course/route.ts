@@ -3,6 +3,7 @@ import { verifyToken } from '@/lib/auth';
 import { getViewerUserId, isSuperAdmin } from '@/lib/crm-handlers';
 import { enqueueCourseDubbingJobs, listCourseDubStatus } from '@/lib/elearningDubQueue';
 import { ELEARNING_LANGUAGES } from '@/lib/elearningLanguages';
+import { buildKaggleWorkerNotebookJson } from '@/lib/kaggleNotebookBuilder';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -20,6 +21,27 @@ export async function GET(req: NextRequest) {
   if (!decoded) {
     return NextResponse.json({ success: false, error: 'Super admin access required' }, { status: 403 });
   }
+
+  const download = req.nextUrl.searchParams.get('download');
+  if (download === 'kaggle_notebook') {
+    const ipynbJson = buildKaggleWorkerNotebookJson({
+      swarApiBaseUrl: 'https://swaryoga.com',
+      workerToken: (process.env.AVATAR_WORKER_TOKEN || '').trim(),
+      inferenceToken: (process.env.AVATAR_INFERENCE_TOKEN || '').trim(),
+      bunnyStorageApiKey: (process.env.BUNNY_STORAGE_API_KEY || process.env.BUNNY_STORAGE_KEY || '').trim(),
+      bunnyStorageZone: (process.env.BUNNY_STORAGE_ZONE_NAME || process.env.BUNNY_STORAGE_ZONE || 'swaryogadb').trim(),
+      bunnyStorageCdnHost: (process.env.BUNNY_STORAGE_CDN_HOST || 'swaryogacrm.b-cdn.net').trim(),
+    });
+    return new NextResponse(ipynbJson, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/x-ipynb+json',
+        'Content-Disposition': 'attachment; filename="Swar_Yoga_Kaggle_Free_GPU_Worker.ipynb"',
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
   const sourceCourseId = req.nextUrl.searchParams.get('sourceCourseId') || '';
   if (!sourceCourseId) {
     return NextResponse.json({ success: true, languages: ELEARNING_LANGUAGES, jobs: [] });
