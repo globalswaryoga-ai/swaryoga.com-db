@@ -35,6 +35,11 @@ import {
 } from '@/lib/plannerSoundEngine';
 import TaskEditorModal from '@/components/planner/TaskEditorModal';
 import VisionAndPowerSections from '@/components/planner/VisionAndPowerSections';
+import {
+  COUNTRY_DIAL_OPTIONS,
+  detectDeviceCountryDial,
+  splitPhoneAndDial,
+} from '@/components/planner/countryCodes';
 import type {
   PlannerCategory,
   PlannerItem,
@@ -55,6 +60,7 @@ export default function StandaloneLifePlannerApp() {
   // OTP Login Form State
   const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
+  const [authCountryDial, setAuthCountryDial] = useState('91');
   const [authPhone, setAuthPhone] = useState('');
   const [authOtp, setAuthOtp] = useState('');
   const [otpSentInfo, setOtpSentInfo] = useState<{ emailSent: boolean; whatsappSent: boolean; msg: string } | null>(null);
@@ -91,9 +97,20 @@ export default function StandaloneLifePlannerApp() {
 
   // Settings form state
   const [profileName, setProfileName] = useState('');
+  const [profileCountryDial, setProfileCountryDial] = useState('91');
   const [profilePhone, setProfilePhone] = useState('');
   const [profileWaOptIn, setProfileWaOptIn] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
+
+  const buildCombinedPhone = (dial: string, rawLocal: string): string => {
+    const cleanDial = dial.replace(/\D/g, '') || '91';
+    const digits = rawLocal.replace(/\D/g, '').replace(/^0+/, '');
+    if (!digits) return '';
+    if (digits.startsWith(cleanDial) && digits.length >= cleanDial.length + 8) {
+      return digits;
+    }
+    return `${cleanDial}${digits}`;
+  };
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -136,7 +153,9 @@ export default function StandaloneLifePlannerApp() {
         if (meJson?.user) {
           setUser(meJson.user);
           setProfileName(meJson.user.name || '');
-          setProfilePhone(meJson.user.phone || '');
+          const split = splitPhoneAndDial(meJson.user.phone || '');
+          setProfileCountryDial(split.dial);
+          setProfilePhone(split.local);
           setProfileWaOptIn(Boolean(meJson.user.whatsappOptIn));
         }
         if (Array.isArray(catJson?.categories)) setCategories(catJson.categories);
@@ -153,6 +172,7 @@ export default function StandaloneLifePlannerApp() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    setAuthCountryDial(detectDeviceCountryDial());
     if ('Notification' in window) {
       setNotifPerm(Notification.permission);
     }
@@ -217,7 +237,7 @@ export default function StandaloneLifePlannerApp() {
         body: JSON.stringify({
           name: authName.trim(),
           email: authEmail.trim(),
-          phone: authPhone.trim(),
+          phone: buildCombinedPhone(authCountryDial, authPhone),
         }),
       });
       const json = await res.json();
@@ -248,7 +268,7 @@ export default function StandaloneLifePlannerApp() {
         body: JSON.stringify({
           name: authName.trim(),
           email: authEmail.trim(),
-          phone: authPhone.trim(),
+          phone: buildCombinedPhone(authCountryDial, authPhone),
           otp: authOtp.trim(),
         }),
       });
@@ -417,7 +437,7 @@ export default function StandaloneLifePlannerApp() {
         headers: authHeaders(),
         body: JSON.stringify({
           name: profileName.trim(),
-          phone: profilePhone.trim(),
+          phone: buildCombinedPhone(profileCountryDial, profilePhone),
           whatsappOptIn: profileWaOptIn,
         }),
       });
@@ -544,19 +564,33 @@ export default function StandaloneLifePlannerApp() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">WhatsApp Mobile Number *</label>
-                  <div className="relative">
-                    <MessageCircle className="w-4 h-4 text-emerald-600 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="tel"
-                      required
-                      value={authPhone}
-                      onChange={(e) => setAuthPhone(e.target.value)}
-                      placeholder="10-digit number (e.g., 9876543210)"
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                    />
+                  <div className="flex items-stretch gap-2">
+                    <select
+                      value={authCountryDial}
+                      onChange={(e) => setAuthCountryDial(e.target.value)}
+                      className="w-28 shrink-0 px-2.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      aria-label="Country Code"
+                    >
+                      {COUNTRY_DIAL_OPTIONS.map((c) => (
+                        <option key={c.iso} value={c.dial}>
+                          {c.flag} +{c.dial}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="relative flex-1">
+                      <MessageCircle className="w-4 h-4 text-emerald-600 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="tel"
+                        required
+                        value={authPhone}
+                        onChange={(e) => setAuthPhone(e.target.value)}
+                        placeholder="Mobile number (e.g., 9876543210)"
+                        className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      />
+                    </div>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Same 6-digit OTP is sent to both your Email &amp; WhatsApp for instant free sign-in.
+                    Country code (+{authCountryDial}) auto-detected by device timezone. Same 6-digit OTP is sent to Email &amp; WhatsApp.
                   </p>
                 </div>
 
@@ -1147,12 +1181,25 @@ export default function StandaloneLifePlannerApp() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">WhatsApp Mobile Number</label>
-                  <input
-                    type="tel"
-                    value={profilePhone}
-                    onChange={(e) => setProfilePhone(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
+                  <div className="flex items-stretch gap-2">
+                    <select
+                      value={profileCountryDial}
+                      onChange={(e) => setProfileCountryDial(e.target.value)}
+                      className="w-28 shrink-0 px-2.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs sm:text-sm font-bold text-slate-900"
+                    >
+                      {COUNTRY_DIAL_OPTIONS.map((c) => (
+                        <option key={c.iso} value={c.dial}>
+                          {c.flag} +{c.dial}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="tel"
+                      value={profilePhone}
+                      onChange={(e) => setProfilePhone(e.target.value)}
+                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
                 </div>
 
                 <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 cursor-pointer">
