@@ -40,7 +40,7 @@ export async function sendPlannerWhatsAppText(
         ...(bridge.sessionId ? { 'x-tenant-id': bridge.sessionId } : {}),
       },
       body: JSON.stringify({
-        to: `${normalizedPhone}@c.us`,
+        to: `${normalizedPhone}@s.whatsapp.net`,
         message,
         type: 'text',
       }),
@@ -92,7 +92,7 @@ export async function sendSameOtpEmailAndWhatsApp(params: {
     `Your 6-digit login OTP is: *${params.otp}*\n\n` +
     `_(Same OTP has also been sent to your email: ${params.email})_\n` +
     `⏳ Valid for 10 minutes. Do not share this code.\n` +
-    `🌐 https://planner.swaryoga.com`;
+    `🌐 planner.swaryoga.com`;
 
   const [emailRes, waRes] = await Promise.allSettled([
     sendEmail({
@@ -147,7 +147,7 @@ export async function sendWhatsAppTaskReminder(params: {
     (params.categoryName ? `🗂️ *Category:* ${params.categoryName}\n` : '') +
     `📅 *Schedule:* ${params.dueDate} at ${params.dueTime}\n` +
     (params.repeatType && params.repeatType !== 'once' ? `🔁 *Repeat:* ${params.repeatType}\n` : '') +
-    `\nOpen: https://planner.swaryoga.com`;
+    `\nOpen: planner.swaryoga.com`;
 
   return sendPlannerWhatsAppText(params.phone, msg);
 }
