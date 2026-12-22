@@ -10,8 +10,8 @@ import { ELEARNING_LANGUAGES } from '@/lib/elearningLanguages';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
-const DEFAULT_TWIN_VIDEO = 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_1_video.mp4';
-const DEFAULT_MOHAN_VOICE = 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_hi.mp3';
+const DEFAULT_TWIN_VIDEO = 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator.mp4';
+const DEFAULT_MOHAN_VOICE = 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_pack.wav';
 
 async function translateScriptForClone(script: string, targetLang: string, sourceLang = 'auto'): Promise<string> {
   const langObj = ELEARNING_LANGUAGES.find((l) => l.code.toLowerCase() === targetLang.toLowerCase());
@@ -75,6 +75,8 @@ export async function POST(req: NextRequest) {
     const avatarProfileId = String(profileRes.rows?.[0]?.id || 'profile_mohan_master_admincrm');
     const sourceVideoUrl = String(body?.sourceVideoUrl || DEFAULT_TWIN_VIDEO).trim();
     const referenceVoiceUrl = String(body?.referenceVoiceUrl || DEFAULT_MOHAN_VOICE).trim();
+    const targetPortraitUrl = typeof body?.targetPortraitUrl === 'string' ? body.targetPortraitUrl.trim() : undefined;
+    const animatePortrait = Boolean(body?.animatePortrait);
 
     const uniqueLanguages = Array.from(new Set(targetLanguages)).slice(0, ELEARNING_LANGUAGES.length);
     const createdJobs: InhouseRenderJob[] = [];
@@ -91,6 +93,8 @@ export async function POST(req: NextRequest) {
             avatarProfileId,
             sourceVideoUrl,
             referenceVoiceUrl,
+            targetPortraitUrl,
+            animatePortrait,
             useVoiceClone: true,
             script: translatedScript,
             language: lang,

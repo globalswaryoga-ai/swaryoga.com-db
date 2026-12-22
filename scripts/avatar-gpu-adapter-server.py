@@ -30,9 +30,12 @@ BUNNY_STORAGE_API_KEY = os.environ.get("BUNNY_STORAGE_API_KEY") or os.environ.ge
 BUNNY_STORAGE_ZONE = os.environ.get("BUNNY_STORAGE_ZONE_NAME") or os.environ.get("BUNNY_STORAGE_ZONE", "swaryogadb")
 BUNNY_CDN_HOST = (os.environ.get("BUNNY_STORAGE_CDN_HOST") or "swaryogacrm.b-cdn.net").replace("https://", "").rstrip("/")
 MUSETALK_DIR = os.environ.get("MUSETALK_DIR") or os.path.expanduser("~/MuseTalk")
+LIVEPORTRAIT_DIR = os.environ.get("LIVEPORTRAIT_DIR") or os.path.expanduser("~/LivePortrait")
+OPENVOICE_DIR = os.environ.get("OPENVOICE_DIR") or os.path.expanduser("~/OpenVoice")
+GFPGAN_ONNX_PATH = os.environ.get("GFPGAN_ONNX_PATH") or "/kaggle/working/models/gfpgan_1.4.onnx"
 DEFAULT_REF_VOICE_URL = os.environ.get(
     "MOHAN_REF_VOICE_URL",
-    "https://swaryogacrm.b-cdn.net/zoom-videos/2026-10-13-H1P12YTMTRy5J0baEAa-bQ---audio.mp3",
+    "https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_pack.wav",
 )
 
 XTTS_LANG_MAP = {
@@ -90,6 +93,9 @@ def check_runtime_capabilities():
     except ImportError:
         pass
     has_musetalk = os.path.isdir(MUSETALK_DIR) and os.path.isfile(os.path.join(MUSETALK_DIR, "scripts", "inference.py"))
+    has_liveportrait = os.path.isdir(LIVEPORTRAIT_DIR) and os.path.isfile(os.path.join(LIVEPORTRAIT_DIR, "inference.py"))
+    has_openvoice = os.path.isdir(OPENVOICE_DIR) and os.path.isdir(os.path.join(OPENVOICE_DIR, "checkpoints_v2"))
+    has_gfpgan = os.path.isfile(GFPGAN_ONNX_PATH)
 
     return {
         "gpu": gpu_info,
@@ -98,6 +104,9 @@ def check_runtime_capabilities():
         "xtts_v2": has_xtts,
         "edge_tts": has_edge_tts,
         "musetalk": has_musetalk,
+        "liveportrait": has_liveportrait,
+        "openvoice_v2": has_openvoice,
+        "gfpgan": has_gfpgan,
         "bunny_storage_configured": bool(BUNNY_STORAGE_API_KEY and BUNNY_STORAGE_ZONE),
     }
 
@@ -175,12 +184,39 @@ def synthesize_voice_segment(text: str, lang: str, ref_wav_path: str, out_wav_pa
         ["edge-tts", "--voice", voice, "--text", text, "--write-media", mp3_tmp],
         check=True,
     )
+    edge_wav = out_wav_path + ".edge.wav"
     subprocess.run(
-        ["ffmpeg", "-y", "-i", mp3_tmp, "-ar", "24000", "-ac", "1", out_wav_path],
+        ["ffmpeg", "-y", "-i", mp3_tmp, "-ar", "24000", "-ac", "1", edge_wav],
         check=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
+    # Apply OpenVoice v2 ToneColorConverter when available so non-XTTS languages (Marathi/Gujarati/Kannada/etc.) keep Mohan Sir's voice timbre
+    ov_ckpt = os.path.join(OPENVOICE_DIR, "checkpoints_v2", "converter")
+    if os.path.isdir(ov_ckpt) and os.path.isfile(ref_wav_path):
+        try:
+            import sys
+            import torch
+            if OPENVOICE_DIR not in sys.path:
+                sys.path.insert(0, OPENVOICE_DIR)
+            from openvoice.api import ToneColorConverter
+            from openvoice import se_extractor
+            device = "cuda:0" if torch.cuda.is_available() else "cpu"
+            converter = ToneColorConverter(os.path.join(ov_ckpt, "config.json"), device=device)
+            converter.load_ckpt(os.path.join(ov_ckpt, "checkpoint.pth"))
+            src_se, _ = se_extractor.get_se(edge_wav, converter, vad=True)
+            tgt_se, _ = se_extractor.get_se(ref_wav_path, converter, vad=True)
+            converter.convert(
+                audio_src_path=edge_wav,
+                src_se=src_se,
+                tgt_se=tgt_se,
+                output_path=out_wav_path,
+                message="@SwarYoga",
+            )
+            return "openvoice_v2_clone"
+        except Exception as exc:
+            print(f"[GPU-Adapter] OpenVoice v2 fallback to raw Edge-TTS for {lang}: {exc}", flush=True)
+    shutil.copy2(edge_wav, out_wav_path)
     return "edge_tts_neural"
 
 
@@ -251,8 +287,45 @@ def run_dub_class_pipeline(work_dir: Path, source_video_path: str, target_lang: 
     return dubbed_wav, engine_used
 
 
-def render_lipsync_video(work_dir: Path, source_video_path: str, audio_wav_path: str, job_id: str) -> tuple[str, str]:
+def run_liveportrait_animation(work_dir: Path, source_image_path: str, driving_video_path: str) -> str:
+    """Animate any half-body portrait of Mohan Sir using natural expressions, blinks & head motion from a driving video."""
+    lp_infer = os.path.join(LIVEPORTRAIT_DIR, "inference.py")
+    if not os.path.isfile(lp_infer) or not os.path.isfile(source_image_path):
+        return ""
+    out_dir = str(work_dir / "liveportrait_out")
+    os.makedirs(out_dir, exist_ok=True)
+    try:
+        subprocess.run(
+            [
+                "python3", lp_infer,
+                "-s", source_image_path,
+                "-d", driving_video_path,
+                "-o", out_dir,
+            ],
+            cwd=LIVEPORTRAIT_DIR,
+            check=True,
+            timeout=1800,
+        )
+        candidates = sorted(glob.glob(os.path.join(out_dir, "**", "*.mp4"), recursive=True))
+        # LivePortrait creates both *_concat.mp4 and the clean driven *.mp4; prefer non-concat output
+        clean_mp4s = [c for c in candidates if "_concat" not in os.path.basename(c)]
+        chosen = (clean_mp4s or candidates or [None])[0]
+        return chosen or ""
+    except Exception as exc:
+        print(f"[GPU-Adapter] LivePortrait skipped (using driving clip directly): {exc}", flush=True)
+        return ""
+
+
+def render_lipsync_video(work_dir: Path, source_video_path: str, audio_wav_path: str, job_id: str, source_image_path: str = "", animate_portrait: bool = False) -> tuple[str, str]:
     output_mp4 = str(work_dir / f"{job_id}_final.mp4")
+    engines_used = []
+
+    base_video_for_lipsync = source_video_path
+    if animate_portrait and source_image_path:
+        lp_mp4 = run_liveportrait_animation(work_dir, source_image_path, source_video_path)
+        if lp_mp4 and os.path.isfile(lp_mp4):
+            base_video_for_lipsync = lp_mp4
+            engines_used.append("liveportrait")
 
     # 1) Try MuseTalk Neural Lip-Sync when installed on the GPU box
     musetalk_infer = os.path.join(MUSETALK_DIR, "scripts", "inference.py")
@@ -261,7 +334,7 @@ def render_lipsync_video(work_dir: Path, source_video_path: str, audio_wav_path:
         out_dir = str(work_dir / "musetalk_out")
         os.makedirs(out_dir, exist_ok=True)
         with open(cfg_path, "w", encoding="utf-8") as f:
-            f.write(f"task_0:\n  video_path: \"{source_video_path}\"\n  audio_path: \"{audio_wav_path}\"\n")
+            f.write(f"task_0:\n  video_path: \"{base_video_for_lipsync}\"\n  audio_path: \"{audio_wav_path}\"\n")
         try:
             subprocess.run(
                 [
@@ -277,7 +350,8 @@ def render_lipsync_video(work_dir: Path, source_video_path: str, audio_wav_path:
             candidates = sorted(glob.glob(os.path.join(out_dir, "**", "*.mp4"), recursive=True))
             if candidates:
                 shutil.copy2(candidates[0], output_mp4)
-                return output_mp4, "musetalk"
+                engines_used.append("musetalk")
+                return output_mp4, "+".join(engines_used)
         except Exception as exc:
             print(f"[GPU-Adapter] MuseTalk fallback to ffmpeg mux: {exc}", flush=True)
 
@@ -286,7 +360,7 @@ def render_lipsync_video(work_dir: Path, source_video_path: str, audio_wav_path:
     video_codec = "h264_nvenc" if shutil.which("nvidia-smi") else "libx264"
     cmd = [
         "ffmpeg", "-y",
-        "-stream_loop", "-1", "-i", source_video_path,
+        "-stream_loop", "-1", "-i", base_video_for_lipsync,
         "-i", audio_wav_path,
         "-map", "0:v:0", "-map", "1:a:0",
         "-t", f"{audio_dur:.2f}",
@@ -299,7 +373,8 @@ def render_lipsync_video(work_dir: Path, source_video_path: str, audio_wav_path:
     if proc.returncode != 0 and video_codec == "h264_nvenc":
         cmd[cmd.index("h264_nvenc")] = "libx264"
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return output_mp4, "ffmpeg_audio_dub"
+    engines_used.append("ffmpeg_audio_dub")
+    return output_mp4, "+".join(engines_used)
 
 
 def upload_mp4_to_bunny(local_mp4_path: str, job_id: str) -> str:
@@ -366,6 +441,8 @@ class GPUAdapterHandler(http.server.BaseHTTPRequestHandler):
 
         job_id = str(payload.get("job_id") or f"render_{int(time.time())}")
         source_video_url = str(payload.get("source_video_url") or "").strip()
+        source_image_url = str(payload.get("source_image_url") or "").strip()
+        animate_portrait = bool(payload.get("animate_portrait", False))
         audio_url = str(payload.get("audio_url") or "").strip()
         script = str(payload.get("script") or "").strip()
         language = str(payload.get("language") or "hi").strip()
@@ -407,19 +484,16 @@ class GPUAdapterHandler(http.server.BaseHTTPRequestHandler):
                     stderr=subprocess.DEVNULL,
                 )
             elif ref_voice_url and script and payload.get("use_voice_clone", True):
-                if language.lower() in XTTS_LANG_MAP:
-                    ref_dl = str(work_dir / "ref_voice_raw")
-                    ref_wav = str(work_dir / "ref_voice.wav")
-                    download_file(ref_voice_url, ref_dl)
-                    subprocess.run(
-                        ["ffmpeg", "-y", "-i", ref_dl, "-ar", "22050", "-ac", "1", "-t", "20", ref_wav],
-                        check=True,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                    )
-                    voice_engine = synthesize_voice_segment(script, language, ref_wav, audio_wav)
-                else:
-                    voice_engine = synthesize_voice_segment(script, language, "", audio_wav)
+                ref_dl = str(work_dir / "ref_voice_raw")
+                ref_wav = str(work_dir / "ref_voice.wav")
+                download_file(ref_voice_url, ref_dl)
+                subprocess.run(
+                    ["ffmpeg", "-y", "-i", ref_dl, "-ar", "22050", "-ac", "1", "-t", "45", ref_wav],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                voice_engine = synthesize_voice_segment(script, language, ref_wav, audio_wav)
             elif audio_url:
                 audio_dl = str(work_dir / "audio_raw")
                 download_file(audio_url, audio_dl)
@@ -434,7 +508,16 @@ class GPUAdapterHandler(http.server.BaseHTTPRequestHandler):
             else:
                 raise RuntimeError("Either audio_url, script, or dub_mode=dub_class is required.")
 
-            final_mp4, render_engine = render_lipsync_video(work_dir, source_vid_local, audio_wav, job_id)
+            source_img_local = ""
+            if animate_portrait and source_image_url:
+                source_img_local = str(work_dir / "source_portrait.jpg")
+                download_file(source_image_url, source_img_local)
+
+            final_mp4, render_engine = render_lipsync_video(
+                work_dir, source_vid_local, audio_wav, job_id,
+                source_image_path=source_img_local,
+                animate_portrait=animate_portrait,
+            )
             duration_seconds = round(get_media_duration(final_mp4), 2)
             bunny_url = upload_mp4_to_bunny(final_mp4, job_id)
 

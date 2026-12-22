@@ -95,6 +95,7 @@ def render_with_gpu_adapter(claim):
         "dub_mode": claim.get("dubMode", "avatar_render"),
         "reference_voice_url": claim.get("referenceVoiceUrl") or job.get("referenceVoiceUrl") or "",
         "target_video_id": claim.get("targetVideoId", ""),
+        "animate_portrait": bool(job.get("animatePortrait", False)),
         "use_voice_clone": job.get("audioSource") != "recorded",
         "output_requirement": {
             "format": "mp4",

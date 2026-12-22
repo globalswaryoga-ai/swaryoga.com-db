@@ -12,12 +12,43 @@ interface Props {
   onClose: () => void;
 }
 
-const TWIN_PRESETS = [
-  { id: 'twin_1', label: 'Twin 1 — Modi Jacket', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_1_video.mp4' },
-  { id: 'twin_2', label: 'Twin 2 — White Shirt', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_2_video.mp4' },
-  { id: 'twin_3', label: 'Twin 3 — Golden Kurta', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_3_video.mp4' },
-  { id: 'twin_4', label: 'Twin 4 — Blue Sadhana', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_4_video.mp4' },
-  { id: 'twin_5', label: 'Twin 5 — Face Close-Up', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_5_video.mp4' },
+const HALFBODY_LOOKS = [
+  {
+    id: 'halfbody_whiteboard_educator',
+    label: 'Whiteboard Educator (Half-Body Modi)',
+    url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator.mp4',
+    portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator_portrait.jpg',
+  },
+  {
+    id: 'halfbody_boardroom_modi',
+    label: 'Standing Lecture (Modi Jacket)',
+    url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_boardroom_modi.mp4',
+    portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_boardroom_modi_portrait.jpg',
+  },
+  {
+    id: 'halfbody_spiritual_acharya',
+    label: 'Spiritual Acharya (Sea-Green)',
+    url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_spiritual_acharya.mp4',
+    portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_spiritual_acharya_portrait.jpg',
+  },
+  {
+    id: 'halfbody_green_kurta',
+    label: 'Studio Master (Bright Green)',
+    url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_green_kurta.mp4',
+    portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_green_kurta_portrait.jpg',
+  },
+  {
+    id: 'halfbody_zoom_hindi_kurta',
+    label: 'Zoom Hindi Lecture (White Kurta)',
+    url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_hindi_kurta.mp4',
+    portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_hindi_kurta_portrait.jpg',
+  },
+  {
+    id: 'halfbody_zoom_english_session',
+    label: 'Zoom English Session (Cream)',
+    url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_english_session.mp4',
+    portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_english_session_portrait.jpg',
+  },
 ];
 
 const PILOT_LANGS = ['hi', 'mr', 'en', 'ja', 'es'];
@@ -30,7 +61,9 @@ export default function RagMultiLangVideoModal({
   onClose,
 }: Props) {
   const [selectedLangs, setSelectedLangs] = useState<string[]>(PILOT_LANGS);
-  const [sourceVideoUrl, setSourceVideoUrl] = useState(TWIN_PRESETS[0].url);
+  const [sourceVideoUrl, setSourceVideoUrl] = useState(HALFBODY_LOOKS[0].url);
+  const [targetPortraitUrl, setTargetPortraitUrl] = useState(HALFBODY_LOOKS[0].portrait);
+  const [animatePortrait, setAnimatePortrait] = useState(true);
   const [jobs, setJobs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [queueing, setQueueing] = useState(false);
@@ -79,6 +112,9 @@ export default function RagMultiLangVideoModal({
           sourceLang: sourceLang || 'hi',
           targetLanguages: selectedLangs,
           sourceVideoUrl,
+          targetPortraitUrl: animatePortrait ? targetPortraitUrl.trim() : undefined,
+          animatePortrait,
+          referenceVoiceUrl: 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_pack.wav',
           title: topicLabel || 'Mohan RAG Script',
         }),
       });
@@ -145,17 +181,20 @@ export default function RagMultiLangVideoModal({
             </div>
           )}
 
-          {/* Select Twin Look */}
-          <div className="space-y-2">
+          {/* Select Half-Body Look */}
+          <div className="space-y-2.5">
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
-              1. Choose Mohan Sir Twin Footage
+              1. Half-Body Mohan Clone Look &amp; Motion Bank (from your 40 Bunny Videos)
             </label>
             <div className="flex flex-wrap gap-2">
-              {TWIN_PRESETS.map((t) => (
+              {HALFBODY_LOOKS.map((t) => (
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setSourceVideoUrl(t.url)}
+                  onClick={() => {
+                    setSourceVideoUrl(t.url);
+                    setTargetPortraitUrl(t.portrait);
+                  }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                     sourceVideoUrl === t.url
                       ? 'bg-emerald-500 text-slate-950 border-emerald-400'
@@ -166,6 +205,27 @@ export default function RagMultiLangVideoModal({
                 </button>
               ))}
             </div>
+            <label className="flex items-start gap-2 pt-1 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={animatePortrait}
+                onChange={(e) => setAnimatePortrait(e.target.checked)}
+                className="mt-0.5 rounded border-slate-600 bg-slate-800 text-emerald-500"
+              />
+              <span>
+                <strong className="text-emerald-300">New Half-Body Animation (LivePortrait + MuseTalk):</strong>{' '}
+                Applies real smiles, eye blinks, and head motion onto the portrait look, synced with Mohan Sir&apos;s multi-lecture cloned voice across 43 languages.
+              </span>
+            </label>
+            {animatePortrait && (
+              <input
+                type="url"
+                value={targetPortraitUrl}
+                onChange={(e) => setTargetPortraitUrl(e.target.value)}
+                placeholder="https://swaryogacrm.b-cdn.net/.../mohan_portrait.jpg"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200"
+              />
+            )}
           </div>
 
           {/* Select Target Languages */}

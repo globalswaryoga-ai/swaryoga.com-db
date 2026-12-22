@@ -396,7 +396,9 @@ export default function MohanSirAvatarStudioPage() {
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [avatarProfiles, setAvatarProfiles] = useState<ConsentAvatarProfile[]>([]);
   const [selectedAvatarProfileId, setSelectedAvatarProfileId] = useState('');
-  const [sourceVideoUrl, setSourceVideoUrl] = useState('https://swaryogacrm.b-cdn.net/avatar-twins/twin_1_video.mp4');
+  const [sourceVideoUrl, setSourceVideoUrl] = useState('https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator.mp4');
+  const [targetPortraitUrl, setTargetPortraitUrl] = useState('https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator_portrait.jpg');
+  const [animatePortrait, setAnimatePortrait] = useState<boolean>(true);
   const [speechInputMode, setSpeechInputMode] = useState<'recorded' | 'tts'>('tts');
   const [recordedAudioStoragePath, setRecordedAudioStoragePath] = useState('');
   const [recordedAudioUrl, setRecordedAudioUrl] = useState('');
@@ -806,8 +808,10 @@ export default function MohanSirAvatarStudioPage() {
         body: JSON.stringify({
           avatarProfileId: selectedAvatarProfileId,
           sourceVideoUrl: sourceVideoUrl.trim(),
+          targetPortraitUrl: animatePortrait ? targetPortraitUrl.trim() : undefined,
+          animatePortrait,
           audioStoragePath: speechInputMode === 'recorded' ? recordedAudioStoragePath : undefined,
-          referenceVoiceUrl: 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_hi.mp3',
+          referenceVoiceUrl: 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_pack.wav',
           useVoiceClone: true,
           backgroundId: selectedEnvironment.id,
           clothingId: selectedWardrobe.id,
@@ -1886,20 +1890,48 @@ export default function MohanSirAvatarStudioPage() {
                     ))}
                   </select>
                   <label htmlFor="mohan-avatar-source-video" className="block text-xs font-bold text-slate-200">
-                    Authorized continuous source footage (Bunny MP4 URL)
+                    Mohan Sir Half-Body Expression Bank (extracted from 40 Bunny Videos)
                   </label>
                   <div className="flex flex-wrap gap-1.5 pb-1">
                     {[
-                      { label: 'Twin 1 (Modi Jacket)', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_1_video.mp4' },
-                      { label: 'Twin 2 (White Shirt)', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_2_video.mp4' },
-                      { label: 'Twin 3 (Golden Kurta)', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_3_video.mp4' },
-                      { label: 'Twin 4 (Blue Sadhana)', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_4_video.mp4' },
-                      { label: 'Twin 5 (Close-Up)', url: 'https://swaryogacrm.b-cdn.net/avatar-twins/twin_5_video.mp4' },
+                      {
+                        label: 'Whiteboard Educator (Modi)',
+                        url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator.mp4',
+                        portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator_portrait.jpg',
+                      },
+                      {
+                        label: 'Standing Lecture (Modi)',
+                        url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_boardroom_modi.mp4',
+                        portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_boardroom_modi_portrait.jpg',
+                      },
+                      {
+                        label: 'Spiritual Acharya',
+                        url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_spiritual_acharya.mp4',
+                        portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_spiritual_acharya_portrait.jpg',
+                      },
+                      {
+                        label: 'Studio Green Kurta',
+                        url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_green_kurta.mp4',
+                        portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_green_kurta_portrait.jpg',
+                      },
+                      {
+                        label: 'Zoom Hindi Kurta',
+                        url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_hindi_kurta.mp4',
+                        portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_hindi_kurta_portrait.jpg',
+                      },
+                      {
+                        label: 'Zoom English Session',
+                        url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_english_session.mp4',
+                        portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_english_session_portrait.jpg',
+                      },
                     ].map((preset) => (
                       <button
                         key={preset.url}
                         type="button"
-                        onClick={() => setSourceVideoUrl(preset.url)}
+                        onClick={() => {
+                          setSourceVideoUrl(preset.url);
+                          setTargetPortraitUrl(preset.portrait);
+                        }}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
                           sourceVideoUrl === preset.url
                             ? 'bg-amber-500 text-slate-950 border-amber-400'
@@ -1910,6 +1942,28 @@ export default function MohanSirAvatarStudioPage() {
                       </button>
                     ))}
                   </div>
+                  <label className="flex items-start gap-2 pt-1 text-xs text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={animatePortrait}
+                      onChange={(e) => setAnimatePortrait(e.target.checked)}
+                      className="mt-0.5 rounded border-slate-600 bg-slate-800 text-amber-500"
+                    />
+                    <span>
+                      <strong className="text-amber-300">Animate New Half-Body Portrait (LivePortrait + MuseTalk):</strong>{' '}
+                      Transfers smiles, eye blinks &amp; head movement onto any new Mohan Sir portrait below.
+                    </span>
+                  </label>
+                  {animatePortrait && (
+                    <input
+                      type="url"
+                      value={targetPortraitUrl}
+                      onChange={(e) => setTargetPortraitUrl(e.target.value)}
+                      disabled={isGenerating}
+                      placeholder="https://swaryogacrm.b-cdn.net/.../mohan_portrait.jpg"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white placeholder-slate-500 disabled:opacity-60"
+                    />
+                  )}
                   <input
                     id="mohan-avatar-source-video"
                     type="url"
@@ -1967,7 +2021,7 @@ export default function MohanSirAvatarStudioPage() {
                     </div>
                   ) : (
                     <p className="text-[11px] text-emerald-300">
-                      Uses Mohan Sir&apos;s master reference clip (`mohan_master_voice_hi.mp3`) for XTTS-v2 voice cloning + Edge-TTS fallback on the GPU worker.
+                      Uses Mohan Sir&apos;s multi-lecture clean voice pack (`mohan_master_voice_pack.wav`) for XTTS-v2 (17 langs) + OpenVoice v2 Tone Cloning (all 43 langs) on the GPU worker.
                     </p>
                   )}
                   {avatarProfilesError && <p className="text-xs text-rose-300">{avatarProfilesError}</p>}

@@ -35,6 +35,7 @@ export interface InhouseRenderJob {
   progressPercent: number;
   audioUrl?: string;
   referenceVoiceUrl?: string;
+  animatePortrait?: boolean;
   videoUrl?: string;
   durationSeconds?: number;
   errorMessage?: string;
@@ -78,6 +79,7 @@ function mapJob(row: Record<string, unknown>): InhouseRenderJob {
     progressPercent: Number(row.progress_percent || 0),
     audioUrl: row.audio_url ? String(row.audio_url) : undefined,
     referenceVoiceUrl: row.reference_voice_url ? String(row.reference_voice_url) : undefined,
+    animatePortrait: Boolean(row.animate_portrait),
     videoUrl: row.video_url ? String(row.video_url) : undefined,
     durationSeconds: row.duration_seconds ? Number(row.duration_seconds) : undefined,
     errorMessage: row.error_message ? String(row.error_message) : undefined,
@@ -159,6 +161,7 @@ export class InhouseRenderQueue {
       ['audio_source', `ALTER TABLE ${TABLE} ADD COLUMN audio_source TEXT NOT NULL DEFAULT 'synthesized'`],
       ['audio_storage_path', `ALTER TABLE ${TABLE} ADD COLUMN audio_storage_path TEXT`],
       ['reference_voice_url', `ALTER TABLE ${TABLE} ADD COLUMN reference_voice_url TEXT`],
+      ['animate_portrait', `ALTER TABLE ${TABLE} ADD COLUMN animate_portrait INTEGER NOT NULL DEFAULT 0`],
     ] as const;
     for (const [name, sql] of migrations) {
       if (existing.has(name)) continue;
@@ -184,6 +187,8 @@ export class InhouseRenderQueue {
     audioStoragePath?: string;
     referenceVoiceUrl?: string;
     useVoiceClone?: boolean;
+    targetPortraitUrl?: string;
+    animatePortrait?: boolean;
     script: string;
     voiceId?: string;
     language?: string;
@@ -231,7 +236,7 @@ export class InhouseRenderQueue {
       throw new AvatarRenderInputError('Avatar consent is invalid or does not match the selected profile.');
     }
 
-    const sourceImageUrl = profile.bgRemovedUrl || profile.frontalFaceUrl;
+    const sourceImageUrl = params.targetPortraitUrl?.trim() || profile.bgRemovedUrl || profile.frontalFaceUrl;
     let sourceVideoUrl: string;
     try {
       trustedBunnyUrl(sourceImageUrl);
@@ -274,13 +279,14 @@ export class InhouseRenderQueue {
     const referenceVoiceUrl =
       params.useVoiceClone === false
         ? ''
-        : (params.referenceVoiceUrl?.trim() || 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_hi.mp3');
+        : (params.referenceVoiceUrl?.trim() || 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_pack.wav');
+    const animatePortrait = params.animatePortrait === true ? 1 : 0;
 
     await bunnyExecute({
       sql: `INSERT INTO ${TABLE} (
         id, avatar_name, avatar_profile_id, source_image_url, source_video_url, script_text, voice_id, language, speech_speed, speech_pitch_hz,
-        background_id, clothing_id, posture, owner_user_id, status, progress_percent, audio_source, audio_storage_path, reference_voice_url, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        background_id, clothing_id, posture, owner_user_id, status, progress_percent, audio_source, audio_storage_path, reference_voice_url, animate_portrait, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id, values.avatarName, values.avatarProfileId, values.sourceImageUrl, values.sourceVideoUrl, values.script,
         values.voiceId, values.language, values.speechSpeed, values.speechPitchHz,
@@ -291,6 +297,7 @@ export class InhouseRenderQueue {
         audioStoragePath ? 'recorded' : 'synthesized',
         audioStoragePath || null,
         referenceVoiceUrl || null,
+        animatePortrait,
         now, now,
       ],
     });
