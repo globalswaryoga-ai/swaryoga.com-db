@@ -4,6 +4,7 @@ export type PlannerAlertMode = 'notification' | 'alarm' | 'both';
 export type PlannerRingtone = 'classic_bell' | 'morning_flute' | 'chime' | 'loud_alarm';
 export type PlannerPriority = 'low' | 'medium' | 'high';
 export type PlannerItemType = 'vision' | 'action_plan' | 'goal' | 'word' | 'diamond_person';
+export type PlannerPowerWordStatus = 'pending' | 'working_progress' | 'done';
 
 export interface PlannerUser {
   id: string;

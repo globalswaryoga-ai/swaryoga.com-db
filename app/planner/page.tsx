@@ -1169,9 +1169,15 @@ export default function StandaloneLifePlannerApp() {
           {activeTab === 'words_diamond' && (
             <VisionAndPowerSections
               section="words_diamond"
+              token={token}
               items={items}
+              categories={categories}
+              tasks={tasks}
               onSaveItem={handleSavePlannerItem}
               onDeleteItem={handleDeletePlannerItem}
+              onSaveTask={handleSaveTask}
+              onTaskAction={(task, action) => handleTaskAction(task, action)}
+              onDeleteTask={handleDeleteTask}
             />
           )}
 

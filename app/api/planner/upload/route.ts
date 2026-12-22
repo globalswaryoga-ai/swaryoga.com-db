@@ -34,8 +34,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const requestedFolder = String(formData.get('folder') || '').trim();
+    const safeFolder = requestedFolder === 'planner-people' ? 'planner-people' : 'planner-visions';
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const result = await uploadToBunny(file, safeName, 'planner-visions');
+    const result = await uploadToBunny(file, safeName, safeFolder);
     if (!result.success || !result.url) {
       return NextResponse.json(
         { success: false, error: result.error || 'Failed to upload image.' },
