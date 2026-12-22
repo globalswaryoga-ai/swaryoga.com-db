@@ -442,6 +442,13 @@ export default function SwarCalendarNightCard() {
     calendarData.tithiName
   ) : '';
 
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname.startsWith('planner.') || window.location.pathname.startsWith('/planner'))
+  ) {
+    return null;
+  }
+
   return (
     <>
       {/* Floating Card Container */}

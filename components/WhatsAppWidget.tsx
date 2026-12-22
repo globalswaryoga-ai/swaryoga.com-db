@@ -12,16 +12,20 @@ export default function WhatsAppWidget() {
   useEffect(() => {
     setMounted(true);
     if (typeof window !== 'undefined') {
-      setIsCrmDomain(window.location.hostname.startsWith('crm.'));
+      setIsCrmDomain(
+        window.location.hostname.startsWith('crm.') ||
+          window.location.hostname.startsWith('planner.')
+      );
     }
   }, []);
 
   const currentPath = pathname || (typeof window !== 'undefined' ? window.location.pathname : '');
 
-  // Hide on admin/CRM routes, CRM domain, workshops, e-learning courses/video players, sadhana, mobile-chat, and community
+  // Hide on admin/CRM routes, CRM/Planner domains, workshops, e-learning courses/video players, sadhana, mobile-chat, and community
   if (
     !mounted ||
     isCrmDomain ||
+    currentPath?.startsWith('/planner') ||
     currentPath?.startsWith('/admin') ||
     currentPath?.startsWith('/super-admin') ||
     currentPath?.includes('community') ||

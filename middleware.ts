@@ -194,7 +194,13 @@ export function middleware(request: NextRequest) {
   const requestId = generateRequestId();
 
   // ── 0. Tenant Detection ──
-  const hostname = request.nextUrl.hostname || request.headers.get('host') || '';
+  const forwardedHost = request.headers.get('x-forwarded-host') || '';
+  const hostHeader = request.headers.get('host') || '';
+  const hostname =
+    forwardedHost.split(',')[0]?.trim() ||
+    hostHeader.split(',')[0]?.trim() ||
+    request.nextUrl.hostname ||
+    '';
   const tenantSlug = extractTenantSlugEdge(request.headers, hostname);
 
   // Public workshop language aliases. Keep the requested URL visible while
