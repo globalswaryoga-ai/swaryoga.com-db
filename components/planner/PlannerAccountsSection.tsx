@@ -55,6 +55,7 @@ type AccSubTab = 'overview' | 'transactions' | 'masters' | 'holdings' | 'reports
 
 const CURRENCY_OPTIONS = [
   { code: 'INR', symbol: '₹', label: '₹ INR' },
+  { code: 'NPR', symbol: 'रु ', label: 'रु NPR (Nepali)' },
   { code: 'USD', symbol: '$', label: '$ USD' },
   { code: 'EUR', symbol: '€', label: '€ EUR' },
   { code: 'GBP', symbol: '£', label: '£ GBP' },
