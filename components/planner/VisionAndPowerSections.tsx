@@ -2,18 +2,28 @@
 
 import React, { useState } from 'react';
 import { BookOpen, Flag, Plus, Sparkles, Target, Trash2, Trophy, Users } from 'lucide-react';
-import type { PlannerItem, PlannerItemType } from './types';
+import type { PlannerCategory, PlannerItem, PlannerItemType, PlannerTask } from './types';
+import VisionBoardAndActionPlan from './VisionBoardAndActionPlan';
 
 interface Props {
   section: 'vision_plan' | 'words_diamond';
+  token?: string;
   items: PlannerItem[];
+  categories?: PlannerCategory[];
+  tasks?: PlannerTask[];
   onSaveItem: (payload: {
+    id?: string;
     itemType: PlannerItemType;
     title: string;
     category?: string;
     data?: Record<string, any>;
-  }) => Promise<void>;
+  }) => Promise<PlannerItem | null>;
   onDeleteItem: (id: string) => Promise<void>;
+  onSaveTask?: (
+    payload: Partial<PlannerTask> & { title: string; dueDate: string; dueTime: string }
+  ) => Promise<PlannerTask | null>;
+  onTaskAction?: (task: PlannerTask, action: 'complete' | 'reopen') => Promise<void>;
+  onDeleteTask?: (id: string) => Promise<void>;
 }
 
 const SECTION_META: Record<
@@ -64,18 +74,39 @@ const SECTION_META: Record<
 
 export default function VisionAndPowerSections({
   section,
+  token = '',
   items,
+  categories = [],
+  tasks = [],
   onSaveItem,
   onDeleteItem,
+  onSaveTask,
+  onTaskAction,
+  onDeleteTask,
 }: Props) {
-  const activeTypes: PlannerItemType[] =
-    section === 'vision_plan' ? ['vision', 'action_plan', 'goal'] : ['word', 'diamond_person'];
+  const activeTypes: PlannerItemType[] = ['word', 'diamond_person'];
 
   const [selectedType, setSelectedType] = useState<PlannerItemType>(activeTypes[0]);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
   const [extra, setExtra] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  if (section === 'vision_plan') {
+    return (
+      <VisionBoardAndActionPlan
+        token={token}
+        items={items}
+        categories={categories}
+        tasks={tasks}
+        onSaveItem={onSaveItem}
+        onDeleteItem={onDeleteItem}
+        onSaveTask={onSaveTask || (async () => null)}
+        onTaskAction={onTaskAction || (async () => {})}
+        onDeleteTask={onDeleteTask || (async () => {})}
+      />
+    );
+  }
 
   const meta = SECTION_META[activeTypes.includes(selectedType) ? selectedType : activeTypes[0]];
   const currentType = activeTypes.includes(selectedType) ? selectedType : activeTypes[0];

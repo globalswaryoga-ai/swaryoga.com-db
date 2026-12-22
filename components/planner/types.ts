@@ -57,6 +57,30 @@ export interface PlannerTask {
   updatedAt: string;
 }
 
+export interface PlannerMilestoneSubItem {
+  id: string;
+  kind: 'goal' | 'task' | 'reminder';
+  title: string;
+  startDate: string;
+  endDate: string;
+  time: string;
+  repeatType?: PlannerRepeatType;
+  alertMode?: PlannerAlertMode;
+  whatsappReminder?: boolean;
+  done: boolean;
+  linkedTaskId?: string;
+}
+
+export interface PlannerActionMilestone {
+  id: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  time: string;
+  notes?: string;
+  items: PlannerMilestoneSubItem[];
+}
+
 export interface PlannerItem {
   id: string;
   userId: string;

@@ -334,7 +334,7 @@ export default function StandaloneLifePlannerApp() {
 
   const handleSaveTask = async (
     payload: Partial<PlannerTask> & { title: string; dueDate: string; dueTime: string }
-  ) => {
+  ): Promise<PlannerTask | null> => {
     const isEdit = Boolean(payload.id);
     const res = await fetch('/api/planner/tasks', {
       method: isEdit ? 'PUT' : 'POST',
@@ -347,7 +347,9 @@ export default function StandaloneLifePlannerApp() {
         isEdit ? prev.map((t) => (t.id === json.task.id ? json.task : t)) : [json.task, ...prev]
       );
       showToast(isEdit ? 'Task & alarm updated' : 'Task & alarm saved');
+      return json.task as PlannerTask;
     }
+    return null;
   };
 
   const handleTaskAction = async (
@@ -389,11 +391,12 @@ export default function StandaloneLifePlannerApp() {
   };
 
   const handleSavePlannerItem = async (payload: {
+    id?: string;
     itemType: PlannerItemType;
     title: string;
     category?: string;
     data?: Record<string, any>;
-  }) => {
+  }): Promise<PlannerItem | null> => {
     const res = await fetch('/api/planner/items', {
       method: 'POST',
       headers: authHeaders(),
@@ -401,9 +404,15 @@ export default function StandaloneLifePlannerApp() {
     });
     const json = await res.json();
     if (res.ok && json.item) {
-      setItems((prev) => [json.item, ...prev]);
-      showToast('Saved to Life Planner');
+      setItems((prev) =>
+        prev.some((i) => i.id === json.item.id)
+          ? prev.map((i) => (i.id === json.item.id ? json.item : i))
+          : [json.item, ...prev]
+      );
+      showToast(payload.id ? 'Updated in Life Planner' : 'Saved to Life Planner');
+      return json.item as PlannerItem;
     }
+    return null;
   };
 
   const handleDeletePlannerItem = async (id: string) => {
@@ -1144,9 +1153,15 @@ export default function StandaloneLifePlannerApp() {
           {activeTab === 'vision_plan' && (
             <VisionAndPowerSections
               section="vision_plan"
+              token={token}
               items={items}
+              categories={categories}
+              tasks={tasks}
               onSaveItem={handleSavePlannerItem}
               onDeleteItem={handleDeletePlannerItem}
+              onSaveTask={handleSaveTask}
+              onTaskAction={(task, action) => handleTaskAction(task, action)}
+              onDeleteTask={handleDeleteTask}
             />
           )}
 
@@ -1300,7 +1315,9 @@ export default function StandaloneLifePlannerApp() {
         categories={categories}
         defaultCategoryId={selectedCategoryId === 'all' ? undefined : selectedCategoryId}
         onClose={() => setTaskModalOpen(false)}
-        onSave={handleSaveTask}
+        onSave={async (payload) => {
+          await handleSaveTask(payload);
+        }}
         onCreateCategory={handleCreateCategory}
       />
 
