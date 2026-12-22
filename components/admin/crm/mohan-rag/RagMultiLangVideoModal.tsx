@@ -63,7 +63,7 @@ export default function RagMultiLangVideoModal({
   const [selectedLangs, setSelectedLangs] = useState<string[]>(PILOT_LANGS);
   const [sourceVideoUrl, setSourceVideoUrl] = useState(HALFBODY_LOOKS[0].url);
   const [targetPortraitUrl, setTargetPortraitUrl] = useState(HALFBODY_LOOKS[0].portrait);
-  const [animatePortrait, setAnimatePortrait] = useState(true);
+  const [animatePortrait, setAnimatePortrait] = useState(false);
   const [jobs, setJobs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [queueing, setQueueing] = useState(false);
@@ -213,8 +213,8 @@ export default function RagMultiLangVideoModal({
                 className="mt-0.5 rounded border-slate-600 bg-slate-800 text-emerald-500"
               />
               <span>
-                <strong className="text-emerald-300">New Half-Body Animation (LivePortrait + MuseTalk):</strong>{' '}
-                Applies real smiles, eye blinks, and head motion onto the portrait look, synced with Mohan Sir&apos;s multi-lecture cloned voice across 43 languages.
+                <strong className="text-emerald-300">Animate Custom Static Portrait Photo (LivePortrait):</strong>{' '}
+                Leave unchecked to preserve Mohan Sir&apos;s real half-body hand gestures &amp; posture from the video above with Wav2Lip GAN lip-sync; check only when animating a single still photo.
               </span>
             </label>
             {animatePortrait && (

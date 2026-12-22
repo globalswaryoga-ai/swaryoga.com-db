@@ -398,7 +398,7 @@ export default function MohanSirAvatarStudioPage() {
   const [selectedAvatarProfileId, setSelectedAvatarProfileId] = useState('');
   const [sourceVideoUrl, setSourceVideoUrl] = useState('https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator.mp4');
   const [targetPortraitUrl, setTargetPortraitUrl] = useState('https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator_portrait.jpg');
-  const [animatePortrait, setAnimatePortrait] = useState<boolean>(true);
+  const [animatePortrait, setAnimatePortrait] = useState<boolean>(false);
   const [speechInputMode, setSpeechInputMode] = useState<'recorded' | 'tts'>('tts');
   const [recordedAudioStoragePath, setRecordedAudioStoragePath] = useState('');
   const [recordedAudioUrl, setRecordedAudioUrl] = useState('');
@@ -1950,8 +1950,8 @@ export default function MohanSirAvatarStudioPage() {
                       className="mt-0.5 rounded border-slate-600 bg-slate-800 text-amber-500"
                     />
                     <span>
-                      <strong className="text-amber-300">Animate New Half-Body Portrait (LivePortrait + MuseTalk):</strong>{' '}
-                      Transfers smiles, eye blinks &amp; head movement onto any new Mohan Sir portrait below.
+                      <strong className="text-amber-300">Animate Custom Static Photo (LivePortrait):</strong>{' '}
+                      Leave unchecked to preserve Mohan Sir&apos;s real half-body hand gestures &amp; posture from the video above; check only to animate a still photo URL below.
                     </span>
                   </label>
                   {animatePortrait && (
