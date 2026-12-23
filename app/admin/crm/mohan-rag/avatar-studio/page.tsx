@@ -400,6 +400,7 @@ export default function MohanSirAvatarStudioPage() {
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [avatarProfiles, setAvatarProfiles] = useState<ConsentAvatarProfile[]>([]);
   const [selectedAvatarProfileId, setSelectedAvatarProfileId] = useState('');
+  const [selectedKurtaModelId, setSelectedKurtaModelId] = useState<string>(MOHAN_10_KURTA_MODELS[4].id);
   const [sourceVideoUrl, setSourceVideoUrl] = useState(MOHAN_10_KURTA_MODELS[4].videoUrl);
   const [targetPortraitUrl, setTargetPortraitUrl] = useState(MOHAN_10_KURTA_MODELS[4].portraitUrl);
   const [animatePortrait, setAnimatePortrait] = useState<boolean>(false);
@@ -508,7 +509,12 @@ export default function MohanSirAvatarStudioPage() {
       .then((profiles) => {
         if (!active) return;
         setAvatarProfiles(profiles);
-        setSelectedAvatarProfileId((current) => current || profiles[0]?.id || '');
+        setSelectedAvatarProfileId((current) =>
+          current ||
+          profiles.find((p) => p.id === 'profile_mohan_master_admincrm')?.id ||
+          profiles[0]?.id ||
+          ''
+        );
         setAvatarProfilesError(null);
       })
       .catch((error: unknown) => {
@@ -1881,137 +1887,203 @@ export default function MohanSirAvatarStudioPage() {
                 </div>
               </div>
 
-              {/* Progress Tracker or Start Button */}
-              <div className="mt-8 p-6 rounded-2xl bg-slate-950 border border-slate-800 text-center space-y-4">
-                <div className="max-w-lg mx-auto text-left space-y-2">
-                  <label htmlFor="consented-avatar-profile" className="block text-xs font-bold text-slate-200">
-                    Consent-verified avatar profile
-                  </label>
-                  <select
-                    id="consented-avatar-profile"
-                    value={selectedAvatarProfileId}
-                    onChange={(event) => setSelectedAvatarProfileId(event.target.value)}
-                    disabled={isGenerating}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs text-white disabled:opacity-60"
-                  >
-                    <option value="">Select a saved profile</option>
-                    {avatarProfiles.map((profile) => (
-                      <option key={profile.id} value={profile.id}>{profile.name}</option>
-                    ))}
-                  </select>
-                  <label htmlFor="mohan-avatar-source-video" className="block text-xs font-bold text-slate-200">
-                    10 Mohan Sir Kurta / Studio Models (Bunny Half-Body Bank)
-                  </label>
-                  <div className="flex flex-wrap gap-1.5 pb-1">
-                    {MOHAN_10_KURTA_MODELS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => {
-                          setSourceVideoUrl(preset.videoUrl);
-                          setTargetPortraitUrl(preset.portraitUrl);
-                        }}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                          sourceVideoUrl === preset.videoUrl
-                            ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                            : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-500'
-                        }`}
-                      >
-                        {preset.slotNumber}. {preset.kurtaStyle} {preset.isLiveFootage ? '' : '(Slot)'}
-                      </button>
-                    ))}
-                  </div>
-                  <label className="flex items-start gap-2 pt-1 text-xs text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={animatePortrait}
-                      onChange={(e) => setAnimatePortrait(e.target.checked)}
-                      className="mt-0.5 rounded border-slate-600 bg-slate-800 text-amber-500"
-                    />
-                    <span>
-                      <strong className="text-amber-300">Animate Custom Static Photo (LivePortrait):</strong>{' '}
-                      Leave unchecked to preserve Mohan Sir&apos;s real half-body hand gestures &amp; posture from the video above; check only to animate a still photo URL below.
-                    </span>
-                  </label>
-                  {animatePortrait && (
-                    <input
-                      type="url"
-                      value={targetPortraitUrl}
-                      onChange={(e) => setTargetPortraitUrl(e.target.value)}
-                      disabled={isGenerating}
-                      placeholder="https://swaryogacrm.b-cdn.net/.../mohan_portrait.jpg"
-                      className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white placeholder-slate-500 disabled:opacity-60"
-                    />
-                  )}
-                  <input
-                    id="mohan-avatar-source-video"
-                    type="url"
-                    value={sourceVideoUrl}
-                    onChange={(event) => setSourceVideoUrl(event.target.value)}
-                    disabled={isGenerating}
-                    autoComplete="url"
-                    placeholder="https://swaryogacrm.b-cdn.net/…/authorized-source.mp4"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs text-white placeholder-slate-500 disabled:opacity-60"
-                  />
-                  <p className="text-[11px] text-slate-400">
-                    Use real, authorized motion footage. Existing promotional sample clips and still images are unverified and do not satisfy the acceptance test without review.
-                  </p>
-                  <fieldset className="space-y-2">
-                    <legend className="block text-xs font-bold text-slate-200">Speech source</legend>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSpeechInputMode('recorded')}
-                        disabled={isGenerating || isUploadingRecordedAudio}
-                        aria-pressed={speechInputMode === 'recorded'}
-                        className={`rounded-lg px-3 py-2 text-xs font-semibold ${speechInputMode === 'recorded' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}
-                      >
-                        My recorded speech
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSpeechInputMode('tts')}
-                        disabled={isGenerating || isUploadingRecordedAudio}
-                        aria-pressed={speechInputMode === 'tts'}
-                        className={`rounded-lg px-3 py-2 text-xs font-semibold ${speechInputMode === 'tts' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}
-                      >
-                        Mohan Sir Voice Clone (Script)
-                      </button>
-                    </div>
-                  </fieldset>
-                  {speechInputMode === 'recorded' ? (
-                    <div className="space-y-2">
-                      <label htmlFor="mohan-recorded-speech" className="block text-xs font-bold text-slate-200">
-                        Upload recorded speech (MP3 or WAV, max 25 MB)
+              {/* 10-Model Visual Studio Grid + Live Half-Body Video Preview */}
+              <div className="mt-8 p-6 rounded-2xl bg-slate-950 border border-slate-800 space-y-6">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  {/* Left: Visual 10-Model Picker + Controls */}
+                  <div className="lg:col-span-7 text-left space-y-4">
+                    <div>
+                      <label htmlFor="consented-avatar-profile" className="block text-xs font-bold text-slate-200 mb-1.5">
+                        Consent-verified avatar profile
                       </label>
-                      <input
-                        id="mohan-recorded-speech"
-                        type="file"
-                        accept=".mp3,.wav,audio/mpeg,audio/wav"
-                        onChange={handleRecordedAudioUpload}
-                        disabled={isGenerating || isUploadingRecordedAudio}
+                      <select
+                        id="consented-avatar-profile"
+                        value={selectedAvatarProfileId}
+                        onChange={(event) => setSelectedAvatarProfileId(event.target.value)}
+                        disabled={isGenerating}
                         className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs text-white disabled:opacity-60"
-                      />
-                      {isUploadingRecordedAudio && <p className="text-xs text-slate-300">Uploading your recording to Bunny…</p>}
-                      {recordedAudioUrl && <audio controls src={recordedAudioUrl} className="w-full" />}
-                      <p className="text-[11px] text-emerald-300">
-                        Stored in your Bunny storage with a signed URL and routed directly to your GPU worker.
-                      </p>
+                      >
+                        <option value="">Select a saved profile</option>
+                        {avatarProfiles.map((profile) => (
+                          <option key={profile.id} value={profile.id}>{profile.name}</option>
+                        ))}
+                      </select>
                     </div>
-                  ) : (
-                    <p className="text-[11px] text-emerald-300">
-                      Uses unbroken Mohan Sir voice DNA (`mohan_clean_10s.wav`) with emotion-aware `Edge-TTS + OpenVoice v2` across all 43 languages + bold chest-level subtitles.
-                    </p>
-                  )}
-                  {avatarProfilesError && <p className="text-xs text-rose-300">{avatarProfilesError}</p>}
-                  {!avatarProfilesError && avatarProfiles.length === 0 && (
-                    <p className="text-xs text-amber-300">
-                      No saved profiles are available. Profile creation remains unavailable until real face analysis is connected.
-                    </p>
-                  )}
-                  <p className="text-[11px] text-slate-400">
-                    This queue prepares speech and waits for an external in-house GPU worker. Camera, outfit, expression, aspect-ratio, and 1080p settings shown above are not yet applied by the renderer.
-                  </p>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <label htmlFor="mohan-avatar-source-video" className="block text-xs font-bold text-slate-200">
+                          Choose Mohan Sir Kurta / Studio Model (10 Models)
+                        </label>
+                        <span className="text-[10px] text-emerald-300 font-semibold">
+                          Click any look to preview live →
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                        {MOHAN_10_KURTA_MODELS.map((preset) => {
+                          const isSelected = selectedKurtaModelId === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedKurtaModelId(preset.id);
+                                setSourceVideoUrl(preset.videoUrl);
+                                setTargetPortraitUrl(preset.portraitUrl);
+                              }}
+                              className={`group relative rounded-xl overflow-hidden border text-left transition cursor-pointer ${
+                                isSelected
+                                  ? 'border-emerald-400 ring-2 ring-emerald-400/50 bg-emerald-500/15'
+                                  : 'border-slate-700 bg-slate-900 hover:border-slate-500'
+                              }`}
+                            >
+                              <div className="relative h-20 w-full bg-slate-800">
+                                <img
+                                  src={preset.portraitUrl}
+                                  alt={preset.name}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition"
+                                />
+                                <span
+                                  className={`absolute top-1 left-1 text-[9px] font-black px-1.5 py-0.5 rounded ${
+                                    isSelected ? 'bg-emerald-500 text-slate-950' : 'bg-black/75 text-white'
+                                  }`}
+                                >
+                                  #{preset.slotNumber}
+                                </span>
+                                {!preset.isLiveFootage && (
+                                  <span className="absolute top-1 right-1 text-[8px] font-bold px-1 py-0.5 rounded bg-amber-500/90 text-slate-950">
+                                    SLOT
+                                  </span>
+                                )}
+                              </div>
+                              <div className="p-1.5">
+                                <div className="text-[10px] font-bold text-white line-clamp-1">
+                                  {preset.kurtaStyle}
+                                </div>
+                                <div className="text-[9px] text-slate-400 line-clamp-1">{preset.mood}</div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <label className="flex items-start gap-2 pt-1 text-xs text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={animatePortrait}
+                        onChange={(e) => setAnimatePortrait(e.target.checked)}
+                        className="mt-0.5 rounded border-slate-600 bg-slate-800 text-amber-500"
+                      />
+                      <span>
+                        <strong className="text-amber-300">Animate Custom Static Photo (LivePortrait):</strong>{' '}
+                        Leave unchecked to keep Mohan Sir&apos;s real half-body hand gestures from the clip; check only to animate a still photo URL.
+                      </span>
+                    </label>
+                    {animatePortrait && (
+                      <input
+                        type="url"
+                        value={targetPortraitUrl}
+                        onChange={(e) => setTargetPortraitUrl(e.target.value)}
+                        disabled={isGenerating}
+                        placeholder="https://swaryogacrm.b-cdn.net/.../mohan_portrait.jpg"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white placeholder-slate-500 disabled:opacity-60"
+                      />
+                    )}
+                    <input
+                      id="mohan-avatar-source-video"
+                      type="url"
+                      value={sourceVideoUrl}
+                      onChange={(event) => setSourceVideoUrl(event.target.value)}
+                      disabled={isGenerating}
+                      autoComplete="url"
+                      placeholder="https://swaryogacrm.b-cdn.net/…/mohan_kurta.mp4"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs text-white placeholder-slate-500 disabled:opacity-60"
+                    />
+                    <fieldset className="space-y-2">
+                      <legend className="block text-xs font-bold text-slate-200">Speech source</legend>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSpeechInputMode('recorded')}
+                          disabled={isGenerating || isUploadingRecordedAudio}
+                          aria-pressed={speechInputMode === 'recorded'}
+                          className={`rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer ${speechInputMode === 'recorded' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}
+                        >
+                          My recorded speech
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSpeechInputMode('tts')}
+                          disabled={isGenerating || isUploadingRecordedAudio}
+                          aria-pressed={speechInputMode === 'tts'}
+                          className={`rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer ${speechInputMode === 'tts' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}
+                        >
+                          Mohan Sir Voice Clone (Script)
+                        </button>
+                      </div>
+                    </fieldset>
+                    {speechInputMode === 'recorded' ? (
+                      <div className="space-y-2">
+                        <label htmlFor="mohan-recorded-speech" className="block text-xs font-bold text-slate-200">
+                          Upload recorded speech (MP3 or WAV, max 25 MB)
+                        </label>
+                        <input
+                          id="mohan-recorded-speech"
+                          type="file"
+                          accept=".mp3,.wav,audio/mpeg,audio/wav"
+                          onChange={handleRecordedAudioUpload}
+                          disabled={isGenerating || isUploadingRecordedAudio}
+                          className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs text-white disabled:opacity-60"
+                        />
+                        {isUploadingRecordedAudio && <p className="text-xs text-slate-300">Uploading your recording to Bunny…</p>}
+                        {recordedAudioUrl && <audio controls src={recordedAudioUrl} className="w-full" />}
+                        <p className="text-[11px] text-emerald-300">
+                          Stored in Bunny storage with a signed URL and routed directly to the GPU worker.
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-emerald-300">
+                        Uses unbroken Mohan Sir voice DNA (<code className="px-1 py-0.5 rounded bg-slate-800">mohan_clean_10s.wav</code>) with emotion-aware <strong className="text-white">Edge-TTS + OpenVoice v2</strong> across all 43 languages + bold chest-level subtitles.
+                      </p>
+                    )}
+                    {avatarProfilesError && <p className="text-xs text-rose-300">{avatarProfilesError}</p>}
+                  </div>
+
+                  {/* Right: Live Selected Model Half-Body Preview */}
+                  <div className="lg:col-span-5 space-y-3 text-left">
+                    <div className="rounded-2xl border border-slate-800 bg-slate-900 overflow-hidden shadow-xl">
+                      <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between">
+                        <span className="text-xs font-bold text-white">
+                          {MOHAN_10_KURTA_MODELS.find((m) => m.id === selectedKurtaModelId)?.name || 'Selected Kurta Model'}
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                          LIVE PREVIEW
+                        </span>
+                      </div>
+                      <video
+                        key={sourceVideoUrl}
+                        src={sourceVideoUrl}
+                        poster={targetPortraitUrl}
+                        controls
+                        muted
+                        loop
+                        playsInline
+                        className="w-full aspect-video object-cover bg-black"
+                      />
+                      <div className="p-3 text-[11px] text-slate-300 space-y-1">
+                        <div>
+                          <strong className="text-emerald-300">Mood &amp; Style:</strong>{' '}
+                          {MOHAN_10_KURTA_MODELS.find((m) => m.id === selectedKurtaModelId)?.mood}
+                        </div>
+                        {MOHAN_10_KURTA_MODELS.find((m) => m.id === selectedKurtaModelId)?.notes && (
+                          <div className="text-amber-300">
+                            {MOHAN_10_KURTA_MODELS.find((m) => m.id === selectedKurtaModelId)?.notes}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
                 {generationError && (
                   <div className="max-w-lg mx-auto rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-left text-xs text-rose-200">
