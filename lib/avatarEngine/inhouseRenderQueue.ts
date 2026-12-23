@@ -202,7 +202,7 @@ export class InhouseRenderQueue {
     const script = params.script?.trim();
     const audioStoragePath = params.audioStoragePath?.trim();
     if (!script && !audioStoragePath) throw new AvatarRenderInputError('Script text or a recorded speech file is required.');
-    if (script.length > 10_000) throw new AvatarRenderInputError('Script text cannot exceed 10,000 characters.');
+    if (script.length > 25_000) throw new AvatarRenderInputError('Script text cannot exceed 25,000 characters (~15 minutes per part).');
     if (audioStoragePath) {
       if (!process.env.BUNNY_AVATAR_AUDIO_TOKEN_KEY || !process.env.BUNNY_AVATAR_AUDIO_CDN_HOST) {
         throw new AvatarRenderInputError('The dedicated AvatarMohan Bunny CDN host and token key are required for recorded speech uploads.');
@@ -279,7 +279,7 @@ export class InhouseRenderQueue {
     const referenceVoiceUrl =
       params.useVoiceClone === false
         ? ''
-        : (params.referenceVoiceUrl?.trim() || 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_pack.wav');
+        : (params.referenceVoiceUrl?.trim() || 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_clean_10s.wav');
     const animatePortrait = params.animatePortrait === true ? 1 : 0;
 
     await bunnyExecute({

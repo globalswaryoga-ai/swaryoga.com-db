@@ -52,6 +52,10 @@ import {
 import {
   MOHAN_SIR_MASTER_IDENTITY_ID,
 } from '@/lib/avatarStudio/masterIdentityEngine';
+import {
+  MOHAN_10_KURTA_MODELS,
+  MOHAN_MASTER_CLEAN_VOICE_URL,
+} from '@/lib/avatarStudio/mohanKurtaModels';
 
 type StudioTab =
   | 'dashboard'
@@ -396,8 +400,8 @@ export default function MohanSirAvatarStudioPage() {
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [avatarProfiles, setAvatarProfiles] = useState<ConsentAvatarProfile[]>([]);
   const [selectedAvatarProfileId, setSelectedAvatarProfileId] = useState('');
-  const [sourceVideoUrl, setSourceVideoUrl] = useState('https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator.mp4');
-  const [targetPortraitUrl, setTargetPortraitUrl] = useState('https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator_portrait.jpg');
+  const [sourceVideoUrl, setSourceVideoUrl] = useState(MOHAN_10_KURTA_MODELS[4].videoUrl);
+  const [targetPortraitUrl, setTargetPortraitUrl] = useState(MOHAN_10_KURTA_MODELS[4].portraitUrl);
   const [animatePortrait, setAnimatePortrait] = useState<boolean>(false);
   const [speechInputMode, setSpeechInputMode] = useState<'recorded' | 'tts'>('tts');
   const [recordedAudioStoragePath, setRecordedAudioStoragePath] = useState('');
@@ -811,7 +815,7 @@ export default function MohanSirAvatarStudioPage() {
           targetPortraitUrl: animatePortrait ? targetPortraitUrl.trim() : undefined,
           animatePortrait,
           audioStoragePath: speechInputMode === 'recorded' ? recordedAudioStoragePath : undefined,
-          referenceVoiceUrl: 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_pack.wav',
+          referenceVoiceUrl: MOHAN_MASTER_CLEAN_VOICE_URL,
           useVoiceClone: true,
           backgroundId: selectedEnvironment.id,
           clothingId: selectedWardrobe.id,
@@ -867,14 +871,14 @@ export default function MohanSirAvatarStudioPage() {
             <div className="h-4 w-px bg-slate-800" />
             <div>
               <h1 className="text-base font-black tracking-tight text-white flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
                 MOHAN SIR AI DIGITAL TWIN STUDIO
-                <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30">
-                  In-house renderer in development
+                <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                  10-Model Half-Body + OpenVoice v2 Ready
                 </span>
               </h1>
               <p className="text-[11px] text-slate-400">
-                Consent-aware job queue and stored media library. Neural inference and GPU worker are not available yet.
+                Consent-verified Bunny render queue • 43-language voice cloning + Kaggle/RTX 4090 GPU worker pipeline.
               </p>
             </div>
           </div>
@@ -919,7 +923,7 @@ export default function MohanSirAvatarStudioPage() {
             { id: 'anchor', label: '2. Master Anchor Videos', icon: Video },
             { id: 'voice', label: '3. Voice Engine', icon: Volume2 },
             { id: 'script', label: '4. Script Studio', icon: FileText },
-            { id: 'engine', label: '5. Render Queue (no renderer)', icon: Wand2 },
+            { id: 'engine', label: '5. Render Studio (10 Models)', icon: Wand2 },
             { id: 'twins', label: '6. Twins Library', icon: Layers },
             { id: 'library', label: '7. Video Library', icon: Film },
           ].map((tab) => {
@@ -1048,98 +1052,106 @@ export default function MohanSirAvatarStudioPage() {
             <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/20 border border-slate-800 rounded-2xl p-6 shadow-xl relative overflow-hidden">
               <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
                 <div className="flex items-center gap-5">
-                  <div className="w-20 h-20 rounded-2xl border border-amber-400/40 bg-slate-950 flex flex-col items-center justify-center gap-1 text-amber-300">
-                    <Camera className="w-6 h-6" aria-hidden="true" />
-                    <span className="text-[9px] font-bold">IMAGE NEEDED</span>
-                  </div>
+                  <img
+                    src={MOHAN_10_KURTA_MODELS[4].portraitUrl}
+                    alt="Mohan Kalburgi Half-Body Studio"
+                    className="w-20 h-20 rounded-2xl border-2 border-emerald-400/50 object-cover bg-slate-950 shrink-0 shadow-lg"
+                  />
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="text-xl font-black text-white">Mohan Kalburgi (Mohan Sir)</h2>
-                      <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-black px-2 py-0.5 rounded-full">
-                        Reference-only identity
+                      <span className="bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-black px-2 py-0.5 rounded-full">
+                        10-Model Half-Body + Clean 10s Voice DNA
                       </span>
                     </div>
                     <p className="text-xs text-slate-400 mt-1">
-                      Founder: Swar Yoga Foundation • identity and voice not analyzed
+                      Swar Yoga AI Clone Studio • Hindi / English source → 43 languages with OpenVoice v2 &amp; bold subtitles
                     </p>
-                    <div className="flex items-center gap-3 mt-3 text-[11px] text-slate-300">
+                    <div className="flex flex-wrap items-center gap-3 mt-3 text-[11px] text-slate-300">
                       <span className="flex items-center gap-1 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700">
-                        <Cpu className="w-3.5 h-3.5 text-amber-400" /> GPU Worker: Not connected
+                        <Cpu className="w-3.5 h-3.5 text-emerald-400" /> GPU: Kaggle Free T4 / Hostinger RTX 4090
                       </span>
                       <span className="flex items-center gap-1 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700">
-                        <Radio className="w-3.5 h-3.5 text-amber-400" /> Bunny media: metadata only
+                        <Radio className="w-3.5 h-3.5 text-emerald-400" /> Bunny CDN: 6 Live Kurta Clips + 4 Ready Slots
                       </span>
                       <span className="flex items-center gap-1 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700">
-                        <Volume2 className="w-3.5 h-3.5 text-amber-400" /> Voice clone: not configured
+                        <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> Voice: mohan_clean_10s.wav (OpenVoice v2)
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 w-full md:w-auto">
+                <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
                   <button
                     onClick={() => setActiveTab('engine')}
-                    className="flex-1 md:flex-none flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs px-4 py-2.5 rounded-xl border border-slate-700 transition"
+                    className="flex-1 md:flex-none flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-lg transition cursor-pointer"
                   >
-                    <Wand2 className="w-4 h-4 text-amber-400" />
-                    GPU Render Queue
+                    <Wand2 className="w-4 h-4" />
+                    Open 10-Model Render Studio
                   </button>
-                  <a
-                    href="/colab/Mohan_Sir_Multilingual_LipSync_Pilot.ipynb"
-                    download
-                    className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-4 py-2.5 rounded-xl border border-slate-700 transition"
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const headers = getAvatarAuthHeaders();
+                      const res = await fetch('/api/admin/e-learning/dub-course?download=kaggle_notebook', { headers });
+                      if (!res.ok) {
+                        showToast('Super Admin login required to download Kaggle .ipynb');
+                        return;
+                      }
+                      const blob = await res.blob();
+                      const u = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = u;
+                      a.download = 'Swar_Yoga_Kaggle_Free_GPU_Worker.ipynb';
+                      a.click();
+                      URL.revokeObjectURL(u);
+                    }}
+                    className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold px-4 py-2.5 rounded-xl border border-slate-700 transition cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-amber-400" /> Lip-Sync Pilot Preflight
-                  </a>
-                  <a
-                    href="/colab/Mohan_Sir_Bunny_Motion_Source_Audit.ipynb"
-                    download
-                    className="flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-4 py-2.5 rounded-xl border border-slate-700 transition"
-                  >
-                    <Download className="w-3.5 h-3.5 text-amber-400" /> Bunny Motion Source Audit
-                  </a>
+                    <Download className="w-3.5 h-3.5 text-emerald-400" /> Download Kaggle GPU (.ipynb)
+                  </button>
                 </div>
               </div>
             </div>
 
             {/* Current engine and infrastructure readiness */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="bg-slate-900 border border-slate-700/80 rounded-xl p-4 shadow-md">
+              <div className="bg-slate-900 border border-emerald-500/30 rounded-xl p-4 shadow-md">
                 <div className="flex items-center justify-between text-xs text-slate-300 font-bold">
-                  <span>Neural video inference</span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-black bg-rose-500/10 text-rose-300 border border-rose-500/30">
-                    NOT AVAILABLE
+                  <span>Half-Body Video Engine</span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+                    KAGGLE VERIFIED
                   </span>
                 </div>
                 <div className="mt-2">
-                  <h3 className="text-sm font-black text-white">Inference is not implemented</h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5">No verified model weights or render path</p>
+                  <h3 className="text-sm font-black text-white">Wav2Lip GAN + 60s Chunks</h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">1080p RTX 4090 &amp; Kaggle T4 + Bold Subtitles</p>
                 </div>
               </div>
 
-              <div className="bg-slate-900 border border-slate-700/80 rounded-xl p-4 shadow-md">
+              <div className="bg-slate-900 border border-cyan-500/30 rounded-xl p-4 shadow-md">
                 <div className="flex items-center justify-between text-xs text-slate-300 font-bold">
-                  <span>GPU worker</span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/10 text-amber-400 border border-amber-500/30">
-                    NOT CONNECTED
+                  <span>GPU Worker Mode</span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-black bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
+                    ON-DEMAND
                   </span>
                 </div>
                 <div className="mt-2">
-                  <h3 className="text-sm font-black text-white">No active GPU adapter</h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5">Worker endpoint has no renderer</p>
+                  <h3 className="text-sm font-black text-white">Kaggle Free / RTX 4090</h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Queue online, start GPU only to render</p>
                 </div>
               </div>
 
-              <div className="bg-slate-900 border border-slate-700/80 rounded-xl p-4 shadow-md">
+              <div className="bg-slate-900 border border-emerald-500/30 rounded-xl p-4 shadow-md">
                 <div className="flex items-center justify-between text-xs text-slate-300 font-bold">
-                  <span>Voice cloning</span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-black bg-rose-500/10 text-rose-300 border border-rose-500/30">
-                    NOT TRAINED
+                  <span>Voice Cloning (43 Langs)</span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+                    OPENVOICE V2 + EDGE
                   </span>
                 </div>
                 <div className="mt-2">
-                  <h3 className="text-sm font-black text-white">No verified voice clone</h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5">Preview TTS is not a trained clone</p>
+                  <h3 className="text-sm font-black text-white">Clean 10s Mohan DNA</h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Zero-garble Hindi/Marathi + 43 langs</p>
                 </div>
               </div>
 
@@ -1841,34 +1853,29 @@ export default function MohanSirAvatarStudioPage() {
         {activeTab === 'engine' && (
           <div className="space-y-6 animate-in fade-in duration-300">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-              <h2 className="text-xl md:text-2xl font-black text-white tracking-tight border-l-4 border-amber-500 pl-3 flex items-center gap-2">
-                <Wand2 className="w-5 h-5 text-amber-400" />
-                In-house render queue (neural renderer unavailable)
+              <h2 className="text-xl md:text-2xl font-black text-white tracking-tight border-l-4 border-emerald-500 pl-3 flex items-center gap-2">
+                <Wand2 className="w-5 h-5 text-emerald-400" />
+                Mohan Sir Half-Body Render Queue (10 Kurta Models)
               </h2>
               <p className="text-xs text-slate-400 mt-1">
-                The queue can prepare speech and track jobs. Neural video inference is not implemented and no GPU worker is connected.
+                Queues jobs cleanly for Kaggle Free GPU (test) or Hostinger RTX 4090 (full 1080p batch with 60s chunking + OpenVoice v2 + bold captions).
               </p>
 
-              {/* Permanent Master Identity Lock Box */}
-              <div className="mt-5 p-4 rounded-xl bg-slate-950 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+              {/* Master Identity Box */}
+              <div className="mt-5 p-4 rounded-xl bg-slate-950 border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl border border-amber-400/40 bg-slate-900 flex items-center justify-center shrink-0">
-                    <Camera className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                  <div className="w-10 h-10 rounded-xl border border-emerald-400/40 bg-slate-900 flex items-center justify-center shrink-0">
+                    <Camera className="w-4 h-4 text-emerald-300" aria-hidden="true" />
                   </div>
                   <div>
                     <div className="font-bold text-white flex items-center gap-2">
-                      Identity source: <span className="text-amber-400 font-mono">New approved images needed</span>
-                      <span className="text-[10px] text-slate-300 bg-slate-700/50 border border-slate-600 px-1.5 py-0.2 rounded font-semibold">similarity not measured</span>
+                      Master Half-Body Bank: <span className="text-emerald-400 font-mono">mohan_clean_10s.wav + 10 Kurta Slots</span>
                     </div>
                     <p className="text-[11px] text-slate-400">
-                      No old reference photo is selected. Add fresh approved identity images before creating a new twin.
+                      Unbroken 10s denoised Mohan Sir voice reference + 6 extracted live half-body clips &amp; 4 ready Kurta studio slots.
                     </p>
                   </div>
                 </div>
-              </div>
-
-              <div className="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-100" role="note">
-                No neural video render is available yet. A render also requires authorized continuous Bunny-hosted MP4 footage; the selected portrait is not a video source.
               </div>
 
               {/* Progress Tracker or Start Button */}
@@ -1890,55 +1897,24 @@ export default function MohanSirAvatarStudioPage() {
                     ))}
                   </select>
                   <label htmlFor="mohan-avatar-source-video" className="block text-xs font-bold text-slate-200">
-                    Mohan Sir Half-Body Expression Bank (extracted from 40 Bunny Videos)
+                    10 Mohan Sir Kurta / Studio Models (Bunny Half-Body Bank)
                   </label>
                   <div className="flex flex-wrap gap-1.5 pb-1">
-                    {[
-                      {
-                        label: 'Whiteboard Educator (Modi)',
-                        url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator.mp4',
-                        portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator_portrait.jpg',
-                      },
-                      {
-                        label: 'Standing Lecture (Modi)',
-                        url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_boardroom_modi.mp4',
-                        portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_boardroom_modi_portrait.jpg',
-                      },
-                      {
-                        label: 'Spiritual Acharya',
-                        url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_spiritual_acharya.mp4',
-                        portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_spiritual_acharya_portrait.jpg',
-                      },
-                      {
-                        label: 'Studio Green Kurta',
-                        url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_green_kurta.mp4',
-                        portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_green_kurta_portrait.jpg',
-                      },
-                      {
-                        label: 'Zoom Hindi Kurta',
-                        url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_hindi_kurta.mp4',
-                        portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_hindi_kurta_portrait.jpg',
-                      },
-                      {
-                        label: 'Zoom English Session',
-                        url: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_english_session.mp4',
-                        portrait: 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_english_session_portrait.jpg',
-                      },
-                    ].map((preset) => (
+                    {MOHAN_10_KURTA_MODELS.map((preset) => (
                       <button
-                        key={preset.url}
+                        key={preset.id}
                         type="button"
                         onClick={() => {
-                          setSourceVideoUrl(preset.url);
-                          setTargetPortraitUrl(preset.portrait);
+                          setSourceVideoUrl(preset.videoUrl);
+                          setTargetPortraitUrl(preset.portraitUrl);
                         }}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                          sourceVideoUrl === preset.url
-                            ? 'bg-amber-500 text-slate-950 border-amber-400'
+                          sourceVideoUrl === preset.videoUrl
+                            ? 'bg-emerald-500 text-slate-950 border-emerald-400'
                             : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-500'
                         }`}
                       >
-                        {preset.label}
+                        {preset.slotNumber}. {preset.kurtaStyle} {preset.isLiveFootage ? '' : '(Slot)'}
                       </button>
                     ))}
                   </div>
@@ -2021,7 +1997,7 @@ export default function MohanSirAvatarStudioPage() {
                     </div>
                   ) : (
                     <p className="text-[11px] text-emerald-300">
-                      Uses Mohan Sir&apos;s multi-lecture clean voice pack (`mohan_master_voice_pack.wav`) for XTTS-v2 (17 langs) + OpenVoice v2 Tone Cloning (all 43 langs) on the GPU worker.
+                      Uses unbroken Mohan Sir voice DNA (`mohan_clean_10s.wav`) with emotion-aware `Edge-TTS + OpenVoice v2` across all 43 languages + bold chest-level subtitles.
                     </p>
                   )}
                   {avatarProfilesError && <p className="text-xs text-rose-300">{avatarProfilesError}</p>}

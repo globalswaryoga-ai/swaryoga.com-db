@@ -10,8 +10,8 @@ import { ELEARNING_LANGUAGES } from '@/lib/elearningLanguages';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
-const DEFAULT_TWIN_VIDEO = 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_whiteboard_educator.mp4';
-const DEFAULT_MOHAN_VOICE = 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_pack.wav';
+const DEFAULT_TWIN_VIDEO = 'https://swaryogacrm.b-cdn.net/avatar-studio/halfbody-bank/halfbody_zoom_hindi_kurta.mp4';
+const DEFAULT_MOHAN_VOICE = 'https://swaryogacrm.b-cdn.net/avatar-voices/mohan_clean_10s.wav';
 
 async function translateScriptForClone(script: string, targetLang: string, sourceLang = 'auto'): Promise<string> {
   const langObj = ELEARNING_LANGUAGES.find((l) => l.code.toLowerCase() === targetLang.toLowerCase());
@@ -20,13 +20,14 @@ async function translateScriptForClone(script: string, targetLang: string, sourc
   const systemPrompt = `You are a professional multilingual translator for Shri Mohan Kalburgi's Swar Yoga lectures.
 Translate the script faithfully into fluent, spoken ${langLabel} ready for Mohan Sir's cloned voice video.
 Keep sacred yogic terms intact (Swar Yoga, Ida Nadi, Pingala Nadi, Sushumna Nadi, Prana, Chakra).
+Preserve any delivery emotion & pause tags ([SMILING], [CALM], [EMPHASIS], [HUMOROUS], [INSPIRATIONAL], [PAUSE: 1.5s], [smile], [pause:1.5s]) before their corresponding sentences.
 Output ONLY the translated spoken text without markdown fences or notes.`;
 
   try {
     const out = await generateAIText({
       systemPrompt,
-      message: script.slice(0, 8000),
-      maxOutputTokens: 3500,
+      message: script.slice(0, 20000),
+      maxOutputTokens: 4000,
       temperature: 0.25,
       providerOrder: ['OpenAI', 'Anthropic', 'Groq', 'Gemini'],
     });

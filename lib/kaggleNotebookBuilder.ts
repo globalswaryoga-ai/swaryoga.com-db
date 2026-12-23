@@ -155,7 +155,7 @@ export function buildKaggleWorkerNotebookJson(config: KaggleNotebookConfig): str
     'os.environ["LIVEPORTRAIT_DIR"] = "/kaggle/working/LivePortrait"',
     'os.environ["OPENVOICE_DIR"] = "/kaggle/working/OpenVoice"',
     'os.environ["GFPGAN_ONNX_PATH"] = "/kaggle/working/models/gfpgan_1.4.onnx"',
-    'os.environ["MOHAN_REF_VOICE_URL"] = "https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_pack.wav"',
+    'os.environ["MOHAN_REF_VOICE_URL"] = "https://swaryogacrm.b-cdn.net/avatar-voices/mohan_clean_10s.wav"',
     'os.environ["AVATAR_WORKER_ID"] = "kaggle-free-t4-worker"',
     'os.environ["COQUI_TOS_AGREED"] = "1"',
     'os.environ["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"',

@@ -97,6 +97,7 @@ def render_with_gpu_adapter(claim):
         "target_video_id": claim.get("targetVideoId", ""),
         "animate_portrait": bool(job.get("animatePortrait", False)),
         "use_voice_clone": job.get("audioSource") != "recorded",
+        "burn_subtitles": True,
         "output_requirement": {
             "format": "mp4",
             "storage": "Bunny CDN",

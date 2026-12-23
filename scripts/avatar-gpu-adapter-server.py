@@ -18,6 +18,7 @@ import http.server
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,7 +40,7 @@ GFPGAN_ONNX_PATH = os.environ.get("GFPGAN_ONNX_PATH") or "/kaggle/working/models
 SWAR_WORK_DIR = os.environ.get("SWAR_WORK_DIR") or ("/kaggle/working/.work" if os.path.isdir("/kaggle/working") else "/tmp")
 DEFAULT_REF_VOICE_URL = os.environ.get(
     "MOHAN_REF_VOICE_URL",
-    "https://swaryogacrm.b-cdn.net/avatar-voices/mohan_master_voice_pack.wav",
+    "https://swaryogacrm.b-cdn.net/avatar-voices/mohan_clean_10s.wav",
 )
 
 XTTS_LANG_MAP = {
@@ -182,12 +183,29 @@ def translate_text(text: str, target_lang: str, mode: str = "strict_exact") -> s
         return (data.get("translatedScript") or data.get("translatedText") or data.get("result") or text).strip()
 
 
-def synthesize_voice_segment(text: str, lang: str, ref_wav_path: str, out_wav_path: str, isolate_process: bool = False):
+def get_vram_gb() -> float:
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return round(torch.cuda.get_device_properties(0).total_memory / 1e9, 2)
+    except Exception:
+        pass
+    return 0.0
+
+
+def synthesize_voice_segment(
+    text: str,
+    lang: str,
+    ref_wav_path: str,
+    out_wav_path: str,
+    isolate_process: bool = False,
+    voice_engine_pref: str = "openvoice_edge",
+):
+    # Optional explicit XTTS-v2 path (only when requested; Edge-TTS + OpenVoice v2 is default for zero garbling across 43 langs)
     xtts_lang = XTTS_LANG_MAP.get(lang.lower())
-    if xtts_lang and os.path.isfile(ref_wav_path):
+    if voice_engine_pref == "xtts" and xtts_lang and os.path.isfile(ref_wav_path):
         try:
             if isolate_process:
-                # Run XTTS-v2 in a clean child process so 100% of its RAM/VRAM returns to OS before LivePortrait/Wav2Lip starts
                 env = os.environ.copy()
                 env["COQUI_TOS_AGREED"] = "1"
                 env["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
@@ -195,7 +213,6 @@ def synthesize_voice_segment(text: str, lang: str, ref_wav_path: str, out_wav_pa
                     "import os, torch\n"
                     "from TTS.api import TTS\n"
                     "device = 'cuda' if torch.cuda.is_available() else 'cpu'\n"
-                    "print('[GPU-Adapter] Child XTTS-v2 loading on', device, flush=True)\n"
                     "tts = TTS('tts_models/multilingual/multi-dataset/xtts_v2').to(device)\n"
                     "tts.tts_to_file(text=os.environ['SWAR_TTS_TEXT'], speaker_wav=os.environ['SWAR_TTS_REF'], language=os.environ['SWAR_TTS_LANG'], file_path=os.environ['SWAR_TTS_OUT'])\n"
                 )
@@ -206,51 +223,103 @@ def synthesize_voice_segment(text: str, lang: str, ref_wav_path: str, out_wav_pa
                 subprocess.run([sys.executable, "-u", "-c", xtts_code], env=env, check=True, timeout=600)
                 return "xtts_v2_clone"
             tts = get_xtts_model()
-            tts.tts_to_file(
-                text=text,
-                speaker_wav=ref_wav_path,
-                language=xtts_lang,
-                file_path=out_wav_path,
-            )
+            tts.tts_to_file(text=text, speaker_wav=ref_wav_path, language=xtts_lang, file_path=out_wav_path)
             return "xtts_v2_clone"
         except Exception as exc:
-            print(f"[GPU-Adapter] XTTS fallback to Edge-TTS for {lang}: {exc}", flush=True)
+            print(f"[GPU-Adapter] XTTS fallback to Edge-TTS+OpenVoice for {lang}: {exc}", flush=True)
 
+    # Parse emotion tags ([pause:1.5s], [calm], [smiling], [emphasis], [inspirational]) -> crystal-clear Edge-TTS prosody
     voice = EDGE_VOICE_MAP.get(lang.lower(), "en-IN-PrabhatNeural")
-    mp3_tmp = out_wav_path + ".mp3"
-    subprocess.run(
-        ["edge-tts", "--voice", voice, "--text", text, "--write-media", mp3_tmp],
-        check=True,
-    )
+    seg_dir = Path(out_wav_path).parent / f"edge_segs_{int(time.time() * 1000)}"
+    seg_dir.mkdir(parents=True, exist_ok=True)
+    tokens = re.split(r"(\[[a-zA-Z0-9_:\s.]+\])", text)
+
+    rate = "+0%"
+    pitch = "+0Hz"
+    part_wavs = []
+    idx = 0
+    for tok in tokens:
+        t = tok.strip()
+        if not t:
+            continue
+        if t.startswith("[") and t.endswith("]"):
+            inner = t[1:-1].strip().lower()
+            pause_m = re.match(r"pause\s*[:\s]\s*([0-9.]+)", inner)
+            if pause_m:
+                sec = max(0.2, min(5.0, float(pause_m.group(1))))
+                sil_wav = str(seg_dir / f"p_{idx:04d}.wav")
+                subprocess.run(
+                    ["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", f"{sec:.2f}", sil_wav],
+                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                part_wavs.append(sil_wav)
+                idx += 1
+            elif any(k in inner for k in ("calm", "meditative", "peaceful", "slow", "spiritual")):
+                rate, pitch = "-8%", "-2Hz"
+            elif any(k in inner for k in ("emphasis", "excited", "inspirational", "laugh", "humorous")):
+                rate, pitch = "+6%", "+2Hz"
+            elif any(k in inner for k in ("smile", "smiling", "warm", "friendly", "welcoming")):
+                rate, pitch = "+2%", "+1Hz"
+            else:
+                rate, pitch = "+0%", "+0Hz"
+            continue
+
+        clean_spoken = re.sub(r"\s+", " ", t).strip()
+        if not clean_spoken:
+            continue
+        mp3_tmp = str(seg_dir / f"s_{idx:04d}.mp3")
+        wav_tmp = str(seg_dir / f"s_{idx:04d}.wav")
+        subprocess.run(
+            ["edge-tts", "--voice", voice, f"--rate={rate}", f"--pitch={pitch}", "--text", clean_spoken, "--write-media", mp3_tmp],
+            check=True,
+        )
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", mp3_tmp, "-ar", "24000", "-ac", "1", wav_tmp],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        part_wavs.append(wav_tmp)
+        idx += 1
+
     edge_wav = out_wav_path + ".edge.wav"
-    subprocess.run(
-        ["ffmpeg", "-y", "-i", mp3_tmp, "-ar", "24000", "-ac", "1", edge_wav],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    # Apply OpenVoice v2 ToneColorConverter when available so non-XTTS languages (Marathi/Gujarati/Kannada/etc.) keep Mohan Sir's voice timbre
+    if not part_wavs:
+        subprocess.run(["edge-tts", "--voice", voice, "--text", text[:3000], "--write-media", edge_wav + ".mp3"], check=True)
+        subprocess.run(["ffmpeg", "-y", "-i", edge_wav + ".mp3", "-ar", "24000", "-ac", "1", edge_wav], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif len(part_wavs) == 1:
+        shutil.copy2(part_wavs[0], edge_wav)
+    else:
+        clist = seg_dir / "concat.txt"
+        clist.write_text("\n".join(f"file '{p}'" for p in part_wavs), encoding="utf-8")
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(clist), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", edge_wav],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    shutil.rmtree(seg_dir, ignore_errors=True)
+
+    # Apply OpenVoice v2 ToneColorConverter in isolated child process -> converts ALL 43 langs cleanly into Mohan Sir voice
     ov_ckpt = os.path.join(OPENVOICE_DIR, "checkpoints_v2", "converter")
     if os.path.isdir(ov_ckpt) and os.path.isfile(ref_wav_path):
         try:
-            import torch
-            if OPENVOICE_DIR not in sys.path:
-                sys.path.insert(0, OPENVOICE_DIR)
-            from openvoice.api import ToneColorConverter
-            from openvoice import se_extractor
-            device = "cuda:0" if torch.cuda.is_available() else "cpu"
-            converter = ToneColorConverter(os.path.join(ov_ckpt, "config.json"), device=device)
-            converter.load_ckpt(os.path.join(ov_ckpt, "checkpoint.pth"))
-            src_se, _ = se_extractor.get_se(edge_wav, converter, vad=True)
-            tgt_se, _ = se_extractor.get_se(ref_wav_path, converter, vad=True)
-            converter.convert(
-                audio_src_path=edge_wav,
-                src_se=src_se,
-                tgt_se=tgt_se,
-                output_path=out_wav_path,
-                message="@SwarYoga",
+            ov_code = (
+                "import os, sys, torch\n"
+                "sys.path.insert(0, os.environ['OPENVOICE_DIR'])\n"
+                "from openvoice.api import ToneColorConverter\n"
+                "from openvoice import se_extractor\n"
+                "device = 'cuda:0' if torch.cuda.is_available() else 'cpu'\n"
+                "ov_ckpt = os.path.join(os.environ['OPENVOICE_DIR'], 'checkpoints_v2', 'converter')\n"
+                "conv = ToneColorConverter(os.path.join(ov_ckpt, 'config.json'), device=device)\n"
+                "conv.load_ckpt(os.path.join(ov_ckpt, 'checkpoint.pth'))\n"
+                "src_se, _ = se_extractor.get_se(os.environ['OV_SRC'], conv, vad=True)\n"
+                "tgt_se, _ = se_extractor.get_se(os.environ['OV_REF'], conv, vad=True)\n"
+                "conv.convert(audio_src_path=os.environ['OV_SRC'], src_se=src_se, tgt_se=tgt_se, output_path=os.environ['OV_OUT'], message='@SwarYoga')\n"
             )
-            return "openvoice_v2_clone"
+            env = os.environ.copy()
+            env["OPENVOICE_DIR"] = OPENVOICE_DIR
+            env["OV_SRC"] = edge_wav
+            env["OV_REF"] = ref_wav_path
+            env["OV_OUT"] = out_wav_path
+            subprocess.run([sys.executable, "-u", "-c", ov_code], env=env, check=True, timeout=600)
+            if os.path.isfile(out_wav_path):
+                return "openvoice_v2_clone"
         except Exception as exc:
             print(f"[GPU-Adapter] OpenVoice v2 fallback to raw Edge-TTS for {lang}: {exc}", flush=True)
     shutil.copy2(edge_wav, out_wav_path)
@@ -406,44 +475,67 @@ def render_lipsync_video(work_dir: Path, source_video_path: str, audio_wav_path:
         except Exception as exc:
             print(f"[GPU-Adapter] MuseTalk fallback to Wav2Lip/ffmpeg: {exc}", flush=True)
 
-    # 2) Wav2Lip GAN Lip-Sync (pure PyTorch, works cleanly on PyTorch 2.11 + T4 without mmcv)
+    # 2) Wav2Lip GAN Lip-Sync (chunked every 60s so 10-minute renders never OOM; native 1080p resize_factor=1 on RTX 4090/5090 >=20GB VRAM)
     wav2lip_infer = os.path.join(WAV2LIP_DIR, "inference.py")
     wav2lip_ckpt = os.path.join(WAV2LIP_DIR, "checkpoints", "wav2lip_gan.pth")
     if os.path.isfile(wav2lip_infer) and os.path.isfile(wav2lip_ckpt):
-        w2l_raw = str(work_dir / f"{job_id}_w2l.mp4")
-        print(f"[GPU-Adapter] Wav2Lip GAN inference starting on {base_video_for_lipsync}...", flush=True)
+        vram_gb = get_vram_gb()
+        resize_factor = "1" if vram_gb >= 20.0 else "2"
+        det_batch = "8" if vram_gb >= 20.0 else "4"
+        chunk_dir = work_dir / f"w2l_chunks_{job_id}"
+        chunk_dir.mkdir(parents=True, exist_ok=True)
+        print(f"[GPU-Adapter] Wav2Lip GAN chunked inference starting (VRAM={vram_gb}GB, resize_factor={resize_factor})...", flush=True)
         try:
             subprocess.run(
                 [
-                    "python3", "-u", wav2lip_infer,
-                    "--checkpoint_path", wav2lip_ckpt,
-                    "--face", base_video_for_lipsync,
-                    "--audio", audio_wav_path,
-                    "--outfile", w2l_raw,
-                    "--pads", "0", "10", "0", "0",
-                    "--resize_factor", "2",
-                    "--face_det_batch_size", "4",
-                    "--wav2lip_batch_size", "64",
+                    "ffmpeg", "-y", "-i", audio_wav_path,
+                    "-f", "segment", "-segment_time", "60", "-c", "copy",
+                    str(chunk_dir / "aud_%03d.wav"),
                 ],
-                cwd=WAV2LIP_DIR,
-                check=True,
-                timeout=1800,
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
-            if os.path.isfile(w2l_raw):
+            aud_chunks = sorted(glob.glob(str(chunk_dir / "aud_*.wav")))
+            mp4_chunks = []
+            for idx, ach in enumerate(aud_chunks):
+                w2l_raw = str(chunk_dir / f"raw_{idx:03d}.mp4")
+                w2l_enc = str(chunk_dir / f"enc_{idx:03d}.mp4")
+                subprocess.run(
+                    [
+                        "python3", "-u", wav2lip_infer,
+                        "--checkpoint_path", wav2lip_ckpt,
+                        "--face", base_video_for_lipsync,
+                        "--audio", ach,
+                        "--outfile", w2l_raw,
+                        "--pads", "0", "10", "0", "0",
+                        "--resize_factor", resize_factor,
+                        "--face_det_batch_size", det_batch,
+                        "--wav2lip_batch_size", "64",
+                    ],
+                    cwd=WAV2LIP_DIR,
+                    check=True,
+                    timeout=1800,
+                )
                 subprocess.run(
                     [
                         "ffmpeg", "-y", "-i", w2l_raw,
                         "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                        "-c:a", "aac", "-b:a", "192k",
-                        "-movflags", "+faststart",
-                        output_mp4,
+                        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+                        w2l_enc,
                     ],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 )
-                engines_used.append("wav2lip_gan")
-                return output_mp4, "+".join(engines_used)
+                mp4_chunks.append(w2l_enc)
+            if len(mp4_chunks) == 1:
+                shutil.copy2(mp4_chunks[0], output_mp4)
+            else:
+                clist = chunk_dir / "mp4_concat.txt"
+                clist.write_text("\n".join(f"file '{p}'" for p in mp4_chunks), encoding="utf-8")
+                subprocess.run(
+                    ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(clist), "-c", "copy", "-movflags", "+faststart", output_mp4],
+                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+            engines_used.append(f"wav2lip_gan_rf{resize_factor}")
+            return output_mp4, "+".join(engines_used)
         except Exception as exc:
             print(f"[GPU-Adapter] Wav2Lip fallback to ffmpeg mux: {exc}", flush=True)
 
@@ -467,6 +559,53 @@ def render_lipsync_video(work_dir: Path, source_video_path: str, audio_wav_path:
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     engines_used.append("ffmpeg_audio_dub")
     return output_mp4, "+".join(engines_used)
+
+
+def burn_bold_subtitles(work_dir: Path, input_mp4: str, audio_wav: str, job_id: str) -> str:
+    """Transcribe rendered audio via Faster-Whisper in an isolated subprocess and burn crisp bold chest-level subtitles."""
+    if importlib.util.find_spec("faster_whisper") is None:
+        return input_mp4
+    srt_path = str(work_dir / f"{job_id}.srt")
+    sub_code = (
+        "import os, torch\n"
+        "from faster_whisper import WhisperModel\n"
+        "dev = 'cuda' if torch.cuda.is_available() else 'cpu'\n"
+        "ctype = 'float16' if dev == 'cuda' else 'int8'\n"
+        "model = WhisperModel('base', device=dev, compute_type=ctype)\n"
+        "segs, _ = model.transcribe(os.environ['SUB_WAV'], vad_filter=True)\n"
+        "def fmt(t):\n"
+        "    h = int(t // 3600); m = int((t % 3600) // 60); s = int(t % 60); ms = int((t % 1) * 1000)\n"
+        "    return f'{h:02d}:{m:02d}:{s:02d},{ms:03d}'\n"
+        "lines = []\n"
+        "for i, seg in enumerate(segs, 1):\n"
+        "    txt = (seg.text or '').strip()\n"
+        "    if txt:\n"
+        "        lines.append(f'{i}\\n{fmt(seg.start)} --> {fmt(seg.end)}\\n{txt}\\n')\n"
+        "open(os.environ['SUB_SRT'], 'w', encoding='utf-8').write('\\n'.join(lines))\n"
+    )
+    try:
+        env = os.environ.copy()
+        env["SUB_WAV"] = audio_wav
+        env["SUB_SRT"] = srt_path
+        subprocess.run([sys.executable, "-u", "-c", sub_code], env=env, check=True, timeout=600)
+        if not os.path.isfile(srt_path) or os.path.getsize(srt_path) == 0:
+            return input_mp4
+        subbed_mp4 = str(work_dir / f"{job_id}_subbed.mp4")
+        escaped_srt = srt_path.replace("\\", "/").replace(":", "\\:")
+        style = "FontName=DejaVu Sans,FontSize=20,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,MarginV=34"
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", input_mp4,
+                "-vf", f"subtitles='{escaped_srt}':force_style='{style}'",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart",
+                subbed_mp4,
+            ],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        return subbed_mp4 if os.path.isfile(subbed_mp4) else input_mp4
+    except Exception as exc:
+        print(f"[GPU-Adapter] Subtitle burn skipped: {exc}", flush=True)
+        return input_mp4
 
 
 def upload_mp4_to_bunny(local_mp4_path: str, job_id: str) -> str:
@@ -563,6 +702,8 @@ class GPUAdapterHandler(http.server.BaseHTTPRequestHandler):
             else:
                 download_file(source_video_url, source_vid_local)
 
+            voice_engine_pref = str(payload.get("voice_engine") or "openvoice_edge").strip()
+            burn_subs = bool(payload.get("burn_subtitles", True))
             voice_engine = "prebuilt_audio"
             audio_wav = str(work_dir / "audio_24k.wav")
 
@@ -584,12 +725,12 @@ class GPUAdapterHandler(http.server.BaseHTTPRequestHandler):
                 ref_wav = str(work_dir / "ref_voice.wav")
                 download_file(ref_voice_url, ref_dl)
                 subprocess.run(
-                    ["ffmpeg", "-y", "-i", ref_dl, "-ar", "22050", "-ac", "1", "-t", "45", ref_wav],
+                    ["ffmpeg", "-y", "-i", ref_dl, "-ar", "22050", "-ac", "1", "-t", "20", ref_wav],
                     check=True,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
-                voice_engine = synthesize_voice_segment(script, language, ref_wav, audio_wav, isolate_process=True)
+                voice_engine = synthesize_voice_segment(script, language, ref_wav, audio_wav, isolate_process=True, voice_engine_pref=voice_engine_pref)
             elif audio_url:
                 audio_dl = str(work_dir / "audio_raw")
                 download_file(audio_url, audio_dl)
@@ -600,7 +741,7 @@ class GPUAdapterHandler(http.server.BaseHTTPRequestHandler):
                     stderr=subprocess.DEVNULL,
                 )
             elif script:
-                voice_engine = synthesize_voice_segment(script, language, "", audio_wav)
+                voice_engine = synthesize_voice_segment(script, language, "", audio_wav, voice_engine_pref=voice_engine_pref)
             else:
                 raise RuntimeError("Either audio_url, script, or dub_mode=dub_class is required.")
 
@@ -618,6 +759,8 @@ class GPUAdapterHandler(http.server.BaseHTTPRequestHandler):
                 source_image_path=source_img_local,
                 animate_portrait=animate_portrait,
             )
+            if burn_subs:
+                final_mp4 = burn_bold_subtitles(work_dir, final_mp4, audio_wav, job_id)
             print(f"[GPU-Adapter] Stage 4 uploading {final_mp4} ({render_engine}) to Bunny CDN", flush=True)
             duration_seconds = round(get_media_duration(final_mp4), 2)
             bunny_url = upload_mp4_to_bunny(final_mp4, job_id)
