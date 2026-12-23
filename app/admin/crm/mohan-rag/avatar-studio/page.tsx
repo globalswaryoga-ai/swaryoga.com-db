@@ -857,9 +857,9 @@ export default function MohanSirAvatarStudioPage() {
       )}
 
       {/* FIXED PERMANENT STUDIO HEADER & TAB NAVIGATION (STAYS PINNED WHILE SCROLLING) */}
-      <div className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 shadow-xl">
+      <div className="sticky top-0 z-30 bg-slate-900 border-b border-slate-800 shadow-xl" style={{ backgroundColor: '#0f172a' }}>
         {/* Top Studio Header */}
-        <header className="px-6 py-2.5 border-b border-slate-800/80 flex items-center justify-between">
+        <div role="banner" style={{ backgroundColor: '#0f172a' }} className="px-6 py-3 bg-slate-900 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-4">
             <Link
               href="/admin/crm/e-learning/creation-hub"
@@ -914,10 +914,10 @@ export default function MohanSirAvatarStudioPage() {
               Video Library ({libraryVideos.length})
             </button>
           </div>
-        </header>
+        </div>
 
         {/* Main Studio Navigation Tabs */}
-        <nav className="px-6 py-2.5 overflow-x-auto flex items-center gap-2.5 text-xs font-bold scrollbar-thin bg-slate-950/90 border-t border-slate-800">
+        <nav style={{ backgroundColor: '#020617' }} className="px-6 py-2.5 overflow-x-auto flex items-center gap-2.5 text-xs font-bold scrollbar-thin bg-slate-950 border-t border-slate-800">
           {[
             { id: 'dashboard', label: '1. Dashboard', icon: Layers },
             { id: 'anchor', label: '2. Master Anchor Videos', icon: Video },
@@ -963,7 +963,7 @@ export default function MohanSirAvatarStudioPage() {
                     TWINS LIBRARY ({avatarProfiles.length})
                   </h2>
                   <p className="mt-2 max-w-3xl text-xs leading-relaxed text-slate-400">
-                    Saved, consent-verified avatar identity profiles you can select for a render request. These are reusable profile records, not trained or validated AI twins; video generation is unavailable until a GPU renderer is connected.
+                    Saved, consent-verified avatar identity profiles ready for rendering. Select a profile and switch to Render Studio (10 Models) to queue Kaggle or Hostinger RTX 4090 renders.
                   </p>
                 </div>
                 <button
@@ -1001,6 +1001,9 @@ export default function MohanSirAvatarStudioPage() {
                             <img
                               src={profile.frontal_face_url}
                               alt={`${profile.name} saved avatar profile`}
+                              onError={(e) => {
+                                e.currentTarget.src = MOHAN_10_KURTA_MODELS[4].portraitUrl;
+                              }}
                               className="h-20 w-20 shrink-0 rounded-lg border border-slate-700 bg-slate-800 object-cover"
                             />
                           ) : (
