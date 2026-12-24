@@ -739,11 +739,11 @@ export default function VisionBoardAndActionPlan({
               {/* Vision Cover Image Upload */}
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-dashed border-slate-300 flex flex-col sm:flex-row items-start sm:items-center gap-4">
                 {vImageUrl ? (
-                  <div className="relative w-full sm:w-36 h-24 rounded-xl overflow-hidden border border-slate-200 shrink-0 bg-white">
+                  <div className="relative aspect-video w-full sm:w-48 rounded-xl overflow-hidden border border-slate-200 shrink-0 bg-slate-900">
                     <img
                       src={vImageUrl}
                       alt="Vision preview"
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-contain"
                     />
                     <button
                       type="button"
@@ -842,22 +842,16 @@ export default function VisionBoardAndActionPlan({
                 >
                   <div>
                     {v.data?.imageUrl ? (
-                      <div className="relative h-44 w-full bg-slate-100">
+                      <div className="relative aspect-video w-full bg-slate-900 overflow-hidden">
                         <img
                           src={v.data.imageUrl}
                           alt={v.title}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-contain"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
                         <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
                           <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold shadow-sm">
                             {v.category || 'Vision'}
                           </span>
-                        </div>
-                        <div className="absolute bottom-3 left-3 right-3 text-white">
-                          <h3 className="text-base sm:text-lg font-extrabold leading-snug !text-white">
-                            {v.title}
-                          </h3>
                         </div>
                       </div>
                     ) : (
@@ -875,6 +869,11 @@ export default function VisionBoardAndActionPlan({
                     )}
 
                     <div className="p-4 sm:p-5 space-y-3">
+                      {v.data?.imageUrl && (
+                        <h3 className="text-base sm:text-lg font-extrabold leading-snug text-slate-900">
+                          {v.title}
+                        </h3>
+                      )}
                       <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-600">
                         {(v.data?.startDate || v.data?.targetDate) && (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">
