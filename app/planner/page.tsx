@@ -762,15 +762,21 @@ export default function StandaloneLifePlannerApp() {
             type="button"
             onClick={() => handleTaskAction(t, t.status === 'completed' ? 'reopen' : 'complete')}
             style={{
+              width: '24px',
+              height: '24px',
+              minWidth: '24px',
+              minHeight: '24px',
+              padding: 0,
+              borderRadius: '6px',
               border: t.status === 'completed' ? '2px solid #059669' : '2px solid #0f766e',
-              backgroundColor: t.status === 'completed' ? '#059669' : '#ffffff',
-              color: '#ffffff',
+              backgroundColor: t.status === 'completed' ? '#059669' : '#f0fdfa',
+              color: t.status === 'completed' ? '#ffffff' : 'rgba(15, 118, 110, 0.38)',
             }}
-            className="mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition shadow-xs"
+            className="mt-0.5 flex items-center justify-center shrink-0 cursor-pointer transition shadow-xs"
             aria-label={t.status === 'completed' ? 'Mark task incomplete' : 'Mark task complete'}
             title={t.status === 'completed' ? 'Reopen' : 'Mark Done'}
           >
-            {t.status === 'completed' && <Check className="w-4 h-4 stroke-[3]" />}
+            <Check className="w-4 h-4 stroke-[3]" />
           </button>
 
           <div className="space-y-1.5 min-w-0 flex-1">
@@ -1254,15 +1260,21 @@ export default function StandaloneLifePlannerApp() {
                           })
                         }
                         style={{
+                          width: '24px',
+                          height: '24px',
+                          minWidth: '24px',
+                          minHeight: '24px',
+                          padding: 0,
+                          borderRadius: '6px',
                           border: '2px solid #ffffff',
-                          backgroundColor: wordDone ? '#10b981' : 'rgba(255,255,255,0.12)',
-                          color: '#ffffff',
+                          backgroundColor: wordDone ? '#10b981' : 'rgba(255,255,255,0.15)',
+                          color: wordDone ? '#ffffff' : 'rgba(255,255,255,0.45)',
                         }}
-                        className="mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition"
+                        className="mt-0.5 flex items-center justify-center shrink-0 cursor-pointer transition"
                         aria-label={wordDone ? 'Reopen Power Word' : 'Complete Power Word'}
                         title={wordDone ? 'Mark Pending' : 'Mark Done'}
                       >
-                        {wordDone && <Check className="w-4 h-4 stroke-[3]" />}
+                        <Check className="w-4 h-4 stroke-[3]" />
                       </button>
                       <div className="min-w-0 flex-1">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-amber-200 flex items-center gap-1">

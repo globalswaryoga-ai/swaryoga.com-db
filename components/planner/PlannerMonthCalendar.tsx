@@ -803,11 +803,21 @@ export default function PlannerMonthCalendar({
                       <button
                         type="button"
                         onClick={() => onTaskAction(item.rawTask!, item.done ? 'reopen' : 'complete')}
-                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 cursor-pointer ${
-                          item.done ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-400 bg-white'
-                        }`}
+                        style={{
+                          width: '24px',
+                          height: '24px',
+                          minWidth: '24px',
+                          minHeight: '24px',
+                          padding: 0,
+                          borderRadius: '6px',
+                          border: item.done ? '2px solid #059669' : '2px solid #0f766e',
+                          backgroundColor: item.done ? '#059669' : '#f0fdfa',
+                          color: item.done ? '#ffffff' : 'rgba(15, 118, 110, 0.38)',
+                        }}
+                        className="flex items-center justify-center shrink-0 cursor-pointer transition"
+                        aria-label={item.done ? 'Reopen task' : 'Complete task'}
                       >
-                        {item.done && <Check className="w-3 h-3 stroke-[3]" />}
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
                       </button>
                     ) : (
                       <div
