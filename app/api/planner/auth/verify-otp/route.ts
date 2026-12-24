@@ -7,6 +7,7 @@ import {
   verifyStandaloneOtpRecord,
 } from '@/lib/bunnyStandalonePlannerRepo';
 import { generatePlannerToken } from '@/lib/plannerAuth';
+import { isPlayReviewCredentials, PLAY_REVIEW_OTP } from '@/lib/plannerReviewDemo';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const verified = await verifyStandaloneOtpRecord({ email, phone, otp });
+    let verified: { ok: boolean; reason?: string };
+    if (isPlayReviewCredentials(email, phone)) {
+      verified =
+        otp === PLAY_REVIEW_OTP
+          ? { ok: true }
+          : { ok: false, reason: 'Invalid or expired OTP.' };
+    } else {
+      verified = await verifyStandaloneOtpRecord({ email, phone, otp });
+    }
     if (!verified.ok) {
       return NextResponse.json(
         { success: false, error: verified.reason || 'Invalid or expired OTP.' },
@@ -33,7 +42,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { user, isNew } = await upsertStandaloneUserOnLogin({ email, phone, name });
+    const { user, isNew } = await upsertStandaloneUserOnLogin({
+      email,
+      phone,
+      name: isPlayReviewCredentials(email, phone) ? name || 'Play Reviewer' : name,
+    });
 
     // On first login, import any pre-existing Swar Yoga Life Planner items for this email (non-blocking if empty)
     if (isNew) {

@@ -7,6 +7,7 @@ import {
   normalizePlannerPhone,
 } from '@/lib/bunnyStandalonePlannerRepo';
 import { sendSameOtpEmailAndWhatsApp } from '@/lib/plannerNotifications';
+import { isPlayReviewCredentials } from '@/lib/plannerReviewDemo';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +30,15 @@ export async function POST(req: NextRequest) {
         { success: false, error: 'Please enter a valid 10-digit mobile number (with optional country code).' },
         { status: 400 }
       );
+    }
+
+    if (isPlayReviewCredentials(email, phone)) {
+      return NextResponse.json({
+        success: true,
+        emailSent: true,
+        whatsappSent: true,
+        message: 'Google Play review demo OTP ready. Enter your 6-digit review code.',
+      });
     }
 
     const rate = await checkOtpSendAllowed(email, phone);

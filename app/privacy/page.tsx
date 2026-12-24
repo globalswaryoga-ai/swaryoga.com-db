@@ -100,8 +100,47 @@ export default function PrivacyPage() {
                   </p>
                 </div>
 
+                <div id="account-deletion">
+                  <h2 className="text-xl font-semibold text-gray-900">10. Life Planner App — Account &amp; Data Deletion</h2>
+                  <p className="mt-2">
+                    This section applies to the standalone <strong>Life Planner</strong> app (package{' '}
+                    <code>com.swaryoga.lifeplanner</code>, web app at <code>https://planner.swaryoga.com</code>)
+                    operated by <strong>Swar Yoga (UPAMNYU INTERNATIONAL EDUCATION PRIVATE LIMITED)</strong>.
+                  </p>
+                  <ul className="mt-2 list-disc pl-6 space-y-2">
+                    <li>
+                      <strong>How to request account or data deletion:</strong> Email{' '}
+                      <a className="text-primary-700 font-semibold hover:underline" href="mailto:mohan@swaryoga.com">
+                        mohan@swaryoga.com
+                      </a>{' '}
+                      or{' '}
+                      <a className="text-primary-700 font-semibold hover:underline" href="mailto:swarsakhi9@gmail.com">
+                        swarsakhi9@gmail.com
+                      </a>
+                      , or submit a request via{' '}
+                      <a className="text-primary-700 font-semibold hover:underline" href="/contact">
+                        https://swaryoga.com/contact
+                      </a>{' '}
+                      with the subject &quot;Delete My Life Planner Account&quot; and your registered Email ID and
+                      Mobile Number. Users can also delete individual tasks, visions, action plans, commitments, contacts,
+                      and accounting records directly inside the app at any time.
+                    </li>
+                    <li>
+                      <strong>Data deleted:</strong> Your Life Planner user profile (name, email, phone number), custom
+                      categories, tasks, reminders, visions, action plans, milestones, Power Words commitments, Diamond
+                      People directory entries, and Accounts Book entries.
+                    </li>
+                    <li>
+                      <strong>Retention period:</strong> Confirmed account deletion requests are completed permanently
+                      within 7 business days. Temporary OTP verification codes expire automatically within 15 minutes.
+                      Records required strictly for statutory tax or legal compliance may be retained only as required by
+                      applicable law.
+                    </li>
+                  </ul>
+                </div>
+
                 <div>
-                  <h2 className="text-xl font-semibold text-gray-900">10. Contact</h2>
+                  <h2 className="text-xl font-semibold text-gray-900">11. Contact</h2>
                   <p className="mt-2">
                     For privacy-related questions, email{' '}
                     <a className="text-primary-700 font-semibold hover:underline" href="mailto:mohan@swaryoga.com">
