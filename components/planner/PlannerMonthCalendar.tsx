@@ -277,7 +277,7 @@ export default function PlannerMonthCalendar({
             id: `e_${it.id}`,
             layer: 'event',
             title: it.title,
-            subtitle: `${it.data?.subtype || 'event'}${it.data?.endDate ? ` → ${it.data.endDate}` : ''}`,
+            subtitle: `${it.data?.subtype || 'event'}${it.data?.startTime ? ` • ${it.data.startTime}` : ''}${it.data?.endTime ? `–${it.data.endTime}` : ''}${it.data?.endDate ? ` → ${it.data.endDate}` : ''}`,
           });
         }
       } else if (it.itemType === 'action_plan') {

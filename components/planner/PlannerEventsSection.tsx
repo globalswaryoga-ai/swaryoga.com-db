@@ -8,6 +8,7 @@ import {
   Calendar,
   CalendarDays,
   CheckSquare,
+  Clock,
   Edit3,
   ImagePlus,
   Loader2,
@@ -96,7 +97,9 @@ export default function PlannerEventsSection({
   const [evCategory, setEvCategory] = useState('Event');
   const [title, setTitle] = useState('');
   const [startDate, setStartDate] = useState(getTodayStr());
+  const [startTime, setStartTime] = useState('10:00');
   const [endDate, setEndDate] = useState('');
+  const [endTime, setEndTime] = useState('');
   const [notes, setNotes] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -125,18 +128,20 @@ export default function PlannerEventsSection({
     setEvCategory(eventCategoryChoices[0] || 'Event');
     setTitle('');
     setStartDate(d);
+    setStartTime('10:00');
     setEndDate('');
+    setEndTime('');
     setNotes('');
     setImageUrl('');
     setUploadError('');
     setShowTodos(false);
     setTodoDraftTitle('');
     setTodoDraftDate(d);
-    setTodoDraftTime('11:00');
+    setTodoDraftTime('10:00');
     setPendingTodos([]);
     setShowReminder(false);
     setRemDate(d);
-    setRemTime('11:00');
+    setRemTime('10:00');
     setRemFreq('once');
     setRemWhatsapp(true);
     setModalOpen(true);
@@ -157,18 +162,20 @@ export default function PlannerEventsSection({
     setEvCategory(evt.category || eventCategoryChoices[0] || SUBTYPE_META[st].label);
     setTitle(evt.title);
     setStartDate(sd);
+    setStartTime(evt.data?.startTime || '');
     setEndDate(evt.data?.endDate || '');
+    setEndTime(evt.data?.endTime || '');
     setNotes(evt.data?.notes || '');
     setImageUrl(evt.data?.imageUrl || '');
     setUploadError('');
     setShowTodos(false);
     setTodoDraftTitle('');
     setTodoDraftDate(sd);
-    setTodoDraftTime('11:00');
+    setTodoDraftTime(evt.data?.startTime || '10:00');
     setPendingTodos([]);
     setShowReminder(false);
     setRemDate(sd);
-    setRemTime('11:00');
+    setRemTime(evt.data?.startTime || '10:00');
     setRemFreq('once');
     setRemWhatsapp(true);
     setModalOpen(true);
@@ -230,7 +237,9 @@ export default function PlannerEventsSection({
         data: {
           subtype,
           startDate,
+          startTime: startTime.trim() || undefined,
           endDate: endDate.trim() || undefined,
+          endTime: endTime.trim() || undefined,
           notes: notes.trim(),
           imageUrl: imageUrl.trim() || undefined,
         },
@@ -264,7 +273,7 @@ export default function PlannerEventsSection({
           notes: `${eventTag} Event reminder`,
           priority: 'high',
           dueDate: remDate || startDate,
-          dueTime: remTime || '11:00',
+          dueTime: remTime || startTime || '10:00',
           repeatType: remFreq,
           alertMode: 'both',
           ringtone: 'classic_bell',
@@ -445,6 +454,7 @@ export default function PlannerEventsSection({
                       </span>
                       <span className="text-[11px] font-bold bg-white/15 px-2 py-0.5 rounded-full">
                         {ev.data?.startDate}
+                        {ev.data?.startTime ? ` • ${ev.data.startTime}` : ''}
                       </span>
                     </div>
                   )}
@@ -464,6 +474,13 @@ export default function PlannerEventsSection({
                         {ev.data?.startDate}
                         {ev.data?.endDate ? ` → ${ev.data.endDate}` : ''}
                       </span>
+                      {ev.data?.startTime && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">
+                          <Clock className="w-3.5 h-3.5 text-amber-700" />
+                          {ev.data.startTime}
+                          {ev.data?.endTime ? ` – ${ev.data.endTime}` : ''}
+                        </span>
+                      )}
                       {linkedCount > 0 && (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200">
                           <Bell className="w-3 h-3" /> {linkedCount} synced
@@ -593,11 +610,32 @@ export default function PlannerEventsSection({
                   />
                 </div>
                 <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Time (Start)</label>
+                  <input
+                    type="time"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">End Date (Optional)</label>
                   <input
                     type="date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">End Time (Optional)</label>
+                  <input
+                    type="time"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
                   />
                 </div>
