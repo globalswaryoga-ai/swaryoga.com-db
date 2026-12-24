@@ -6,6 +6,7 @@ export type PlannerPriority = 'low' | 'medium' | 'high';
 export type PlannerItemType = 'vision' | 'action_plan' | 'goal' | 'word' | 'diamond_person' | 'event';
 export type PlannerEventSubtype = 'meeting' | 'event' | 'birthday';
 export type PlannerPowerWordStatus = 'pending' | 'working_progress' | 'done';
+export type PlannerCategorySection = 'task' | 'vision' | 'word' | 'diamond' | 'event';
 
 export interface PlannerUser {
   id: string;
@@ -20,6 +21,7 @@ export interface PlannerUser {
 export interface PlannerCategory {
   id: string;
   userId: string;
+  section?: PlannerCategorySection;
   name: string;
   color: string;
   icon: string;

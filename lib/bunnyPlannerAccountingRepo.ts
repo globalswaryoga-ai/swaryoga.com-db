@@ -181,6 +181,11 @@ export async function ensureAccountingTables(): Promise<void> {
         updated_at TEXT NOT NULL
       )`,
       `CREATE INDEX IF NOT EXISTS idx_lp_acc_holdings_user ON lp_acc_holdings_sql(user_id, holding_type)`,
+
+      `CREATE TABLE IF NOT EXISTS lp_acc_seed_flags_sql (
+        user_id TEXT PRIMARY KEY,
+        seeded_at TEXT NOT NULL
+      )`,
     ];
 
     await bunnyBatch(stmts);
@@ -193,7 +198,11 @@ export async function ensureAccountingTables(): Promise<void> {
 }
 
 async function seedStarterDefaultsIfEmpty(userId: string): Promise<void> {
-  const [catCountRes, bankCountRes] = await Promise.all([
+  const [seedFlagRes, catCountRes, bankCountRes] = await Promise.all([
+    bunnyExecute({
+      sql: `SELECT user_id FROM lp_acc_seed_flags_sql WHERE user_id = ? LIMIT 1`,
+      args: [userId],
+    }),
     bunnyExecute({
       sql: `SELECT COUNT(*) AS cnt FROM lp_acc_categories_sql WHERE user_id = ?`,
       args: [userId],
@@ -206,8 +215,9 @@ async function seedStarterDefaultsIfEmpty(userId: string): Promise<void> {
 
   const now = new Date().toISOString();
   const stmts: InStatement[] = [];
+  const alreadySeeded = Boolean(seedFlagRes.rows?.[0]);
 
-  if (Number(catCountRes.rows?.[0]?.cnt || 0) === 0) {
+  if (!alreadySeeded && Number(catCountRes.rows?.[0]?.cnt || 0) === 0) {
     for (const c of DEFAULT_STARTER_CATEGORIES) {
       stmts.push({
         sql: `INSERT INTO lp_acc_categories_sql (id, user_id, kind, name, icon, color, created_at)
@@ -215,6 +225,12 @@ async function seedStarterDefaultsIfEmpty(userId: string): Promise<void> {
         args: [`lpcat_${crypto.randomUUID()}`, userId, c.kind, c.name, c.icon, c.color, now],
       });
     }
+  }
+  if (!alreadySeeded) {
+    stmts.push({
+      sql: `INSERT OR IGNORE INTO lp_acc_seed_flags_sql (user_id, seeded_at) VALUES (?, ?)`,
+      args: [userId, now],
+    });
   }
 
   if (Number(bankCountRes.rows?.[0]?.cnt || 0) === 0) {

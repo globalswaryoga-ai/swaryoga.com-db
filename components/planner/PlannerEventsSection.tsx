@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type {
   PlannerCategory,
+  PlannerCategorySection,
   PlannerEventSubtype,
   PlannerItem,
   PlannerItemType,
@@ -44,6 +45,7 @@ interface Props {
   onSaveTask: (
     payload: Partial<PlannerTask> & { title: string; dueDate: string; dueTime: string }
   ) => Promise<PlannerTask | null>;
+  onOpenCategoryManager?: (section: PlannerCategorySection) => void;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
@@ -74,8 +76,13 @@ export default function PlannerEventsSection({
   onSaveItem,
   onDeleteItem,
   onSaveTask,
+  onOpenCategoryManager,
 }: Props) {
   const events = useMemo(() => items.filter((i) => i.itemType === 'event'), [items]);
+  const eventCategoryChoices = useMemo(
+    () => categories.filter((c) => c.section === 'event').map((c) => c.name),
+    [categories]
+  );
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -86,6 +93,7 @@ export default function PlannerEventsSection({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [subtype, setSubtype] = useState<PlannerEventSubtype>('event');
+  const [evCategory, setEvCategory] = useState('Event');
   const [title, setTitle] = useState('');
   const [startDate, setStartDate] = useState(getTodayStr());
   const [endDate, setEndDate] = useState('');
@@ -114,6 +122,7 @@ export default function PlannerEventsSection({
     const d = dateOverride || prefillDate || getTodayStr();
     setEditingId(null);
     setSubtype('event');
+    setEvCategory(eventCategoryChoices[0] || 'Event');
     setTitle('');
     setStartDate(d);
     setEndDate('');
@@ -145,6 +154,7 @@ export default function PlannerEventsSection({
     const sd = evt.data?.startDate || getTodayStr();
     setEditingId(evt.id);
     setSubtype(st);
+    setEvCategory(evt.category || eventCategoryChoices[0] || SUBTYPE_META[st].label);
     setTitle(evt.title);
     setStartDate(sd);
     setEndDate(evt.data?.endDate || '');
@@ -216,7 +226,7 @@ export default function PlannerEventsSection({
         id: editingId || undefined,
         itemType: 'event',
         title: cleanTitle,
-        category: SUBTYPE_META[subtype].label,
+        category: evCategory.trim() || SUBTYPE_META[subtype].label,
         data: {
           subtype,
           startDate,
@@ -440,6 +450,13 @@ export default function PlannerEventsSection({
                   )}
 
                   <div className="p-4 space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {ev.category && ev.category !== meta.label && (
+                        <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">
+                          {ev.category}
+                        </span>
+                      )}
+                    </div>
                     <h3 className="text-base font-extrabold text-slate-900 leading-snug">{ev.title}</h3>
                     <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">
@@ -520,6 +537,36 @@ export default function PlannerEventsSection({
                     );
                   })}
                 </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-xs font-bold text-slate-700">Event Category</label>
+                  {onOpenCategoryManager && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenCategoryManager('event')}
+                      className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                    >
+                      + Add / Edit / Delete
+                    </button>
+                  )}
+                </div>
+                <select
+                  value={evCategory}
+                  onChange={(e) => setEvCategory(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  {eventCategoryChoices.length === 0 && <option value={SUBTYPE_META[subtype].label}>{SUBTYPE_META[subtype].label}</option>}
+                  {evCategory && !eventCategoryChoices.includes(evCategory) && (
+                    <option value={evCategory}>{evCategory}</option>
+                  )}
+                  {eventCategoryChoices.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>

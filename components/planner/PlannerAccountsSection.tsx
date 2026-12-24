@@ -43,6 +43,7 @@ import type {
 
 interface Props {
   token: string;
+  openMastersKey?: number;
   onShowToast?: (msg: string) => void;
   onCreateEmiReminder?: (payload: {
     title: string;
@@ -75,8 +76,19 @@ function getThisMonthStr(): string {
   return getTodayStr().slice(0, 7);
 }
 
-export default function PlannerAccountsSection({ token, onShowToast, onCreateEmiReminder }: Props) {
+export default function PlannerAccountsSection({
+  token,
+  openMastersKey = 0,
+  onShowToast,
+  onCreateEmiReminder,
+}: Props) {
   const [subTab, setSubTab] = useState<AccSubTab>('overview');
+
+  useEffect(() => {
+    if (openMastersKey > 0) {
+      setSubTab('masters');
+    }
+  }, [openMastersKey]);
   const [currencySymbol, setCurrencySymbol] = useState('₹');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -289,6 +301,7 @@ export default function PlannerAccountsSection({ token, onShowToast, onCreateEmi
   const [bType, setBType] = useState<AccBankType>('bank');
   const [bOpening, setBOpening] = useState('0');
 
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [cKind, setCKind] = useState<AccCategoryKind>('expense');
   const [cName, setCName] = useState('');
   const [cIcon, setCIcon] = useState('📌');
@@ -318,20 +331,36 @@ export default function PlannerAccountsSection({ token, onShowToast, onCreateEmi
     }
   };
 
+  const startEditCategory = (cat: PlannerAccCategory) => {
+    setEditingCatId(cat.id);
+    setCKind(cat.kind);
+    setCName(cat.name);
+    setCIcon(cat.icon || '📌');
+  };
+
+  const cancelEditCategory = () => {
+    setEditingCatId(null);
+    setCName('');
+    setCIcon('📌');
+  };
+
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cName.trim()) return;
     const ok = await saveEntity(
       {
         entity: 'category',
+        id: editingCatId || undefined,
         kind: cKind,
         name: cName.trim(),
         icon: cIcon.trim() || '📌',
       },
-      `Category "${cName.trim()}" added`
+      editingCatId ? `Category "${cName.trim()}" updated` : `Category "${cName.trim()}" added`
     );
     if (ok) {
+      setEditingCatId(null);
       setCName('');
+      setCIcon('📌');
     }
   };
 
@@ -1229,16 +1258,27 @@ export default function PlannerAccountsSection({ token, onShowToast, onCreateEmi
             </div>
           </div>
 
-          {/* Add Custom Categories (Any Type!) */}
+          {/* Add / Edit Custom Categories (Any Type!) */}
           <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 space-y-4">
-            <div className="flex items-center gap-2">
-              <Tag className="w-5 h-5 text-teal-700" />
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                Add Custom Category (Any Section)
-              </h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Tag className="w-5 h-5 text-teal-700" />
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                  {editingCatId ? 'Edit Category' : 'Add, Edit & Delete Categories (Any Section)'}
+                </h3>
+              </div>
+              {editingCatId && (
+                <button
+                  type="button"
+                  onClick={cancelEditCategory}
+                  className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Cancel Edit
+                </button>
+              )}
             </div>
             <p className="text-xs text-slate-500">
-              Anyone can create any custom category for Income, Expense, Investment, Loan, or Assets.
+              Create, rename (edit icon/name/type), or delete any category for Income, Expense, Investment, Loan, or Assets.
             </p>
 
             <form onSubmit={handleSaveCategory} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
@@ -1273,7 +1313,7 @@ export default function PlannerAccountsSection({ token, onShowToast, onCreateEmi
                 disabled={busy}
                 className="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer"
               >
-                <FolderPlus className="w-3.5 h-3.5" /> Add
+                <FolderPlus className="w-3.5 h-3.5" /> {editingCatId ? 'Update' : 'Add'}
               </button>
             </form>
 
@@ -1289,10 +1329,22 @@ export default function PlannerAccountsSection({ token, onShowToast, onCreateEmi
                       {list.map((c) => (
                         <span
                           key={c.id}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800"
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${
+                            editingCatId === c.id
+                              ? 'bg-amber-50 border-amber-300 text-amber-950'
+                              : 'bg-slate-100 border-slate-200 text-slate-800'
+                          }`}
                         >
                           <span>{c.icon}</span>
                           <span>{c.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => startEditCategory(c)}
+                            className="text-slate-400 hover:text-teal-700 cursor-pointer"
+                            title="Edit Category"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                          </button>
                           <button
                             type="button"
                             onClick={() => deleteEntity('category', c.id, 'Category')}
@@ -1825,15 +1877,27 @@ export default function PlannerAccountsSection({ token, onShowToast, onCreateEmi
 
             {txnType !== 'transfer' && (
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-bold text-slate-700">Category *</label>
-                  <button
-                    type="button"
-                    onClick={() => setAddingInlineCat((v) => !v)}
-                    className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
-                  >
-                    {addingInlineCat ? 'Choose Existing' : '+ Add New Category'}
-                  </button>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setAddingInlineCat((v) => !v)}
+                      className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                    >
+                      {addingInlineCat ? 'Choose Existing' : '+ Add New'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTxnModalOpen(false);
+                        setSubTab('masters');
+                      }}
+                      className="text-[11px] font-bold text-amber-700 hover:underline cursor-pointer"
+                    >
+                      Edit / Delete
+                    </button>
+                  </div>
                 </div>
                 {addingInlineCat ? (
                   <input
@@ -2036,15 +2100,27 @@ export default function PlannerAccountsSection({ token, onShowToast, onCreateEmi
             />
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-bold text-slate-700">Category</label>
-                <button
-                  type="button"
-                  onClick={() => setHAddingCat((v) => !v)}
-                  className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
-                >
-                  {hAddingCat ? 'Choose Existing' : '+ Add Custom Category'}
-                </button>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setHAddingCat((v) => !v)}
+                    className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                  >
+                    {hAddingCat ? 'Choose Existing' : '+ Add Custom'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHoldingModalOpen(false);
+                      setSubTab('masters');
+                    }}
+                    className="text-[11px] font-bold text-amber-700 hover:underline cursor-pointer"
+                  >
+                    Edit / Delete
+                  </button>
+                </div>
               </div>
               {hAddingCat ? (
                 <input

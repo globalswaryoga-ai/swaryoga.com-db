@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import type {
   PlannerCategory,
+  PlannerCategorySection,
   PlannerItem,
   PlannerItemType,
   PlannerPowerWordStatus,
@@ -48,6 +49,7 @@ interface Props {
   ) => Promise<PlannerTask | null>;
   onTaskAction: (task: PlannerTask, action: 'complete' | 'reopen') => Promise<void>;
   onDeleteTask: (id: string) => Promise<void>;
+  onOpenCategoryManager?: (section: PlannerCategorySection) => void;
 }
 
 const STATUS_META: Record<
@@ -70,18 +72,6 @@ const STATUS_META: Record<
     activeBtn: 'bg-emerald-700 text-white border-emerald-700',
   },
 };
-
-const DIAMOND_CATEGORIES = [
-  'Mentor',
-  'Family',
-  'Friend',
-  'Sadhak',
-  'Team',
-  'Doctor',
-  'Business',
-  'Advisor',
-  'Well-Wisher',
-];
 
 function getTodayStr(): string {
   const d = new Date();
@@ -108,8 +98,19 @@ export default function PowerWordsAndDiamondPeople({
   onSaveTask,
   onTaskAction,
   onDeleteTask,
+  onOpenCategoryManager,
 }: Props) {
   const [tab, setTab] = useState<'word' | 'diamond_person'>(initialTab);
+
+  const wordCategoryChoices = useMemo(
+    () => categories.filter((c) => c.section === 'word').map((c) => c.name),
+    [categories]
+  );
+
+  const diamondCategoryChoices = useMemo(
+    () => categories.filter((c) => c.section === 'diamond').map((c) => c.name),
+    [categories]
+  );
 
   useEffect(() => {
     setTab(initialTab);
@@ -146,7 +147,7 @@ export default function PowerWordsAndDiamondPeople({
   const resetWordForm = () => {
     setEditingWordId(null);
     setWTitle('');
-    setWCategory('');
+    setWCategory(wordCategoryChoices[0] || '');
     setWDueDate(getTodayStr());
     setWDueTime('18:00');
     setWStatus('pending');
@@ -317,7 +318,7 @@ export default function PowerWordsAndDiamondPeople({
   const resetPersonForm = () => {
     setEditingPersonId(null);
     setDpName('');
-    setDpCategory('Mentor');
+    setDpCategory(diamondCategoryChoices[0] || 'Mentor');
     setDpPlace('');
     setDpAddress('');
     setDpPhone('');
@@ -578,16 +579,34 @@ export default function PowerWordsAndDiamondPeople({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Category / Person
-                  </label>
-                  <input
-                    type="text"
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-xs font-bold text-slate-700">Category</label>
+                    {onOpenCategoryManager && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCategoryManager('word')}
+                        className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                      >
+                        + Add / Edit / Delete
+                      </button>
+                    )}
+                  </div>
+                  <select
                     value={wCategory}
                     onChange={(e) => setWCategory(e.target.value)}
-                    placeholder="e.g., Work, Family, Health..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
+                    aria-label="Power Word Category"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                  >
+                    {wordCategoryChoices.length === 0 && <option value="Commitment">Commitment</option>}
+                    {wCategory && !wordCategoryChoices.includes(wCategory) && (
+                      <option value={wCategory}>{wCategory}</option>
+                    )}
+                    {wordCategoryChoices.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -1040,21 +1059,34 @@ export default function PowerWordsAndDiamondPeople({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Category *
-                  </label>
-                  <input
-                    list="lp-diamond-categories"
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-xs font-bold text-slate-700">Category *</label>
+                    {onOpenCategoryManager && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCategoryManager('diamond')}
+                        className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                      >
+                        + Add / Edit / Delete
+                      </button>
+                    )}
+                  </div>
+                  <select
                     value={dpCategory}
                     onChange={(e) => setDpCategory(e.target.value)}
-                    placeholder="Mentor, Family, Sadhak..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
-                  <datalist id="lp-diamond-categories">
-                    {DIAMOND_CATEGORIES.map((c) => (
-                      <option key={c} value={c} />
+                    aria-label="Diamond Person Category"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                  >
+                    {diamondCategoryChoices.length === 0 && <option value="General">General</option>}
+                    {dpCategory && !diamondCategoryChoices.includes(dpCategory) && (
+                      <option value={dpCategory}>{dpCategory}</option>
+                    )}
+                    {diamondCategoryChoices.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
                     ))}
-                  </datalist>
+                  </select>
                 </div>
               </div>
 

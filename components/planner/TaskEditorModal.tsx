@@ -7,6 +7,7 @@ import {
   RINGTONE_LABELS,
   type PlannerAlertMode,
   type PlannerCategory,
+  type PlannerCategorySection,
   type PlannerPriority,
   type PlannerRepeatType,
   type PlannerRepeatUnit,
@@ -24,7 +25,14 @@ interface Props {
   defaultAlertMode?: PlannerAlertMode;
   onClose: () => void;
   onSave: (payload: Partial<PlannerTask> & { title: string; dueDate: string; dueTime: string }) => Promise<void>;
-  onCreateCategory: (cat: { name: string; color: string; icon: string; defaultRingtone: PlannerRingtone }) => Promise<PlannerCategory | null>;
+  onCreateCategory: (cat: {
+    section?: PlannerCategorySection;
+    name: string;
+    color: string;
+    icon: string;
+    defaultRingtone: PlannerRingtone;
+  }) => Promise<PlannerCategory | null>;
+  onOpenCategoryManager?: () => void;
 }
 
 const WEEKDAYS = [
@@ -47,7 +55,9 @@ export default function TaskEditorModal({
   onClose,
   onSave,
   onCreateCategory,
+  onOpenCategoryManager,
 }: Props) {
+  const taskCategories = categories.filter((c) => !c.section || c.section === 'task');
   const todayStr = new Date().toISOString().slice(0, 10);
 
   const [title, setTitle] = useState('');
@@ -233,22 +243,34 @@ export default function TaskEditorModal({
           {/* Category + Priority */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center justify-between gap-2 mb-1">
                 <label className="text-xs font-bold text-slate-700">Category</label>
-                <button
-                  type="button"
-                  onClick={() => setAddingCat((p) => !p)}
-                  className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
-                >
-                  {addingCat ? 'Cancel' : '+ Add Category'}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAddingCat((p) => !p)}
+                    className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                  >
+                    {addingCat ? 'Cancel' : '+ Add'}
+                  </button>
+                  {onOpenCategoryManager && (
+                    <button
+                      type="button"
+                      onClick={onOpenCategoryManager}
+                      className="text-[11px] font-bold text-amber-700 hover:underline cursor-pointer"
+                    >
+                      Edit / Delete
+                    </button>
+                  )}
+                </div>
               </div>
               <select
                 value={categoryId}
                 onChange={(e) => handleCategoryChange(e.target.value)}
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500"
               >
-                {categories.map((c) => (
+                {taskCategories.length === 0 && <option value="">No category (General)</option>}
+                {taskCategories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.icon} {c.name}
                   </option>

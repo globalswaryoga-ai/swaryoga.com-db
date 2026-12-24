@@ -9,6 +9,7 @@ export type PlannerAlertMode = 'notification' | 'alarm' | 'both';
 export type PlannerRingtone = 'classic_bell' | 'morning_flute' | 'chime' | 'loud_alarm';
 export type PlannerPriority = 'low' | 'medium' | 'high';
 export type PlannerItemType = 'vision' | 'action_plan' | 'goal' | 'word' | 'diamond_person' | 'event';
+export type PlannerCategorySection = 'task' | 'vision' | 'word' | 'diamond' | 'event';
 
 export interface StandalonePlannerUser {
   id: string;
@@ -26,6 +27,7 @@ export interface StandalonePlannerUser {
 export interface StandalonePlannerCategory {
   id: string;
   userId: string;
+  section: PlannerCategorySection;
   name: string;
   color: string;
   icon: string;
@@ -92,6 +94,62 @@ const DEFAULT_STARTER_CATEGORIES: Array<{
   { name: 'Personal Goals', color: '#7c3aed', icon: '🎯', defaultRingtone: 'classic_bell' },
   { name: 'Urgent', color: '#dc2626', icon: '🚨', defaultRingtone: 'loud_alarm' },
 ];
+
+const SECTION_STARTER_CATEGORIES: Record<
+  PlannerCategorySection,
+  Array<{ name: string; color: string; icon: string; defaultRingtone: PlannerRingtone }>
+> = {
+  task: DEFAULT_STARTER_CATEGORIES,
+  vision: [
+    { name: 'Health', color: '#059669', icon: '🧘', defaultRingtone: 'morning_flute' },
+    { name: 'Work & Office', color: '#2563eb', icon: '💼', defaultRingtone: 'classic_bell' },
+    { name: 'Bills & Finance', color: '#d97706', icon: '💰', defaultRingtone: 'classic_bell' },
+    { name: 'Family & Home', color: '#db2777', icon: '🏡', defaultRingtone: 'chime' },
+    { name: 'Personal Goals', color: '#7c3aed', icon: '🎯', defaultRingtone: 'classic_bell' },
+    { name: 'Spiritual & Sadhana', color: '#0f766e', icon: '🕉️', defaultRingtone: 'morning_flute' },
+  ],
+  word: [
+    { name: 'Work', color: '#2563eb', icon: '💼', defaultRingtone: 'classic_bell' },
+    { name: 'Family', color: '#db2777', icon: '🏡', defaultRingtone: 'chime' },
+    { name: 'Health', color: '#059669', icon: '🧘', defaultRingtone: 'morning_flute' },
+    { name: 'Commitment', color: '#0f766e', icon: '🤝', defaultRingtone: 'classic_bell' },
+    { name: 'Spiritual', color: '#7c3aed', icon: '🕉️', defaultRingtone: 'morning_flute' },
+    { name: 'Finance', color: '#d97706', icon: '💰', defaultRingtone: 'classic_bell' },
+  ],
+  diamond: [
+    { name: 'Mentor', color: '#7c3aed', icon: '🙏', defaultRingtone: 'classic_bell' },
+    { name: 'Family', color: '#db2777', icon: '👨‍👩‍👧', defaultRingtone: 'chime' },
+    { name: 'Friend', color: '#2563eb', icon: '🤝', defaultRingtone: 'chime' },
+    { name: 'Sadhak', color: '#059669', icon: '🧘', defaultRingtone: 'morning_flute' },
+    { name: 'Team', color: '#0284c7', icon: '👥', defaultRingtone: 'classic_bell' },
+    { name: 'Doctor', color: '#dc2626', icon: '🩺', defaultRingtone: 'classic_bell' },
+    { name: 'Business', color: '#d97706', icon: '💼', defaultRingtone: 'classic_bell' },
+    { name: 'Advisor', color: '#0f766e', icon: '🧭', defaultRingtone: 'classic_bell' },
+    { name: 'Well-Wisher', color: '#ea580c', icon: '💎', defaultRingtone: 'chime' },
+  ],
+  event: [
+    { name: 'Meeting', color: '#059669', icon: '🤝', defaultRingtone: 'classic_bell' },
+    { name: 'Event', color: '#2563eb', icon: '🎉', defaultRingtone: 'chime' },
+    { name: 'Birthday', color: '#db2777', icon: '🎂', defaultRingtone: 'chime' },
+    { name: 'Workshop', color: '#7c3aed', icon: '🎓', defaultRingtone: 'classic_bell' },
+    { name: 'Retreat', color: '#0f766e', icon: '🏕️', defaultRingtone: 'morning_flute' },
+    { name: 'Family Function', color: '#ea580c', icon: '💐', defaultRingtone: 'chime' },
+  ],
+};
+
+function normalizeCategorySection(val: unknown): PlannerCategorySection {
+  const s = String(val || '').trim().toLowerCase();
+  if (s === 'vision' || s === 'word' || s === 'diamond' || s === 'event') return s;
+  return 'task';
+}
+
+function getSectionItemTypes(section: PlannerCategorySection): PlannerItemType[] {
+  if (section === 'vision') return ['vision', 'action_plan', 'goal'];
+  if (section === 'word') return ['word'];
+  if (section === 'diamond') return ['diamond_person'];
+  if (section === 'event') return ['event'];
+  return [];
+}
 
 let tablesReady = false;
 
@@ -217,7 +275,24 @@ export async function ensureStandalonePlannerTables(): Promise<void> {
       sql: `CREATE INDEX IF NOT EXISTS idx_lp_wa_log_day ON lp_whatsapp_log_sql(user_id, kind, sent_date)`,
       args: [],
     },
+    {
+      sql: `CREATE TABLE IF NOT EXISTS lp_category_seeds_sql (
+        user_id TEXT NOT NULL,
+        section TEXT NOT NULL,
+        seeded_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, section)
+      )`,
+      args: [],
+    },
   ]);
+  try {
+    await bunnyExecute({
+      sql: `ALTER TABLE lp_categories_sql ADD COLUMN section TEXT NOT NULL DEFAULT 'task'`,
+      args: [],
+    });
+  } catch {
+    // Column already exists
+  }
   tablesReady = true;
 }
 
@@ -501,17 +576,21 @@ export async function upsertStandaloneUserOnLogin(params: {
     };
   }
 
-  // Ensure default starter categories exist for new accounts (or empty category accounts)
+  // Ensure default starter categories exist for new accounts (and mark seeded once)
   const catRs = await bunnyExecute({
     sql: `SELECT COUNT(*) AS cnt FROM lp_categories_sql WHERE user_id = ?`,
     args: [user.id],
   });
-  if (Number((catRs.rows[0] as any)?.cnt || 0) === 0) {
+  if (isNew && Number((catRs.rows[0] as any)?.cnt || 0) === 0) {
     const stmts: InStatement[] = DEFAULT_STARTER_CATEGORIES.map((c, idx) => ({
-      sql: `INSERT INTO lp_categories_sql (id, user_id, name, color, icon, default_ringtone, sort_order, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO lp_categories_sql (id, user_id, section, name, color, icon, default_ringtone, sort_order, created_at)
+            VALUES (?, ?, 'task', ?, ?, ?, ?, ?, ?)`,
       args: [`lpcat_${crypto.randomUUID()}`, user.id, c.name, c.color, c.icon, c.defaultRingtone, idx + 1, now],
     }));
+    stmts.push({
+      sql: `INSERT OR IGNORE INTO lp_category_seeds_sql (user_id, section, seeded_at) VALUES (?, 'task', ?)`,
+      args: [user.id, now],
+    });
     await bunnyBatch(stmts);
   }
 
@@ -553,6 +632,56 @@ export async function updateStandaloneUserProfile(
 
 export async function listPlannerCategories(userId: string): Promise<StandalonePlannerCategory[]> {
   await ensureStandalonePlannerTables();
+
+  const seedRs = await bunnyExecute({
+    sql: `SELECT section FROM lp_category_seeds_sql WHERE user_id = ?`,
+    args: [userId],
+  });
+  const seededSections = new Set(seedRs.rows.map((r: any) => String(r.section || '')));
+  const allSections: PlannerCategorySection[] = ['task', 'vision', 'word', 'diamond', 'event'];
+  const missingSections = allSections.filter((s) => !seededSections.has(s));
+
+  if (missingSections.length > 0) {
+    const existingRs = await bunnyExecute({
+      sql: `SELECT id, section FROM lp_categories_sql WHERE user_id = ?`,
+      args: [userId],
+    });
+    const existingBySection = new Set(existingRs.rows.map((r: any) => normalizeCategorySection(r.section)));
+    const now = new Date().toISOString();
+    const stmts: InStatement[] = [];
+
+    for (const sec of missingSections) {
+      if (!existingBySection.has(sec)) {
+        const starters = SECTION_STARTER_CATEGORIES[sec] || [];
+        starters.forEach((c, idx) => {
+          stmts.push({
+            sql: `INSERT INTO lp_categories_sql (id, user_id, section, name, color, icon, default_ringtone, sort_order, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            args: [
+              `lpcat_${crypto.randomUUID()}`,
+              userId,
+              sec,
+              c.name,
+              c.color,
+              c.icon,
+              c.defaultRingtone,
+              idx + 1,
+              now,
+            ],
+          });
+        });
+      }
+      stmts.push({
+        sql: `INSERT OR IGNORE INTO lp_category_seeds_sql (user_id, section, seeded_at) VALUES (?, ?, ?)`,
+        args: [userId, sec, now],
+      });
+    }
+
+    if (stmts.length > 0) {
+      await bunnyBatch(stmts);
+    }
+  }
+
   const rs = await bunnyExecute({
     sql: `SELECT * FROM lp_categories_sql WHERE user_id = ? ORDER BY sort_order ASC, created_at ASC`,
     args: [userId],
@@ -560,6 +689,7 @@ export async function listPlannerCategories(userId: string): Promise<StandaloneP
   return rs.rows.map((r: any) => ({
     id: String(r.id),
     userId: String(r.user_id),
+    section: normalizeCategorySection(r.section),
     name: String(r.name),
     color: String(r.color || '#2563eb'),
     icon: String(r.icon || '📌'),
@@ -571,32 +701,128 @@ export async function listPlannerCategories(userId: string): Promise<StandaloneP
 
 export async function createPlannerCategory(
   userId: string,
-  input: { name: string; color?: string; icon?: string; defaultRingtone?: PlannerRingtone }
+  input: {
+    name: string;
+    section?: PlannerCategorySection;
+    color?: string;
+    icon?: string;
+    defaultRingtone?: PlannerRingtone;
+  }
 ): Promise<StandalonePlannerCategory> {
   await ensureStandalonePlannerTables();
+  const section = normalizeCategorySection(input.section);
   const existing = await listPlannerCategories(userId);
   const id = `lpcat_${crypto.randomUUID()}`;
   const now = new Date().toISOString();
-  const sortOrder = existing.length + 1;
+  const sortOrder = existing.filter((c) => c.section === section).length + 1;
   const color = input.color?.trim() || '#2563eb';
   const icon = input.icon?.trim() || '📌';
   const defaultRingtone = input.defaultRingtone || 'classic_bell';
 
-  await bunnyExecute({
-    sql: `INSERT INTO lp_categories_sql (id, user_id, name, color, icon, default_ringtone, sort_order, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [id, userId, input.name.trim(), color, icon, defaultRingtone, sortOrder, now],
-  });
+  await bunnyBatch([
+    {
+      sql: `INSERT INTO lp_categories_sql (id, user_id, section, name, color, icon, default_ringtone, sort_order, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [id, userId, section, input.name.trim(), color, icon, defaultRingtone, sortOrder, now],
+    },
+    {
+      sql: `INSERT OR IGNORE INTO lp_category_seeds_sql (user_id, section, seeded_at) VALUES (?, ?, ?)`,
+      args: [userId, section, now],
+    },
+  ]);
 
-  return { id, userId, name: input.name.trim(), color, icon, defaultRingtone, sortOrder, createdAt: now };
+  return {
+    id,
+    userId,
+    section,
+    name: input.name.trim(),
+    color,
+    icon,
+    defaultRingtone,
+    sortOrder,
+    createdAt: now,
+  };
+}
+
+export async function updatePlannerCategory(
+  userId: string,
+  id: string,
+  updates: {
+    name?: string;
+    color?: string;
+    icon?: string;
+    defaultRingtone?: PlannerRingtone;
+  }
+): Promise<{ category: StandalonePlannerCategory | null; renamedFrom?: string }> {
+  await ensureStandalonePlannerTables();
+  const existingRs = await bunnyExecute({
+    sql: `SELECT * FROM lp_categories_sql WHERE id = ? AND user_id = ? LIMIT 1`,
+    args: [id, userId],
+  });
+  const row = existingRs.rows[0] as any;
+  if (!row) return { category: null };
+
+  const section = normalizeCategorySection(row.section);
+  const oldName = String(row.name || '');
+  const nextName = updates.name !== undefined && updates.name.trim() ? updates.name.trim() : oldName;
+  const nextColor = updates.color !== undefined && updates.color.trim() ? updates.color.trim() : String(row.color || '#2563eb');
+  const nextIcon = updates.icon !== undefined && updates.icon.trim() ? updates.icon.trim() : String(row.icon || '📌');
+  const nextRingtone = (updates.defaultRingtone || String(row.default_ringtone || 'classic_bell')) as PlannerRingtone;
+  const now = new Date().toISOString();
+
+  const stmts: InStatement[] = [
+    {
+      sql: `UPDATE lp_categories_sql SET name = ?, color = ?, icon = ?, default_ringtone = ? WHERE id = ? AND user_id = ?`,
+      args: [nextName, nextColor, nextIcon, nextRingtone, id, userId],
+    },
+  ];
+
+  // Keep item category names in sync if renamed on Vision/Goals/Words/Diamond/Events
+  let renamedFrom: string | undefined;
+  if (oldName && nextName !== oldName) {
+    renamedFrom = oldName;
+    const itemTypes = getSectionItemTypes(section);
+    if (itemTypes.length > 0) {
+      const placeholders = itemTypes.map(() => '?').join(', ');
+      stmts.push({
+        sql: `UPDATE lp_planner_items_sql SET category = ?, updated_at = ?
+              WHERE user_id = ? AND item_type IN (${placeholders}) AND category = ?`,
+        args: [nextName, now, userId, ...itemTypes, oldName],
+      });
+    }
+  }
+
+  await bunnyBatch(stmts);
+
+  return {
+    renamedFrom,
+    category: {
+      id,
+      userId,
+      section,
+      name: nextName,
+      color: nextColor,
+      icon: nextIcon,
+      defaultRingtone: nextRingtone,
+      sortOrder: Number(row.sort_order || 0),
+      createdAt: String(row.created_at || ''),
+    },
+  };
 }
 
 export async function deletePlannerCategory(userId: string, id: string): Promise<boolean> {
   await ensureStandalonePlannerTables();
-  await bunnyExecute({
-    sql: `DELETE FROM lp_categories_sql WHERE id = ? AND user_id = ?`,
-    args: [id, userId],
-  });
+  const now = new Date().toISOString();
+  await bunnyBatch([
+    {
+      sql: `DELETE FROM lp_categories_sql WHERE id = ? AND user_id = ?`,
+      args: [id, userId],
+    },
+    {
+      sql: `UPDATE lp_tasks_sql SET category_id = '', updated_at = ? WHERE user_id = ? AND category_id = ?`,
+      args: [now, userId, id],
+    },
+  ]);
   return true;
 }
 

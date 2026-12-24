@@ -29,6 +29,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  Tag,
   Target,
   Trash2,
   Trophy,
@@ -49,6 +50,7 @@ import VisionAndPowerSections from '@/components/planner/VisionAndPowerSections'
 import PlannerAccountsSection from '@/components/planner/PlannerAccountsSection';
 import PlannerMonthCalendar from '@/components/planner/PlannerMonthCalendar';
 import PlannerEventsSection from '@/components/planner/PlannerEventsSection';
+import CategoryManagerModal from '@/components/planner/CategoryManagerModal';
 import {
   COUNTRY_DIAL_OPTIONS,
   detectDeviceCountryDial,
@@ -57,6 +59,7 @@ import {
 import type {
   PlannerAlertMode,
   PlannerCategory,
+  PlannerCategorySection,
   PlannerItem,
   PlannerItemType,
   PlannerRingtone,
@@ -114,6 +117,7 @@ export default function StandaloneLifePlannerApp() {
   const [taskDefaultMode, setTaskDefaultMode] = useState<PlannerAlertMode | undefined>(undefined);
   const [eventPrefillDate, setEventPrefillDate] = useState<string | undefined>(undefined);
   const [eventAutoOpenKey, setEventAutoOpenKey] = useState(0);
+  const [accMastersOpenKey, setAccMastersOpenKey] = useState(0);
 
   const navigateTo = useCallback(
     (
@@ -154,11 +158,13 @@ export default function StandaloneLifePlannerApp() {
     setTaskModalOpen(true);
     setMobileMenuOpen(false);
   }, []);
-  const [catModalOpen, setCatModalOpen] = useState(false);
-  const [newCatName, setNewCatName] = useState('');
-  const [newCatIcon, setNewCatIcon] = useState('📌');
-  const [newCatColor, setNewCatColor] = useState('#0f766e');
-  const [newCatRingtone, setNewCatRingtone] = useState<PlannerRingtone>('classic_bell');
+  const [catManagerOpen, setCatManagerOpen] = useState(false);
+  const [catManagerSection, setCatManagerSection] = useState<PlannerCategorySection>('task');
+  const openCategoryManager = useCallback((section: PlannerCategorySection = 'task') => {
+    setCatManagerSection(section);
+    setCatManagerOpen(true);
+    setMobileMenuOpen(false);
+  }, []);
 
   // Notification / Alarm Engine State
   const [notifPerm, setNotifPerm] = useState<string>('default');
@@ -429,6 +435,7 @@ export default function StandaloneLifePlannerApp() {
 
   // Task & Category CRUD
   const handleCreateCategory = async (cat: {
+    section?: PlannerCategorySection;
     name: string;
     color: string;
     icon: string;
@@ -448,12 +455,58 @@ export default function StandaloneLifePlannerApp() {
     return null;
   };
 
+  const handleUpdateCategory = async (cat: {
+    id: string;
+    name: string;
+    color: string;
+    icon: string;
+    defaultRingtone: PlannerRingtone;
+  }): Promise<PlannerCategory | null> => {
+    const res = await fetch('/api/planner/categories', {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify(cat),
+    });
+    const json = await res.json();
+    if (res.ok && json.category) {
+      const updated: PlannerCategory = json.category;
+      setCategories((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      if (json.renamedFrom && json.renamedFrom !== updated.name) {
+        const sec = updated.section || 'task';
+        const matchTypes = new Set(
+          sec === 'vision'
+            ? ['vision', 'action_plan', 'goal']
+            : sec === 'word'
+            ? ['word']
+            : sec === 'diamond'
+            ? ['diamond_person']
+            : sec === 'event'
+            ? ['event']
+            : []
+        );
+        if (matchTypes.size > 0) {
+          setItems((prev) =>
+            prev.map((it) =>
+              matchTypes.has(it.itemType) && it.category === json.renamedFrom
+                ? { ...it, category: updated.name }
+                : it
+            )
+          );
+        }
+      }
+      showToast(`Category "${updated.name}" updated`);
+      return updated;
+    }
+    return null;
+  };
+
   const handleDeleteCategory = async (id: string) => {
     await fetch(`/api/planner/categories?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: authHeaders(),
     });
     setCategories((prev) => prev.filter((c) => c.id !== id));
+    setTasks((prev) => prev.map((t) => (t.categoryId === id ? { ...t, categoryId: '' } : t)));
     if (selectedCategoryId === id) setSelectedCategoryId('all');
     showToast('Category removed');
   };
@@ -588,6 +641,11 @@ export default function StandaloneLifePlannerApp() {
 
   // Filtered Views
   const todayStr = new Date().toISOString().slice(0, 10);
+
+  const taskCategories = useMemo(
+    () => categories.filter((c) => !c.section || c.section === 'task'),
+    [categories]
+  );
 
   const categoryMap = useMemo(() => {
     const m = new Map<string, PlannerCategory>();
@@ -992,10 +1050,10 @@ export default function StandaloneLifePlannerApp() {
               <span>Categories</span>
               <button
                 type="button"
-                onClick={() => setCatModalOpen(true)}
+                onClick={() => openCategoryManager('task')}
                 className="text-teal-400 hover:text-teal-300 flex items-center gap-1 cursor-pointer"
               >
-                <FolderPlus className="w-3.5 h-3.5" /> Add
+                <FolderPlus className="w-3.5 h-3.5" /> Add / Edit
               </button>
             </div>
 
@@ -1016,7 +1074,7 @@ export default function StandaloneLifePlannerApp() {
               <span className="text-[11px] opacity-75">{tasks.length}</span>
             </button>
 
-            {categories.map((cat) => (
+            {taskCategories.map((cat) => (
               <div key={cat.id} className="group flex items-center gap-1">
                 <button
                   type="button"
@@ -1027,21 +1085,29 @@ export default function StandaloneLifePlannerApp() {
                     }
                   }}
                   style={{ color: selectedCategoryId === cat.id ? '#ffffff' : '#e2e8f0' }}
-                  className={`flex-1 text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between cursor-pointer ${
+                  className={`flex-1 min-w-0 text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between cursor-pointer ${
                     selectedCategoryId === cat.id ? 'bg-white/15' : 'hover:bg-white/5'
                   }`}
                 >
                   <span className="truncate">
                     {cat.icon} {cat.name}
                   </span>
-                  <span className="text-[11px] opacity-75">
+                  <span className="text-[11px] opacity-75 ml-1">
                     {tasks.filter((t) => t.categoryId === cat.id && t.status === 'pending').length}
                   </span>
                 </button>
                 <button
                   type="button"
+                  onClick={() => openCategoryManager('task')}
+                  className="opacity-60 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-teal-300 cursor-pointer"
+                  title="Edit category"
+                >
+                  <Edit2 className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleDeleteCategory(cat.id)}
-                  className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-500 hover:text-rose-400 cursor-pointer"
+                  className="opacity-60 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer"
                   title="Delete category"
                 >
                   <Trash2 className="w-3 h-3" />
@@ -1252,7 +1318,7 @@ export default function StandaloneLifePlannerApp() {
 
           {/* Mobile Compact 1-Line Category Dropdown Bar */}
           {(activeTab === 'today' || activeTab === 'tasks') && (
-            <div className="lg:hidden flex items-center gap-2">
+            <div className="lg:hidden flex items-center gap-1.5">
               <select
                 value={selectedCategoryId}
                 onChange={(e) => setSelectedCategoryId(e.target.value)}
@@ -1260,12 +1326,22 @@ export default function StandaloneLifePlannerApp() {
                 className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-800 shadow-xs"
               >
                 <option value="all">📋 All Categories ({tasks.length})</option>
-                {categories.map((cat) => (
+                {taskCategories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.icon} {cat.name} ({tasks.filter((t) => t.categoryId === cat.id && t.status === 'pending').length})
                   </option>
                 ))}
               </select>
+
+              <button
+                type="button"
+                onClick={() => openCategoryManager('task')}
+                className="px-2.5 py-2 rounded-xl border border-teal-200 bg-teal-50 text-teal-800 text-[11px] font-extrabold shrink-0 flex items-center gap-1 cursor-pointer"
+                title="Add, Edit or Delete Categories"
+              >
+                <Tag className="w-3.5 h-3.5" />
+                <span>Manage</span>
+              </button>
 
               {activeTab === 'tasks' && (
                 <select
@@ -1282,14 +1358,6 @@ export default function StandaloneLifePlannerApp() {
                   <option value="all">All</option>
                 </select>
               )}
-
-              <button
-                type="button"
-                onClick={() => setCatModalOpen(true)}
-                className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0 cursor-pointer"
-              >
-                + Cat
-              </button>
             </div>
           )}
 
@@ -1536,7 +1604,7 @@ export default function StandaloneLifePlannerApp() {
             <PlannerMonthCalendar
               tasks={tasks}
               items={items}
-              categories={categories}
+              categories={taskCategories}
               onTaskAction={(task, action) => handleTaskAction(task, action)}
               onOpenTaskCreator={(date, mode) => openNewTaskModal(date, mode)}
               onOpenEventCreator={(date) => {
@@ -1561,6 +1629,7 @@ export default function StandaloneLifePlannerApp() {
               onSaveItem={handleSavePlannerItem}
               onDeleteItem={handleDeletePlannerItem}
               onSaveTask={handleSaveTask}
+              onOpenCategoryManager={openCategoryManager}
             />
           )}
 
@@ -1578,6 +1647,7 @@ export default function StandaloneLifePlannerApp() {
               onSaveTask={handleSaveTask}
               onTaskAction={(task, action) => handleTaskAction(task, action)}
               onDeleteTask={handleDeleteTask}
+              onOpenCategoryManager={openCategoryManager}
             />
           )}
 
@@ -1595,6 +1665,7 @@ export default function StandaloneLifePlannerApp() {
               onSaveTask={handleSaveTask}
               onTaskAction={(task, action) => handleTaskAction(task, action)}
               onDeleteTask={handleDeleteTask}
+              onOpenCategoryManager={openCategoryManager}
             />
           )}
 
@@ -1602,10 +1673,11 @@ export default function StandaloneLifePlannerApp() {
           {activeTab === 'accounts' && (
             <PlannerAccountsSection
               token={token}
+              openMastersKey={accMastersOpenKey}
               onShowToast={showToast}
               onCreateEmiReminder={async ({ title, dueDate }) => {
                 const financeCat =
-                  categories.find((c) => c.name.toLowerCase().includes('finance')) || categories[0];
+                  taskCategories.find((c) => c.name.toLowerCase().includes('finance')) || taskCategories[0];
                 await handleSaveTask({
                   categoryId: financeCat?.id || '',
                   title,
@@ -1698,6 +1770,26 @@ export default function StandaloneLifePlannerApp() {
                   </button>
                 </div>
               </form>
+
+              <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-extrabold text-slate-900">Categories (Add, Edit &amp; Delete)</h3>
+                  <span className="px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 text-[10px] font-extrabold">
+                    All Sections
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600">
+                  Manage categories for Tasks, Vision, Action Plan, Goals, Power Words, Diamond People &amp; Events.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openCategoryManager('task')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer"
+                >
+                  <Tag className="w-4 h-4" />
+                  <span>Manage All Categories</span>
+                </button>
+              </div>
 
               <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3 shadow-xs">
                 <div className="flex items-center justify-between gap-2">
@@ -1869,6 +1961,14 @@ export default function StandaloneLifePlannerApp() {
                   iconBg: 'bg-slate-700',
                   onClick: () => navigateTo('settings'),
                 },
+                {
+                  label: 'Categories',
+                  desc: 'Add, Edit & Delete',
+                  icon: Tag,
+                  bg: 'bg-[#FEF9C3] border-[#FDE047]',
+                  iconBg: 'bg-[#A16207]',
+                  onClick: () => openCategoryManager('task'),
+                },
               ].map((card) => {
                 const CardIcon = card.icon;
                 return (
@@ -1989,7 +2089,7 @@ export default function StandaloneLifePlannerApp() {
       <TaskEditorModal
         open={taskModalOpen}
         initialTask={editingTask}
-        categories={categories}
+        categories={taskCategories}
         defaultCategoryId={selectedCategoryId === 'all' ? undefined : selectedCategoryId}
         defaultDueDate={taskDefaultDate}
         defaultAlertMode={taskDefaultMode}
@@ -2002,82 +2102,23 @@ export default function StandaloneLifePlannerApp() {
           await handleSaveTask(payload);
         }}
         onCreateCategory={handleCreateCategory}
+        onOpenCategoryManager={() => openCategoryManager('task')}
       />
 
-      {/* New Category Modal */}
-      {catModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white rounded-3xl p-5 space-y-4 shadow-2xl">
-            <h3 className="text-base font-extrabold text-slate-900">Add Custom Category</h3>
-            <div className="space-y-3">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newCatIcon}
-                  onChange={(e) => setNewCatIcon(e.target.value)}
-                  maxLength={2}
-                  className="w-14 px-2 py-2 rounded-xl border border-slate-300 text-center text-lg"
-                />
-                <input
-                  type="text"
-                  value={newCatName}
-                  onChange={(e) => setNewCatName(e.target.value)}
-                  placeholder="Category name..."
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <label className="text-xs font-bold text-slate-700">Color:</label>
-                <input
-                  type="color"
-                  value={newCatColor}
-                  onChange={(e) => setNewCatColor(e.target.value)}
-                  className="w-12 h-8 cursor-pointer"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Default Ringtone:</label>
-                <select
-                  value={newCatRingtone}
-                  onChange={(e) => setNewCatRingtone(e.target.value as PlannerRingtone)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
-                >
-                  <option value="classic_bell">🔔 Classic Bell</option>
-                  <option value="morning_flute">🎵 Morning Flute</option>
-                  <option value="chime">✨ Soft Chime</option>
-                  <option value="loud_alarm">🚨 Loud Urgent Alarm</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setCatModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!newCatName.trim()) return;
-                  await handleCreateCategory({
-                    name: newCatName.trim(),
-                    icon: newCatIcon || '📌',
-                    color: newCatColor,
-                    defaultRingtone: newCatRingtone,
-                  });
-                  setNewCatName('');
-                  setCatModalOpen(false);
-                }}
-                className="px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer"
-              >
-                Save Category
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Unified All-Sections Category Manager Modal (Add, Edit & Delete) */}
+      <CategoryManagerModal
+        open={catManagerOpen}
+        initialSection={catManagerSection}
+        categories={categories}
+        onClose={() => setCatManagerOpen(false)}
+        onCreateCategory={handleCreateCategory}
+        onUpdateCategory={handleUpdateCategory}
+        onDeleteCategory={handleDeleteCategory}
+        onOpenAccountsCategories={() => {
+          setAccMastersOpenKey((k) => k + 1);
+          navigateTo('accounts');
+        }}
+      />
 
       {/* Full-Screen Auto-Ringing Alarm Overlay */}
       {ringingTask && (

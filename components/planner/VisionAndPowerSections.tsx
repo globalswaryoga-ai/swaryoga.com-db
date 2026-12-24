@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import type { PlannerCategory, PlannerItem, PlannerItemType, PlannerTask } from './types';
+import type { PlannerCategory, PlannerCategorySection, PlannerItem, PlannerItemType, PlannerTask } from './types';
 import VisionBoardAndActionPlan from './VisionBoardAndActionPlan';
 import PowerWordsAndDiamondPeople from './PowerWordsAndDiamondPeople';
 
@@ -26,6 +26,7 @@ interface Props {
   ) => Promise<PlannerTask | null>;
   onTaskAction?: (task: PlannerTask, action: 'complete' | 'reopen') => Promise<void>;
   onDeleteTask?: (id: string) => Promise<void>;
+  onOpenCategoryManager?: (section: PlannerCategorySection) => void;
 }
 
 export default function VisionAndPowerSections({
@@ -41,6 +42,7 @@ export default function VisionAndPowerSections({
   onSaveTask,
   onTaskAction,
   onDeleteTask,
+  onOpenCategoryManager,
 }: Props) {
   if (section === 'vision_plan') {
     return (
@@ -55,6 +57,7 @@ export default function VisionAndPowerSections({
         onSaveTask={onSaveTask || (async () => null)}
         onTaskAction={onTaskAction || (async () => {})}
         onDeleteTask={onDeleteTask || (async () => {})}
+        onOpenCategoryManager={onOpenCategoryManager}
       />
     );
   }
@@ -71,6 +74,7 @@ export default function VisionAndPowerSections({
       onSaveTask={onSaveTask || (async () => null)}
       onTaskAction={onTaskAction || (async () => {})}
       onDeleteTask={onDeleteTask || (async () => {})}
+      onOpenCategoryManager={onOpenCategoryManager}
     />
   );
 }

@@ -25,6 +25,7 @@ import type {
   PlannerActionMilestone,
   PlannerAlertMode,
   PlannerCategory,
+  PlannerCategorySection,
   PlannerItem,
   PlannerItemType,
   PlannerMilestoneSubItem,
@@ -51,6 +52,7 @@ interface Props {
   ) => Promise<PlannerTask | null>;
   onTaskAction: (task: PlannerTask, action: 'complete' | 'reopen') => Promise<void>;
   onDeleteTask: (id: string) => Promise<void>;
+  onOpenCategoryManager?: (section: PlannerCategorySection) => void;
 }
 
 type SubView = 'vision' | 'action_plan' | 'goal';
@@ -79,15 +81,6 @@ function newLocalId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-const DEFAULT_AREA_SUGGESTIONS = [
-  'Health',
-  'Work & Office',
-  'Bills & Finance',
-  'Family & Home',
-  'Personal Goals',
-  'Spiritual & Sadhana',
-];
-
 export default function VisionBoardAndActionPlan({
   token,
   items,
@@ -99,6 +92,7 @@ export default function VisionBoardAndActionPlan({
   onSaveTask,
   onTaskAction,
   onDeleteTask,
+  onOpenCategoryManager,
 }: Props) {
   const [subView, setSubView] = useState<SubView>(initialSubView);
 
@@ -106,14 +100,19 @@ export default function VisionBoardAndActionPlan({
     setSubView(initialSubView);
   }, [initialSubView]);
 
-  // ── Category choices merging user's categories + defaults ──
+  // ── User-managed Vision/Goal Categories from Bunny DB ──
+  const visionCategories = useMemo(
+    () => categories.filter((c) => c.section === 'vision'),
+    [categories]
+  );
+
   const categorySuggestions = useMemo(() => {
-    const names = new Set<string>(DEFAULT_AREA_SUGGESTIONS);
-    for (const c of categories) {
+    const names = new Set<string>();
+    for (const c of visionCategories) {
       if (c.name) names.add(c.name);
     }
     return Array.from(names);
-  }, [categories]);
+  }, [visionCategories]);
 
   const taskMap = useMemo(() => {
     const map = new Map<string, PlannerTask>();
@@ -693,21 +692,33 @@ export default function VisionBoardAndActionPlan({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Category *
-                  </label>
-                  <input
-                    list="lp-vision-categories"
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-xs font-bold text-slate-700">Category *</label>
+                    {onOpenCategoryManager && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCategoryManager('vision')}
+                        className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                      >
+                        + Add / Edit / Delete
+                      </button>
+                    )}
+                  </div>
+                  <select
                     value={vCategory}
                     onChange={(e) => setVCategory(e.target.value)}
-                    placeholder="e.g., Health"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                  />
-                  <datalist id="lp-vision-categories">
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  >
+                    {categorySuggestions.length === 0 && <option value="General">General</option>}
+                    {vCategory && !categorySuggestions.includes(vCategory) && (
+                      <option value={vCategory}>{vCategory}</option>
+                    )}
                     {categorySuggestions.map((catName) => (
-                      <option key={catName} value={catName} />
+                      <option key={catName} value={catName}>
+                        {catName}
+                      </option>
                     ))}
-                  </datalist>
+                  </select>
                 </div>
               </div>
 
@@ -1703,9 +1714,20 @@ export default function VisionBoardAndActionPlan({
             onSubmit={handleAddStandaloneGoal}
             className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3"
           >
-            <div className="flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-amber-600" />
-              <h3 className="text-sm sm:text-base font-bold text-slate-900">Add Quick Goal</h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-amber-600" />
+                <h3 className="text-sm sm:text-base font-bold text-slate-900">Add Quick Goal</h3>
+              </div>
+              {onOpenCategoryManager && (
+                <button
+                  type="button"
+                  onClick={() => onOpenCategoryManager('vision')}
+                  className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                >
+                  + Add / Edit / Delete Categories
+                </button>
+              )}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <input
@@ -1716,13 +1738,22 @@ export default function VisionBoardAndActionPlan({
                 placeholder="e.g., Complete 10,000 steps daily"
                 className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
-              <input
-                list="lp-vision-categories"
+              <select
                 value={gCategory}
                 onChange={(e) => setGCategory(e.target.value)}
-                placeholder="Category (Health, Career...)"
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
+                aria-label="Goal category"
+                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+              >
+                {categorySuggestions.length === 0 && <option value="General">General</option>}
+                {gCategory && !categorySuggestions.includes(gCategory) && (
+                  <option value={gCategory}>{gCategory}</option>
+                )}
+                {categorySuggestions.map((catName) => (
+                  <option key={catName} value={catName}>
+                    {catName}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="flex flex-col sm:flex-row gap-2.5">
               <input
