@@ -7,9 +7,12 @@ import {
   BookOpen,
   CalendarDays,
   Check,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Flag,
+  Layers,
   Loader2,
   Plus,
   Sparkles,
@@ -44,7 +47,112 @@ interface Props {
   ) => Promise<PlannerTask | null>;
 }
 
-const WEEKDAY_HEADERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+type LayerKey = 'vision' | 'action_plan' | 'goal' | 'task' | 'reminder' | 'word' | 'event';
+
+interface LayerStyle {
+  key: LayerKey;
+  label: string;
+  subtitle: string;
+  icon: React.ComponentType<{ className?: string }>;
+  iconBg: string;
+  cardClass: string;
+  chipClass: string;
+  dotClass: string;
+  accentHex: string;
+}
+
+const LAYERS: LayerStyle[] = [
+  {
+    key: 'vision',
+    label: 'Vision',
+    subtitle: 'Long-term dreams',
+    icon: Target,
+    iconBg: 'from-violet-600 to-purple-700',
+    cardClass: 'bg-violet-50/70 border-violet-200 hover:border-violet-400',
+    chipClass: 'bg-violet-100 text-violet-900 border-violet-200',
+    dotClass: 'bg-violet-600',
+    accentHex: '#7c3aed',
+  },
+  {
+    key: 'action_plan',
+    label: 'Action Plan',
+    subtitle: 'Milestones & steps',
+    icon: Flag,
+    iconBg: 'from-sky-500 to-blue-600',
+    cardClass: 'bg-sky-50/70 border-sky-200 hover:border-sky-400',
+    chipClass: 'bg-sky-100 text-sky-900 border-sky-200',
+    dotClass: 'bg-sky-600',
+    accentHex: '#0284c7',
+  },
+  {
+    key: 'goal',
+    label: 'Goal',
+    subtitle: 'Target milestones',
+    icon: Trophy,
+    iconBg: 'from-amber-500 to-orange-600',
+    cardClass: 'bg-amber-50/70 border-amber-200 hover:border-amber-400',
+    chipClass: 'bg-amber-100 text-amber-900 border-amber-200',
+    dotClass: 'bg-amber-500',
+    accentHex: '#d97706',
+  },
+  {
+    key: 'task',
+    label: 'Task & Alarm',
+    subtitle: 'Daily action items',
+    icon: CheckSquare,
+    iconBg: 'from-teal-600 to-emerald-600',
+    cardClass: 'bg-teal-50/70 border-teal-200 hover:border-teal-400',
+    chipClass: 'bg-teal-100 text-teal-900 border-teal-200',
+    dotClass: 'bg-teal-600',
+    accentHex: '#0d9488',
+  },
+  {
+    key: 'reminder',
+    label: 'Reminder',
+    subtitle: 'Alerts & chimes',
+    icon: Bell,
+    iconBg: 'from-rose-500 to-pink-600',
+    cardClass: 'bg-rose-50/70 border-rose-200 hover:border-rose-400',
+    chipClass: 'bg-rose-100 text-rose-900 border-rose-200',
+    dotClass: 'bg-rose-500',
+    accentHex: '#e11d48',
+  },
+  {
+    key: 'word',
+    label: 'Power Word',
+    subtitle: 'Commitments',
+    icon: BookOpen,
+    iconBg: 'from-fuchsia-600 to-pink-600',
+    cardClass: 'bg-fuchsia-50/70 border-fuchsia-200 hover:border-fuchsia-400',
+    chipClass: 'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-200',
+    dotClass: 'bg-fuchsia-600',
+    accentHex: '#c026d3',
+  },
+  {
+    key: 'event',
+    label: 'Event',
+    subtitle: 'Meetings & Birthdays',
+    icon: Sparkles,
+    iconBg: 'from-indigo-600 to-blue-700',
+    cardClass: 'bg-indigo-50/70 border-indigo-200 hover:border-indigo-400',
+    chipClass: 'bg-indigo-100 text-indigo-900 border-indigo-200',
+    dotClass: 'bg-indigo-600',
+    accentHex: '#4f46e5',
+  },
+];
+
+const LAYER_MAP = new Map<LayerKey, LayerStyle>(LAYERS.map((l) => [l.key, l]));
+
+const WEEKDAYS = [
+  { label: 'SUN', cls: 'bg-rose-500 text-white' },
+  { label: 'MON', cls: 'bg-sky-500 text-white' },
+  { label: 'TUE', cls: 'bg-amber-500 text-white' },
+  { label: 'WED', cls: 'bg-emerald-500 text-white' },
+  { label: 'THU', cls: 'bg-indigo-500 text-white' },
+  { label: 'FRI', cls: 'bg-violet-500 text-white' },
+  { label: 'SAT', cls: 'bg-pink-600 text-white' },
+];
+
 const MONTH_NAMES = [
   'January',
   'February',
@@ -68,11 +176,9 @@ function toISODate(d: Date): string {
 
 interface DayEntry {
   id: string;
-  kind: 'task' | 'event' | 'goal' | 'word' | 'vision';
+  layer: LayerKey;
   title: string;
   subtitle?: string;
-  badgeClass: string;
-  dotClass: string;
   done?: boolean;
   rawTask?: PlannerTask;
 }
@@ -93,6 +199,9 @@ export default function PlannerMonthCalendar({
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const [enabledLayers, setEnabledLayers] = useState<Set<LayerKey>>(
+    () => new Set<LayerKey>(['vision', 'action_plan', 'goal', 'task', 'reminder', 'word', 'event'])
+  );
 
   // Quick Goal or Power Word Modal from clicked Calendar Date
   const [quickKind, setQuickKind] = useState<'goal' | 'word' | null>(null);
@@ -103,43 +212,57 @@ export default function PlannerMonthCalendar({
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
+  const currentMonthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
 
-  // Build 42-cell month grid
   const calendarDays = useMemo(() => {
     const firstDayOfMonth = new Date(year, month, 1);
     const startWeekday = firstDayOfMonth.getDay();
     const gridStart = new Date(year, month, 1 - startWeekday);
-    const days: Array<{ iso: string; dayNum: number; isCurrentMonth: boolean }> = [];
+    const days: Array<{ iso: string; dayNum: number; isCurrentMonth: boolean; isWeekend: boolean }> = [];
     for (let i = 0; i < 42; i++) {
       const d = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+      const wd = d.getDay();
       days.push({
         iso: toISODate(d),
         dayNum: d.getDate(),
         isCurrentMonth: d.getMonth() === month,
+        isWeekend: wd === 0 || wd === 6,
       });
     }
     return days;
   }, [year, month]);
 
-  // Index all calendar entries by YYYY-MM-DD
-  const entriesByDate = useMemo(() => {
+  // Build entries index + per-layer counts for visible month
+  const { entriesByDate, layerCounts, monthTotalCount } = useMemo(() => {
     const map = new Map<string, DayEntry[]>();
+    const counts: Record<LayerKey, number> = {
+      vision: 0,
+      action_plan: 0,
+      goal: 0,
+      task: 0,
+      reminder: 0,
+      word: 0,
+      event: 0,
+    };
+
     const addEntry = (dateStr: string, entry: DayEntry) => {
       if (!dateStr) return;
       const key = dateStr.slice(0, 10);
       const arr = map.get(key) || [];
       arr.push(entry);
       map.set(key, arr);
+      if (key.startsWith(currentMonthPrefix)) {
+        counts[entry.layer] += 1;
+      }
     };
 
     for (const t of tasks) {
+      const layer: LayerKey = t.alertMode === 'notification' ? 'reminder' : 'task';
       addEntry(t.dueDate, {
         id: `t_${t.id}`,
-        kind: 'task',
+        layer,
         title: t.title,
         subtitle: `${t.dueTime || '09:00'}${t.repeatType !== 'once' ? ` • ${t.repeatType}` : ''}`,
-        badgeClass: 'bg-teal-100 text-teal-900 border-teal-200',
-        dotClass: t.status === 'completed' ? 'bg-slate-400' : 'bg-teal-600',
         done: t.status === 'completed',
         rawTask: t,
       });
@@ -151,23 +274,44 @@ export default function PlannerMonthCalendar({
         if (sd) {
           addEntry(sd, {
             id: `e_${it.id}`,
-            kind: 'event',
+            layer: 'event',
             title: it.title,
             subtitle: `${it.data?.subtype || 'event'}${it.data?.endDate ? ` → ${it.data.endDate}` : ''}`,
-            badgeClass: 'bg-blue-100 text-blue-900 border-blue-200',
-            dotClass: 'bg-blue-600',
           });
+        }
+      } else if (it.itemType === 'action_plan') {
+        const msList = Array.isArray(it.data?.milestones) ? it.data.milestones : [];
+        if (msList.length > 0) {
+          for (const ms of msList) {
+            const md = String(ms.endDate || ms.startDate || '').slice(0, 10);
+            if (md) {
+              addEntry(md, {
+                id: `ap_${it.id}_${ms.id}`,
+                layer: 'action_plan',
+                title: `${ms.title} (${it.title})`,
+                subtitle: ms.time ? `Milestone • ${ms.time}` : 'Milestone',
+              });
+            }
+          }
+        } else {
+          const ad = String(it.data?.endDate || it.data?.startDate || it.createdAt || '').slice(0, 10);
+          if (ad) {
+            addEntry(ad, {
+              id: `ap_${it.id}`,
+              layer: 'action_plan',
+              title: it.title,
+              subtitle: it.category || 'Action Plan',
+            });
+          }
         }
       } else if (it.itemType === 'goal') {
         const gd = String(it.data?.targetDate || it.data?.startDate || '').slice(0, 10);
         if (gd) {
           addEntry(gd, {
             id: `g_${it.id}`,
-            kind: 'goal',
+            layer: 'goal',
             title: it.title,
             subtitle: it.category || 'Goal',
-            badgeClass: 'bg-amber-100 text-amber-900 border-amber-200',
-            dotClass: 'bg-amber-500',
           });
         }
       } else if (it.itemType === 'word') {
@@ -175,11 +319,9 @@ export default function PlannerMonthCalendar({
         if (wd) {
           addEntry(wd, {
             id: `w_${it.id}`,
-            kind: 'word',
+            layer: 'word',
             title: it.title,
             subtitle: it.data?.dueTime || 'Power Word',
-            badgeClass: 'bg-rose-100 text-rose-900 border-rose-200',
-            dotClass: 'bg-rose-500',
           });
         }
       } else if (it.itemType === 'vision') {
@@ -187,20 +329,33 @@ export default function PlannerMonthCalendar({
         if (vd) {
           addEntry(vd, {
             id: `v_${it.id}`,
-            kind: 'vision',
+            layer: 'vision',
             title: it.title,
             subtitle: it.category || 'Vision Target',
-            badgeClass: 'bg-purple-100 text-purple-900 border-purple-200',
-            dotClass: 'bg-purple-600',
           });
         }
       }
     }
 
-    return map;
-  }, [tasks, items]);
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    return { entriesByDate: map, layerCounts: counts, monthTotalCount: total };
+  }, [tasks, items, currentMonthPrefix]);
 
-  const selectedEntries = entriesByDate.get(selectedDate) || [];
+  const toggleLayer = (key: LayerKey) => {
+    setEnabledLayers((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const allSelected = enabledLayers.size === LAYERS.length;
+
+  const selectedEntries = useMemo(() => {
+    const raw = entriesByDate.get(selectedDate) || [];
+    return raw.filter((e) => enabledLayers.has(e.layer));
+  }, [entriesByDate, selectedDate, enabledLayers]);
 
   const handleQuickItemSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -237,7 +392,7 @@ export default function PlannerMonthCalendar({
       }
       await onSaveTask({
         categoryId: cat?.id || '',
-        title: `${quickKind === 'goal' ? '🏆 Goal' : '🤝 Power Word'}: ${cleanTitle}`,
+        title: `${quickKind === 'goal' ? 'Goal' : 'Power Word'}: ${cleanTitle}`,
         notes: quickNotes.trim(),
         priority: 'high',
         dueDate: selectedDate,
@@ -258,126 +413,272 @@ export default function PlannerMonthCalendar({
 
   return (
     <div className="space-y-4">
-      {/* Month Navigator */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-3.5 sm:p-4 shadow-xs space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <CalendarDays className="w-5 h-5 text-teal-700" />
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+      {/* Fresh Life Planner Calendar Banner */}
+      <div className="rounded-3xl bg-gradient-to-r from-[#0f172a] via-[#0f766e] to-[#059669] p-4 sm:p-5 text-white shadow-md flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center shrink-0">
+            <CalendarDays className="w-6 h-6 text-teal-200" />
+          </div>
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-teal-200">
+              Interactive Month Planner
+            </div>
+            <h2 className="text-lg sm:text-2xl font-black tracking-tight text-white">
               {MONTH_NAMES[month]} {year}
             </h2>
           </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                const now = new Date();
-                setViewDate(new Date(now.getFullYear(), now.getMonth(), 1));
-                setSelectedDate(toISODate(now));
-              }}
-              className="px-2.5 py-1.5 rounded-xl bg-teal-50 text-teal-800 text-xs font-bold border border-teal-200 cursor-pointer"
-            >
-              Today
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewDate(new Date(year, month - 1, 1))}
-              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-              aria-label="Previous month"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewDate(new Date(year, month + 1, 1))}
-              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-              aria-label="Next month"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
         </div>
 
-        {/* Weekday headers */}
-        <div className="grid grid-cols-7 gap-1 text-center">
-          {WEEKDAY_HEADERS.map((w) => (
-            <div key={w} className="text-[11px] font-bold uppercase text-slate-400 py-1">
-              {w}
-            </div>
-          ))}
-        </div>
-
-        {/* 6x7 Month Grid */}
-        <div className="grid grid-cols-7 gap-1">
-          {calendarDays.map((d) => {
-            const list = entriesByDate.get(d.iso) || [];
-            const isSelected = selectedDate === d.iso;
-            const isToday = todayStr === d.iso;
-            return (
-              <button
-                key={d.iso}
-                type="button"
-                onClick={() => setSelectedDate(d.iso)}
-                className={`min-h-[54px] sm:min-h-[72px] p-1 sm:p-1.5 rounded-xl border text-left flex flex-col justify-between transition cursor-pointer ${
-                  isSelected
-                    ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
-                    : isToday
-                    ? 'bg-amber-50 border-amber-400 text-slate-900'
-                    : d.isCurrentMonth
-                    ? 'bg-white border-slate-200 text-slate-900 hover:border-teal-300'
-                    : 'bg-slate-50/70 border-slate-100 text-slate-400'
-                }`}
-              >
-                <span className={`text-xs font-extrabold ${isSelected ? 'text-white' : ''}`}>
-                  {d.dayNum}
-                </span>
-
-                {list.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-0.5 mt-1">
-                    {list.slice(0, 4).map((item) => (
-                      <span
-                        key={item.id}
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          isSelected ? 'bg-amber-300' : item.dotClass
-                        }`}
-                      />
-                    ))}
-                    {list.length > 4 && (
-                      <span className={`text-[9px] font-bold ${isSelected ? 'text-teal-100' : 'text-slate-500'}`}>
-                        +{list.length - 4}
-                      </span>
-                    )}
-                  </div>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Legend */}
-        <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-semibold text-slate-500">
-          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-teal-600" /> Task/Alarm</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-600" /> Event</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" /> Goal</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> Word</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-purple-600" /> Vision</span>
+        <div className="flex items-center gap-2">
+          <span className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-xl bg-white/15 border border-white/20 text-xs font-bold text-teal-50">
+            {monthTotalCount} scheduled this month
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const now = new Date();
+              setViewDate(new Date(now.getFullYear(), now.getMonth(), 1));
+              setSelectedDate(toISODate(now));
+            }}
+            className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow-xs cursor-pointer"
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewDate(new Date(year, month - 1, 1))}
+            className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+            aria-label="Previous month"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewDate(new Date(year, month + 1, 1))}
+            className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+            aria-label="Next month"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
       </div>
 
-      {/* Selected Date Quick Action Creators (Click any date -> add anything!) */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-4 shadow-xs space-y-3">
+      {/* Main Layout: Left Symbols & Layers (Desktop) / Compact Horizontal Chips (Mobile) + Month Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Symbols & Layers Panel */}
+        <aside className="lg:col-span-4 bg-white rounded-3xl border border-slate-200 p-3.5 sm:p-4 shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700">
+              <Layers className="w-4 h-4 text-teal-700" /> Symbols &amp; Layers
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (allSelected) setEnabledLayers(new Set());
+                else setEnabledLayers(new Set(LAYERS.map((l) => l.key)));
+              }}
+              className="text-xs font-extrabold text-teal-700 hover:text-teal-900 cursor-pointer"
+            >
+              {allSelected ? 'Clear All' : 'Select All'}
+            </button>
+          </div>
+
+          {/* Mobile compact chip strip */}
+          <div className="flex lg:hidden flex-wrap gap-1.5">
+            {LAYERS.map((layer) => {
+              const Icon = layer.icon;
+              const active = enabledLayers.has(layer.key);
+              return (
+                <button
+                  key={layer.key}
+                  type="button"
+                  onClick={() => toggleLayer(layer.key)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[11px] font-bold transition cursor-pointer ${
+                    active ? layer.chipClass : 'bg-slate-50 text-slate-400 border-slate-200'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{layer.label}</span>
+                  <span className="opacity-75">({layerCounts[layer.key]})</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Desktop 3D Tactile Symbol Cards */}
+          <div className="hidden lg:grid grid-cols-1 gap-2">
+            {LAYERS.map((layer) => {
+              const Icon = layer.icon;
+              const active = enabledLayers.has(layer.key);
+              return (
+                <button
+                  key={layer.key}
+                  type="button"
+                  onClick={() => toggleLayer(layer.key)}
+                  className={`w-full flex items-center justify-between gap-2.5 p-2.5 rounded-2xl border transition text-left cursor-pointer ${
+                    active
+                      ? `${layer.cardClass} shadow-xs`
+                      : 'bg-slate-50/70 border-slate-200 opacity-55 hover:opacity-80'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-full bg-gradient-to-br ${layer.iconBg} text-white flex items-center justify-center shrink-0 shadow-sm`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 truncate">
+                        {layer.label}{' '}
+                        <span className="text-slate-500 font-bold">({layerCounts[layer.key]})</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">{layer.subtitle}</div>
+                    </div>
+                  </div>
+                  <div
+                    className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                      active ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-300'
+                    }`}
+                  >
+                    {active && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* Month Grid */}
+        <div className="lg:col-span-8 bg-white rounded-3xl border border-slate-200 p-3 sm:p-4 shadow-xs space-y-2.5">
+          {/* Vibrant Weekday Header Pills */}
+          <div className="grid grid-cols-7 gap-1.5">
+            {WEEKDAYS.map((w) => (
+              <div
+                key={w.label}
+                className={`py-1.5 rounded-xl text-center text-[10px] sm:text-xs font-extrabold tracking-wide shadow-xs ${w.cls}`}
+              >
+                {w.label}
+              </div>
+            ))}
+          </div>
+
+          {/* 6x7 Elevated Tactile Date Cells */}
+          <div className="grid grid-cols-7 gap-1.5">
+            {calendarDays.map((d) => {
+              const list = (entriesByDate.get(d.iso) || []).filter((e) => enabledLayers.has(e.layer));
+              const isSelected = selectedDate === d.iso;
+              const isToday = todayStr === d.iso;
+
+              return (
+                <button
+                  key={d.iso}
+                  type="button"
+                  onClick={() => setSelectedDate(d.iso)}
+                  className={`min-h-[62px] sm:min-h-[92px] p-1.5 rounded-2xl border text-left flex flex-col justify-between transition cursor-pointer ${
+                    isSelected
+                      ? 'bg-gradient-to-br from-[#0f766e] via-[#0d9488] to-[#059669] text-white border-teal-700 shadow-lg ring-2 ring-teal-300/80 scale-[1.02] z-10'
+                      : isToday
+                      ? 'bg-amber-50 border-amber-400 text-slate-900 shadow-xs'
+                      : d.isCurrentMonth
+                      ? 'bg-white border-slate-200/90 text-slate-900 hover:border-teal-300 hover:shadow-xs'
+                      : 'bg-slate-50/70 border-slate-100 text-slate-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between w-full">
+                    <span
+                      className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-extrabold ${
+                        isSelected
+                          ? 'bg-white text-teal-800 shadow-xs'
+                          : isToday
+                          ? 'bg-amber-400 text-slate-950'
+                          : d.isWeekend && d.isCurrentMonth
+                          ? 'text-rose-600'
+                          : ''
+                      }`}
+                    >
+                      {d.dayNum}
+                    </span>
+
+                    {list.length > 0 && (
+                      <span
+                        className={`text-[10px] font-extrabold px-1.5 rounded-full ${
+                          isSelected ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {list.length}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Mini title chips on desktop/tablet; symbolic colored dots on narrow mobile */}
+                  {list.length > 0 && (
+                    <div className="mt-1 space-y-0.5 w-full overflow-hidden">
+                      <div className="flex sm:hidden flex-wrap gap-0.5">
+                        {list.slice(0, 4).map((entry) => {
+                          const meta = LAYER_MAP.get(entry.layer);
+                          return (
+                            <span
+                              key={entry.id}
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                isSelected ? 'bg-amber-300' : meta?.dotClass || 'bg-teal-600'
+                              }`}
+                            />
+                          );
+                        })}
+                      </div>
+
+                      <div className="hidden sm:flex flex-col gap-0.5">
+                        {list.slice(0, 2).map((entry) => {
+                          const meta = LAYER_MAP.get(entry.layer);
+                          return (
+                            <div
+                              key={entry.id}
+                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold truncate border ${
+                                isSelected
+                                  ? 'bg-white/20 text-white border-white/25'
+                                  : meta?.chipClass || 'bg-slate-100 text-slate-800 border-slate-200'
+                              }`}
+                            >
+                              {entry.title}
+                            </div>
+                          );
+                        })}
+                        {list.length > 2 && (
+                          <div
+                            className={`text-[9px] font-extrabold px-1 ${
+                              isSelected ? 'text-teal-100' : 'text-slate-500'
+                            }`}
+                          >
+                            +{list.length - 2} more
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Selected Date Command Center & Schedule List */}
+      <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-teal-700">Selected Date</div>
-            <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-              {selectedDate} ({selectedEntries.length} items)
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-teal-700">
+              Selected Day Inspector
+            </span>
+            <h3 className="text-base sm:text-lg font-black text-slate-900">
+              {selectedDate} • {selectedEntries.length} Item{selectedEntries.length === 1 ? '' : 's'}
             </h3>
           </div>
-          <span className="text-[11px] font-semibold text-slate-500">Tap any symbol to add on {selectedDate}</span>
+          <span className="text-[11px] font-semibold text-slate-500">
+            Tap any symbol to add directly on {selectedDate}
+          </span>
         </div>
 
-        {/* 6 Symbolic Quick Add Buttons */}
+        {/* 6 Symbolic Creators */}
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
           <button
             type="button"
@@ -404,9 +705,9 @@ export default function PlannerMonthCalendar({
           <button
             type="button"
             onClick={() => onOpenTaskCreator(selectedDate, 'notification')}
-            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
+            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
           >
-            <Bell className="w-4 h-4 mb-1 text-sky-600" />
+            <Bell className="w-4 h-4 mb-1 text-rose-600" />
             <span>+ Reminder</span>
           </button>
 
@@ -417,18 +718,18 @@ export default function PlannerMonthCalendar({
               setQuickTitle('');
               setQuickNotes('');
             }}
-            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
+            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-fuchsia-50 hover:bg-fuchsia-100 border border-fuchsia-200 text-fuchsia-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
           >
-            <BookOpen className="w-4 h-4 mb-1 text-rose-600" />
+            <BookOpen className="w-4 h-4 mb-1 text-fuchsia-600" />
             <span>+ Word</span>
           </button>
 
           <button
             type="button"
             onClick={() => onOpenEventCreator(selectedDate)}
-            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
+            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
           >
-            <Sparkles className="w-4 h-4 mb-1 text-blue-600" />
+            <Sparkles className="w-4 h-4 mb-1 text-indigo-600" />
             <span>+ Event</span>
           </button>
 
@@ -442,59 +743,65 @@ export default function PlannerMonthCalendar({
           </button>
         </div>
 
-        {/* Selected Day Schedule Items */}
+        {/* Selected Date Entries */}
         {selectedEntries.length === 0 ? (
           <div className="p-5 rounded-2xl border border-dashed border-slate-200 text-center text-xs text-slate-500">
-            Nothing scheduled for {selectedDate} yet. Use the buttons above to add one!
+            No visible items on {selectedDate}. Use any button above to schedule one!
           </div>
         ) : (
-          <div className="space-y-2 pt-1">
-            {selectedEntries.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {item.rawTask ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onTaskAction(item.rawTask!, item.done ? 'reopen' : 'complete')
-                      }
-                      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 cursor-pointer ${
-                        item.done ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-300'
-                      }`}
-                    >
-                      {item.done && <Check className="w-3 h-3 stroke-[3]" />}
-                    </button>
-                  ) : (
-                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${item.dotClass}`} />
-                  )}
-                  <div className="min-w-0">
-                    <div
-                      className={`text-xs sm:text-sm font-bold truncate ${
-                        item.done ? 'line-through text-slate-400' : 'text-slate-900'
-                      }`}
-                    >
-                      {item.title}
-                    </div>
-                    {item.subtitle && (
-                      <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> {item.subtitle}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            {selectedEntries.map((item) => {
+              const meta = LAYER_MAP.get(item.layer) || LAYERS[3];
+              const Icon = meta.icon;
+              return (
+                <div
+                  key={item.id}
+                  className={`flex items-center justify-between gap-3 p-3 rounded-2xl border ${meta.cardClass}`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {item.rawTask ? (
+                      <button
+                        type="button"
+                        onClick={() => onTaskAction(item.rawTask!, item.done ? 'reopen' : 'complete')}
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 cursor-pointer ${
+                          item.done ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-400 bg-white'
+                        }`}
+                      >
+                        {item.done && <Check className="w-3 h-3 stroke-[3]" />}
+                      </button>
+                    ) : (
+                      <div
+                        className={`w-7 h-7 rounded-full bg-gradient-to-br ${meta.iconBg} text-white flex items-center justify-center shrink-0`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
                       </div>
                     )}
+                    <div className="min-w-0">
+                      <div
+                        className={`text-xs sm:text-sm font-extrabold truncate ${
+                          item.done ? 'line-through text-slate-400' : 'text-slate-900'
+                        }`}
+                      >
+                        {item.title}
+                      </div>
+                      {item.subtitle && (
+                        <div className="text-[11px] text-slate-600 flex items-center gap-1">
+                          <Clock className="w-3 h-3" /> {item.subtitle}
+                        </div>
+                      )}
+                    </div>
                   </div>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 ${meta.chipClass}`}>
+                    {meta.label}
+                  </span>
                 </div>
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase shrink-0 ${item.badgeClass}`}>
-                  {item.kind}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* Quick Goal / Word Creator Modal */}
+      {/* Quick Goal / Word Modal */}
       {quickKind && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
@@ -521,7 +828,7 @@ export default function PlannerMonthCalendar({
                   required
                   value={quickTitle}
                   onChange={(e) => setQuickTitle(e.target.value)}
-                  placeholder={quickKind === 'goal' ? 'e.g., Complete weekly fitness target' : 'e.g., Deliver slides on time'}
+                  placeholder={quickKind === 'goal' ? 'e.g., Complete weekly target' : 'e.g., Deliver notes on time'}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
