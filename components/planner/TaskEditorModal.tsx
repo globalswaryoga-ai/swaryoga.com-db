@@ -20,6 +20,8 @@ interface Props {
   initialTask: PlannerTask | null;
   categories: PlannerCategory[];
   defaultCategoryId?: string;
+  defaultDueDate?: string;
+  defaultAlertMode?: PlannerAlertMode;
   onClose: () => void;
   onSave: (payload: Partial<PlannerTask> & { title: string; dueDate: string; dueTime: string }) => Promise<void>;
   onCreateCategory: (cat: { name: string; color: string; icon: string; defaultRingtone: PlannerRingtone }) => Promise<PlannerCategory | null>;
@@ -40,6 +42,8 @@ export default function TaskEditorModal({
   initialTask,
   categories,
   defaultCategoryId,
+  defaultDueDate,
+  defaultAlertMode,
   onClose,
   onSave,
   onCreateCategory,
@@ -96,14 +100,14 @@ export default function TaskEditorModal({
       setNotes('');
       setCategoryId(cat?.id || '');
       setPriority('medium');
-      setDueDate(todayStr);
+      setDueDate(defaultDueDate || todayStr);
       setDueTime('09:00');
       setRepeatType('once');
       setRepeatDays([1, 3, 5]);
       setRepeatInterval(2);
       setRepeatUnit('days');
       setRepeatEndDate('');
-      setAlertMode('both');
+      setAlertMode(defaultAlertMode || 'both');
       setRingtone(cat?.defaultRingtone || 'classic_bell');
       setPreReminderMins(0);
       setWhatsappReminder(true);
@@ -111,7 +115,7 @@ export default function TaskEditorModal({
     }
     setAddingCat(false);
     setNewSubtask('');
-  }, [open, initialTask, categories, defaultCategoryId, todayStr]);
+  }, [open, initialTask, categories, defaultCategoryId, defaultDueDate, defaultAlertMode, todayStr]);
 
   if (!open) return null;
 

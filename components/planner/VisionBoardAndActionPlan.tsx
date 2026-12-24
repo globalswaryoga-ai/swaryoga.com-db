@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlarmClock,
   Bell,
@@ -37,6 +37,7 @@ interface Props {
   items: PlannerItem[];
   categories: PlannerCategory[];
   tasks: PlannerTask[];
+  initialSubView?: SubView;
   onSaveItem: (payload: {
     id?: string;
     itemType: PlannerItemType;
@@ -92,13 +93,18 @@ export default function VisionBoardAndActionPlan({
   items,
   categories,
   tasks,
+  initialSubView = 'vision',
   onSaveItem,
   onDeleteItem,
   onSaveTask,
   onTaskAction,
   onDeleteTask,
 }: Props) {
-  const [subView, setSubView] = useState<SubView>('vision');
+  const [subView, setSubView] = useState<SubView>(initialSubView);
+
+  useEffect(() => {
+    setSubView(initialSubView);
+  }, [initialSubView]);
 
   // ── Category choices merging user's categories + defaults ──
   const categorySuggestions = useMemo(() => {

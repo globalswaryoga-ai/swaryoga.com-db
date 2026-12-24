@@ -3,17 +3,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlarmClock,
+  ArrowLeft,
   Bell,
+  BookOpen,
+  Calendar,
   CalendarDays,
   Check,
   CheckCircle2,
   Clock,
   Download,
   Edit2,
+  Flag,
   FolderPlus,
+  Gem,
+  Home,
   Loader2,
   LogOut,
   Mail,
+  Menu,
   MessageCircle,
   Plus,
   Repeat,
@@ -23,9 +30,11 @@ import {
   Sparkles,
   Target,
   Trash2,
+  Trophy,
   Users,
   Volume2,
   Wallet,
+  X,
 } from 'lucide-react';
 import {
   fireBrowserNotification,
@@ -37,12 +46,15 @@ import {
 import TaskEditorModal from '@/components/planner/TaskEditorModal';
 import VisionAndPowerSections from '@/components/planner/VisionAndPowerSections';
 import PlannerAccountsSection from '@/components/planner/PlannerAccountsSection';
+import PlannerMonthCalendar from '@/components/planner/PlannerMonthCalendar';
+import PlannerEventsSection from '@/components/planner/PlannerEventsSection';
 import {
   COUNTRY_DIAL_OPTIONS,
   detectDeviceCountryDial,
   splitPhoneAndDial,
 } from '@/components/planner/countryCodes';
 import type {
+  PlannerAlertMode,
   PlannerCategory,
   PlannerItem,
   PlannerItemType,
@@ -51,7 +63,15 @@ import type {
   PlannerUser,
 } from '@/components/planner/types';
 
-type ActiveTab = 'today' | 'tasks' | 'vision_plan' | 'words_diamond' | 'accounts' | 'settings';
+type ActiveTab =
+  | 'today'
+  | 'tasks'
+  | 'calendar'
+  | 'events'
+  | 'vision_plan'
+  | 'words_diamond'
+  | 'accounts'
+  | 'settings';
 type TaskViewFilter = 'all' | 'pending' | 'overdue' | 'completed' | 'repeating';
 
 export default function StandaloneLifePlannerApp() {
@@ -77,6 +97,10 @@ export default function StandaloneLifePlannerApp() {
 
   // Navigation & Filters
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
+  const [tabHistory, setTabHistory] = useState<ActiveTab[]>([]);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [visionSubView, setVisionSubView] = useState<'vision' | 'action_plan' | 'goal'>('vision');
+  const [wordsSubView, setWordsSubView] = useState<'word' | 'diamond_person'>('word');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [taskFilter, setTaskFilter] = useState<TaskViewFilter>('pending');
   const [search, setSearch] = useState('');
@@ -85,6 +109,50 @@ export default function StandaloneLifePlannerApp() {
   // Modals
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<PlannerTask | null>(null);
+  const [taskDefaultDate, setTaskDefaultDate] = useState<string | undefined>(undefined);
+  const [taskDefaultMode, setTaskDefaultMode] = useState<PlannerAlertMode | undefined>(undefined);
+  const [eventPrefillDate, setEventPrefillDate] = useState<string | undefined>(undefined);
+  const [eventAutoOpenKey, setEventAutoOpenKey] = useState(0);
+
+  const navigateTo = useCallback(
+    (
+      nextTab: ActiveTab,
+      opts?: {
+        visionSub?: 'vision' | 'action_plan' | 'goal';
+        wordsSub?: 'word' | 'diamond_person';
+      }
+    ) => {
+      if (opts?.visionSub) setVisionSubView(opts.visionSub);
+      if (opts?.wordsSub) setWordsSubView(opts.wordsSub);
+      if (nextTab !== activeTab) {
+        setTabHistory((prev) => [...prev.slice(-10), activeTab]);
+        setActiveTab(nextTab);
+      }
+      setMobileMenuOpen(false);
+    },
+    [activeTab]
+  );
+
+  const goBack = useCallback(() => {
+    setMobileMenuOpen(false);
+    setTabHistory((prev) => {
+      if (prev.length === 0) {
+        setActiveTab('today');
+        return [];
+      }
+      const next = prev[prev.length - 1];
+      setActiveTab(next);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  const openNewTaskModal = useCallback((dateOverride?: string, modeOverride?: PlannerAlertMode) => {
+    setEditingTask(null);
+    setTaskDefaultDate(dateOverride);
+    setTaskDefaultMode(modeOverride);
+    setTaskModalOpen(true);
+    setMobileMenuOpen(false);
+  }, []);
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [newCatIcon, setNewCatIcon] = useState('📌');
@@ -826,10 +894,12 @@ export default function StandaloneLifePlannerApp() {
         <nav className="p-3 space-y-1 flex-1 overflow-y-auto">
           {(
             [
-              { id: 'today', label: 'Today & Due', icon: AlarmClock },
-              { id: 'tasks', label: 'All Tasks & Calendar', icon: CalendarDays },
+              { id: 'today', label: 'Home (Today & Due)', icon: Home },
+              { id: 'tasks', label: 'Tasks & Reminders', icon: Bell },
+              { id: 'calendar', label: 'Month Calendar', icon: CalendarDays },
+              { id: 'events', label: 'Events & Meetings', icon: Calendar },
               { id: 'vision_plan', label: 'Vision, Plan & Goals', icon: Target },
-              { id: 'words_diamond', label: 'Words & Diamond People', icon: Users },
+              { id: 'words_diamond', label: 'Words & Diamond People', icon: Gem },
               { id: 'accounts', label: 'Accounts & Balance Sheet', icon: Wallet },
               { id: 'settings', label: 'Settings & Alerts', icon: Settings },
             ] as Array<{ id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }>
@@ -840,9 +910,10 @@ export default function StandaloneLifePlannerApp() {
               <button
                 key={nav.id}
                 type="button"
-                onClick={() => setActiveTab(nav.id)}
+                onClick={() => navigateTo(nav.id)}
+                style={{ color: active ? '#ffffff' : '#e2e8f0' }}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
-                  active ? 'bg-teal-600 text-white shadow-md' : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  active ? 'bg-teal-600 shadow-md' : 'hover:bg-slate-800/80'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -867,12 +938,13 @@ export default function StandaloneLifePlannerApp() {
               type="button"
               onClick={() => {
                 setSelectedCategoryId('all');
-                if (activeTab === 'vision_plan' || activeTab === 'words_diamond' || activeTab === 'accounts' || activeTab === 'settings') {
-                  setActiveTab('tasks');
+                if (activeTab !== 'today' && activeTab !== 'tasks') {
+                  navigateTo('tasks');
                 }
               }}
+              style={{ color: selectedCategoryId === 'all' ? '#ffffff' : '#e2e8f0' }}
               className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between cursor-pointer ${
-                selectedCategoryId === 'all' ? 'bg-white/15 text-white' : 'text-slate-300 hover:bg-white/5'
+                selectedCategoryId === 'all' ? 'bg-white/15' : 'hover:bg-white/5'
               }`}
             >
               <span>📋 All Categories</span>
@@ -885,12 +957,13 @@ export default function StandaloneLifePlannerApp() {
                   type="button"
                   onClick={() => {
                     setSelectedCategoryId(cat.id);
-                    if (activeTab === 'vision_plan' || activeTab === 'words_diamond' || activeTab === 'accounts' || activeTab === 'settings') {
-                      setActiveTab('tasks');
+                    if (activeTab !== 'today' && activeTab !== 'tasks') {
+                      navigateTo('tasks');
                     }
                   }}
+                  style={{ color: selectedCategoryId === cat.id ? '#ffffff' : '#e2e8f0' }}
                   className={`flex-1 text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between cursor-pointer ${
-                    selectedCategoryId === cat.id ? 'bg-white/15 text-white' : 'text-slate-300 hover:bg-white/5'
+                    selectedCategoryId === cat.id ? 'bg-white/15' : 'hover:bg-white/5'
                   }`}
                 >
                   <span className="truncate">
@@ -925,32 +998,158 @@ export default function StandaloneLifePlannerApp() {
         </div>
       </aside>
 
+      {/* Mobile Fixed 2-Row Top Header (Non-movable) */}
+      <div className="lg:hidden fixed top-0 inset-x-0 z-40 shadow-md">
+        {/* Line 1: Green/Teal Strip — Logo + Life Planner | Home + Back + 3-line Menu */}
+        <div
+          className="px-3 py-2 flex items-center justify-between gap-2 text-white"
+          style={{ backgroundColor: '#166235' }}
+        >
+          <button
+            type="button"
+            onClick={() => navigateTo('today')}
+            className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+          >
+            <img
+              src="/logo-square.png"
+              alt="Life Planner"
+              className="w-8 h-8 rounded-full bg-white p-0.5 object-contain shrink-0 shadow-xs"
+            />
+            <div className="min-w-0">
+              <div className="text-sm font-extrabold leading-tight truncate text-white">Life Planner</div>
+              <div className="text-[9px] font-semibold leading-tight text-amber-300 truncate">
+                From Breath To Soul
+              </div>
+            </div>
+          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => navigateTo('today')}
+              className={`p-2 rounded-full transition cursor-pointer ${
+                activeTab === 'today' ? 'bg-white text-emerald-900' : 'bg-white/20 text-white hover:bg-white/30'
+              }`}
+              aria-label="Home"
+              title="Home"
+            >
+              <Home className="w-4 h-4" />
+            </button>
+
+            {activeTab !== 'today' && (
+              <button
+                type="button"
+                onClick={goBack}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-bold cursor-pointer"
+                aria-label="Back"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Back</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="p-2 rounded-full bg-white/20 hover:bg-white/30 text-white cursor-pointer"
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              title="Menu"
+            >
+              {mobileMenuOpen ? <X className="w-4 h-4 stroke-[2.5]" /> : <Menu className="w-4 h-4 stroke-[2.5]" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Line 2: Compact Symbolic Quick Row — Vision | Plan | Goal | Reminder | Highlighted + Task */}
+        <div className="bg-white border-b border-slate-200 px-2 py-1.5 grid grid-cols-5 gap-1.5 items-center">
+          <button
+            type="button"
+            onClick={() => navigateTo('vision_plan', { visionSub: 'vision' })}
+            className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl border text-[10px] font-bold transition cursor-pointer ${
+              activeTab === 'vision_plan' && visionSubView === 'vision'
+                ? 'border-purple-500 bg-purple-50 text-purple-900'
+                : 'border-slate-200 bg-white text-slate-700'
+            }`}
+          >
+            <Target className="w-4 h-4 text-purple-600 mb-0.5" />
+            <span className="truncate leading-none">Vision</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('vision_plan', { visionSub: 'action_plan' })}
+            className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl border text-[10px] font-bold transition cursor-pointer ${
+              activeTab === 'vision_plan' && visionSubView === 'action_plan'
+                ? 'border-blue-500 bg-blue-50 text-blue-900'
+                : 'border-slate-200 bg-white text-slate-700'
+            }`}
+          >
+            <Flag className="w-4 h-4 text-blue-600 mb-0.5" />
+            <span className="truncate leading-none">Action Plan</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('vision_plan', { visionSub: 'goal' })}
+            className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl border text-[10px] font-bold transition cursor-pointer ${
+              activeTab === 'vision_plan' && visionSubView === 'goal'
+                ? 'border-amber-500 bg-amber-50 text-amber-900'
+                : 'border-slate-200 bg-white text-slate-700'
+            }`}
+          >
+            <Trophy className="w-4 h-4 text-amber-600 mb-0.5" />
+            <span className="truncate leading-none">Goal</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('tasks')}
+            className={`flex flex-col items-center justify-center py-1 px-1 rounded-xl border text-[10px] font-bold transition cursor-pointer ${
+              activeTab === 'tasks'
+                ? 'border-teal-500 bg-teal-50 text-teal-900'
+                : 'border-slate-200 bg-white text-slate-700'
+            }`}
+          >
+            <Bell className="w-4 h-4 text-teal-600 mb-0.5" />
+            <span className="truncate leading-none">Reminder</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openNewTaskModal()}
+            className="flex flex-col items-center justify-center py-1 px-1 rounded-xl bg-gradient-to-r from-[#0f766e] to-[#166235] text-white shadow-md text-[10px] font-extrabold active:scale-95 transition cursor-pointer"
+          >
+            <Plus className="w-4 h-4 stroke-[3] mb-0.5" />
+            <span className="truncate leading-none">+ Task</span>
+          </button>
+        </div>
+      </div>
+
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-72 pb-24 lg:pb-10">
-        {/* Top Header */}
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="lg:hidden w-8 h-8 rounded-xl bg-teal-600 flex items-center justify-center text-white font-black text-xs">
-              LP
-            </div>
-            <div>
-              <h1 className="text-base sm:text-xl font-extrabold text-slate-900 leading-tight">
-                {activeTab === 'today'
-                  ? 'Today & Upcoming Alarms'
-                  : activeTab === 'tasks'
-                  ? 'Tasks, Categories & Calendar'
-                  : activeTab === 'vision_plan'
-                  ? 'Vision, Action Plan & Goals'
-                  : activeTab === 'words_diamond'
-                  ? 'Words & Diamond People'
-                  : activeTab === 'accounts'
-                  ? 'Accounts, P&L & Balance Sheet'
-                  : 'Settings & Notifications'}
-              </h1>
-              <p className="text-[11px] !text-slate-500 hidden sm:block">
-                Signed in as {user.name || user.email} • WhatsApp: +{user.phone}
-              </p>
-            </div>
+      <div className="flex-1 lg:pl-72 pt-[108px] pb-20 lg:pt-0 lg:pb-10">
+        {/* Desktop Header */}
+        <header className="hidden lg:flex sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-6 py-3.5 items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-extrabold text-slate-900 leading-tight">
+              {activeTab === 'today'
+                ? 'Home — Today & Upcoming Alarms'
+                : activeTab === 'tasks'
+                ? 'Tasks & Reminders'
+                : activeTab === 'calendar'
+                ? 'Month Calendar & Quick Planner'
+                : activeTab === 'events'
+                ? 'Events, Meetings & Birthdays'
+                : activeTab === 'vision_plan'
+                ? 'Vision, Action Plan & Goals'
+                : activeTab === 'words_diamond'
+                ? 'Words & Diamond People'
+                : activeTab === 'accounts'
+                ? 'Accounts, P&L & Balance Sheet'
+                : 'Settings & Notifications'}
+            </h1>
+            <p className="text-[11px] !text-slate-500">
+              Signed in as {user.name || user.email} • WhatsApp: +{user.phone}
+            </p>
           </div>
 
           <div className="flex items-center gap-2">
@@ -962,7 +1161,7 @@ export default function StandaloneLifePlannerApp() {
                   setNotifPerm(p);
                   showToast(p === 'granted' ? 'Notifications enabled!' : `Notification status: ${p}`);
                 }}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold cursor-pointer"
               >
                 <Bell className="w-3.5 h-3.5" /> Enable Alerts
               </button>
@@ -970,11 +1169,8 @@ export default function StandaloneLifePlannerApp() {
 
             <button
               type="button"
-              onClick={() => {
-                setEditingTask(null);
-                setTaskModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0f766e] hover:bg-[#065f46] text-white text-xs sm:text-sm font-extrabold shadow-sm cursor-pointer"
+              onClick={() => openNewTaskModal()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0f766e] hover:bg-[#065f46] text-white text-sm font-extrabold shadow-sm cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[3]" />
               <span>Add Task</span>
@@ -1154,10 +1350,44 @@ export default function StandaloneLifePlannerApp() {
             </div>
           )}
 
+          {/* MONTH CALENDAR VIEW */}
+          {activeTab === 'calendar' && (
+            <PlannerMonthCalendar
+              tasks={tasks}
+              items={items}
+              categories={categories}
+              onTaskAction={(task, action) => handleTaskAction(task, action)}
+              onOpenTaskCreator={(date, mode) => openNewTaskModal(date, mode)}
+              onOpenEventCreator={(date) => {
+                setEventPrefillDate(date);
+                setEventAutoOpenKey((k) => k + 1);
+                navigateTo('events');
+              }}
+              onSaveItem={handleSavePlannerItem}
+              onSaveTask={handleSaveTask}
+            />
+          )}
+
+          {/* EVENTS VIEW (Classic Life Planner Events) */}
+          {activeTab === 'events' && (
+            <PlannerEventsSection
+              token={token}
+              items={items}
+              categories={categories}
+              tasks={tasks}
+              prefillDate={eventPrefillDate}
+              autoOpenKey={eventAutoOpenKey}
+              onSaveItem={handleSavePlannerItem}
+              onDeleteItem={handleDeletePlannerItem}
+              onSaveTask={handleSaveTask}
+            />
+          )}
+
           {/* VISION, ACTION PLAN & GOALS */}
           {activeTab === 'vision_plan' && (
             <VisionAndPowerSections
               section="vision_plan"
+              visionSubView={visionSubView}
               token={token}
               items={items}
               categories={categories}
@@ -1174,6 +1404,7 @@ export default function StandaloneLifePlannerApp() {
           {activeTab === 'words_diamond' && (
             <VisionAndPowerSections
               section="words_diamond"
+              wordsSubView={wordsSubView}
               token={token}
               items={items}
               categories={categories}
@@ -1315,35 +1546,237 @@ export default function StandaloneLifePlannerApp() {
         </main>
       </div>
 
-      {/* Mobile & Tablet Bottom Navigation Bar */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid grid-cols-6 py-1.5 px-1 shadow-lg">
-        {(
-          [
-            { id: 'today', label: 'Today', icon: AlarmClock },
-            { id: 'tasks', label: 'Tasks', icon: CalendarDays },
-            { id: 'vision_plan', label: 'Vision', icon: Target },
-            { id: 'words_diamond', label: 'Words', icon: Users },
-            { id: 'accounts', label: 'Accounts', icon: Wallet },
-            { id: 'settings', label: 'Settings', icon: Settings },
-          ] as Array<{ id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }>
-        ).map((nav) => {
-          const Icon = nav.icon;
-          const active = activeTab === nav.id;
-          return (
+      {/* Right-Side Slide-Down 3-Line Menu Drawer with Small Symbolic Cards */}
+      {mobileMenuOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 bg-white flex flex-col overflow-hidden">
+          <div
+            className="px-4 py-3 flex items-center justify-between text-white shrink-0"
+            style={{ backgroundColor: '#166235' }}
+          >
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/logo-square.png"
+                alt="Life Planner"
+                className="w-8 h-8 rounded-full bg-white p-0.5 object-contain"
+              />
+              <div>
+                <div className="text-sm font-extrabold">Life Planner Menu</div>
+                <div className="text-[10px] text-amber-200 truncate">{user.email}</div>
+              </div>
+            </div>
             <button
-              key={nav.id}
               type="button"
-              onClick={() => setActiveTab(nav.id)}
-              className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
-                active ? 'text-teal-700' : 'text-slate-500'
-              }`}
+              onClick={() => setMobileMenuOpen(false)}
+              className="p-2 rounded-full bg-white/20 text-white cursor-pointer"
+              aria-label="Close menu"
             >
-              <Icon className="w-5 h-5 mb-0.5" />
-              <span>{nav.label}</span>
+              <X className="w-5 h-5" />
             </button>
-          );
-        })}
-      </nav>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
+            <div className="grid grid-cols-2 gap-2.5">
+              {[
+                {
+                  label: 'Home',
+                  desc: 'Today & Alarms',
+                  icon: Home,
+                  bg: 'bg-[#E6F4EC] border-[#A7F3D0]',
+                  iconBg: 'bg-[#166235]',
+                  onClick: () => navigateTo('today'),
+                },
+                {
+                  label: '+ Add Task',
+                  desc: 'New Task / Alarm',
+                  icon: Plus,
+                  bg: 'bg-[#CCFBF1] border-[#5EEAD4]',
+                  iconBg: 'bg-[#0F766E]',
+                  onClick: () => openNewTaskModal(),
+                },
+                {
+                  label: 'Calendar',
+                  desc: 'Month View',
+                  icon: CalendarDays,
+                  bg: 'bg-[#E0F2FE] border-[#BAE6FD]',
+                  iconBg: 'bg-[#0284C7]',
+                  onClick: () => navigateTo('calendar'),
+                },
+                {
+                  label: 'Events',
+                  desc: 'Meetings & Birthdays',
+                  icon: Calendar,
+                  bg: 'bg-[#EEF2FF] border-[#C7D2FE]',
+                  iconBg: 'bg-[#4338CA]',
+                  onClick: () => navigateTo('events'),
+                },
+                {
+                  label: 'Vision',
+                  desc: 'My Vision Board',
+                  icon: Target,
+                  bg: 'bg-[#F3E8FF] border-[#D8B4FE]',
+                  iconBg: 'bg-[#7E22CE]',
+                  onClick: () => navigateTo('vision_plan', { visionSub: 'vision' }),
+                },
+                {
+                  label: 'Action Plan',
+                  desc: 'Milestones & Steps',
+                  icon: Flag,
+                  bg: 'bg-[#EFF6FF] border-[#BFDBFE]',
+                  iconBg: 'bg-[#1D4ED8]',
+                  onClick: () => navigateTo('vision_plan', { visionSub: 'action_plan' }),
+                },
+                {
+                  label: 'Goals',
+                  desc: 'Target Goals',
+                  icon: Trophy,
+                  bg: 'bg-[#FEF3C7] border-[#FDE68A]',
+                  iconBg: 'bg-[#D97706]',
+                  onClick: () => navigateTo('vision_plan', { visionSub: 'goal' }),
+                },
+                {
+                  label: 'Reminders',
+                  desc: 'All Tasks & Alerts',
+                  icon: Bell,
+                  bg: 'bg-[#ECFEFF] border-[#A5F3FC]',
+                  iconBg: 'bg-[#0E7490]',
+                  onClick: () => navigateTo('tasks'),
+                },
+                {
+                  label: 'Power Words',
+                  desc: 'Commitments',
+                  icon: BookOpen,
+                  bg: 'bg-[#FFF1F2] border-[#FECDD3]',
+                  iconBg: 'bg-[#E11D48]',
+                  onClick: () => navigateTo('words_diamond', { wordsSub: 'word' }),
+                },
+                {
+                  label: 'Diamond People',
+                  desc: 'VIP Contacts',
+                  icon: Gem,
+                  bg: 'bg-[#FFF7ED] border-[#FED7AA]',
+                  iconBg: 'bg-[#EA580C]',
+                  onClick: () => navigateTo('words_diamond', { wordsSub: 'diamond_person' }),
+                },
+                {
+                  label: 'Accounts',
+                  desc: 'P&L & Balance Sheet',
+                  icon: Wallet,
+                  bg: 'bg-[#DCFCE7] border-[#86EFAC]',
+                  iconBg: 'bg-[#15803D]',
+                  onClick: () => navigateTo('accounts'),
+                },
+                {
+                  label: 'Settings',
+                  desc: 'Alerts & Sync',
+                  icon: Settings,
+                  bg: 'bg-slate-100 border-slate-200',
+                  iconBg: 'bg-slate-700',
+                  onClick: () => navigateTo('settings'),
+                },
+              ].map((card) => {
+                const CardIcon = card.icon;
+                return (
+                  <button
+                    key={card.label}
+                    type="button"
+                    onClick={card.onClick}
+                    className={`flex items-center gap-2.5 p-3 rounded-2xl border text-left shadow-xs active:scale-[0.98] transition cursor-pointer ${card.bg}`}
+                  >
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs ${card.iconBg}`}
+                    >
+                      <CardIcon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 truncate">{card.label}</div>
+                      <div className="text-[10px] font-semibold text-slate-600 truncate">{card.desc}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" /> Sign Out
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile & Tablet Fixed Bottom Navigation Bar (Non-movable, Symbolic Icons) */}
+      {!mobileMenuOpen && (
+        <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 grid grid-cols-6 py-1.5 px-1 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">
+          <button
+            type="button"
+            onClick={() => navigateTo('calendar')}
+            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+              activeTab === 'calendar' ? 'text-teal-700' : 'text-slate-500'
+            }`}
+          >
+            <CalendarDays className="w-5 h-5 mb-0.5" />
+            <span className="truncate">Calendar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('events')}
+            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+              activeTab === 'events' ? 'text-teal-700' : 'text-slate-500'
+            }`}
+          >
+            <Calendar className="w-5 h-5 mb-0.5" />
+            <span className="truncate">Event</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('words_diamond', { wordsSub: 'word' })}
+            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+              activeTab === 'words_diamond' && wordsSubView === 'word' ? 'text-teal-700' : 'text-slate-500'
+            }`}
+          >
+            <BookOpen className="w-5 h-5 mb-0.5" />
+            <span className="truncate">Word</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('words_diamond', { wordsSub: 'diamond_person' })}
+            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+              activeTab === 'words_diamond' && wordsSubView === 'diamond_person' ? 'text-teal-700' : 'text-slate-500'
+            }`}
+          >
+            <Gem className="w-5 h-5 mb-0.5" />
+            <span className="truncate">Diamond</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('accounts')}
+            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+              activeTab === 'accounts' ? 'text-teal-700' : 'text-slate-500'
+            }`}
+          >
+            <Wallet className="w-5 h-5 mb-0.5" />
+            <span className="truncate">Accounts</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('settings')}
+            className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold cursor-pointer ${
+              activeTab === 'settings' ? 'text-teal-700' : 'text-slate-500'
+            }`}
+          >
+            <Settings className="w-5 h-5 mb-0.5" />
+            <span className="truncate">Setting</span>
+          </button>
+        </nav>
+      )}
 
       {/* Add / Edit Task Modal */}
       <TaskEditorModal
@@ -1351,7 +1784,13 @@ export default function StandaloneLifePlannerApp() {
         initialTask={editingTask}
         categories={categories}
         defaultCategoryId={selectedCategoryId === 'all' ? undefined : selectedCategoryId}
-        onClose={() => setTaskModalOpen(false)}
+        defaultDueDate={taskDefaultDate}
+        defaultAlertMode={taskDefaultMode}
+        onClose={() => {
+          setTaskModalOpen(false);
+          setTaskDefaultDate(undefined);
+          setTaskDefaultMode(undefined);
+        }}
         onSave={async (payload) => {
           await handleSaveTask(payload);
         }}

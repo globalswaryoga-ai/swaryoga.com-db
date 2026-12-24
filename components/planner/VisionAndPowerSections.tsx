@@ -7,6 +7,8 @@ import PowerWordsAndDiamondPeople from './PowerWordsAndDiamondPeople';
 
 interface Props {
   section: 'vision_plan' | 'words_diamond';
+  visionSubView?: 'vision' | 'action_plan' | 'goal';
+  wordsSubView?: 'word' | 'diamond_person';
   token?: string;
   items: PlannerItem[];
   categories?: PlannerCategory[];
@@ -28,6 +30,8 @@ interface Props {
 
 export default function VisionAndPowerSections({
   section,
+  visionSubView = 'vision',
+  wordsSubView = 'word',
   token = '',
   items,
   categories = [],
@@ -45,6 +49,7 @@ export default function VisionAndPowerSections({
         items={items}
         categories={categories}
         tasks={tasks}
+        initialSubView={visionSubView}
         onSaveItem={onSaveItem}
         onDeleteItem={onDeleteItem}
         onSaveTask={onSaveTask || (async () => null)}
@@ -60,6 +65,7 @@ export default function VisionAndPowerSections({
       items={items}
       categories={categories}
       tasks={tasks}
+      initialTab={wordsSubView}
       onSaveItem={onSaveItem}
       onDeleteItem={onDeleteItem}
       onSaveTask={onSaveTask || (async () => null)}

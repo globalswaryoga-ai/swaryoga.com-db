@@ -16,6 +16,7 @@ const VALID_TYPES = new Set<PlannerItemType>([
   'goal',
   'word',
   'diamond_person',
+  'event',
 ]);
 
 export async function GET(req: NextRequest) {

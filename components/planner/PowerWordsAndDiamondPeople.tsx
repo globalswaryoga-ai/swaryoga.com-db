@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Calendar,
@@ -34,6 +34,7 @@ interface Props {
   items: PlannerItem[];
   categories: PlannerCategory[];
   tasks: PlannerTask[];
+  initialTab?: 'word' | 'diamond_person';
   onSaveItem: (payload: {
     id?: string;
     itemType: PlannerItemType;
@@ -101,13 +102,18 @@ export default function PowerWordsAndDiamondPeople({
   items,
   categories,
   tasks,
+  initialTab = 'word',
   onSaveItem,
   onDeleteItem,
   onSaveTask,
   onTaskAction,
   onDeleteTask,
 }: Props) {
-  const [tab, setTab] = useState<'word' | 'diamond_person'>('word');
+  const [tab, setTab] = useState<'word' | 'diamond_person'>(initialTab);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   const powerWords = useMemo(() => items.filter((i) => i.itemType === 'word'), [items]);
   const diamondPeople = useMemo(() => items.filter((i) => i.itemType === 'diamond_person'), [items]);
