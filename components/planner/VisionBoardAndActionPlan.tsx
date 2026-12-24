@@ -583,8 +583,22 @@ export default function VisionBoardAndActionPlan({
 
   return (
     <div className="space-y-6">
-      {/* Sub-Tabs */}
-      <div className="flex flex-wrap gap-2">
+      {/* Mobile Compact 1-Line Dropdown */}
+      <div className="sm:hidden">
+        <select
+          value={subView}
+          onChange={(e) => setSubView(e.target.value as SubView)}
+          aria-label="Vision section"
+          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-teal-900 shadow-xs"
+        >
+          <option value="vision">🎯 My Vision Board ({visions.length})</option>
+          <option value="action_plan">🚩 Action Plans &amp; Milestones ({actionPlans.length})</option>
+          <option value="goal">🏆 Quick Goals ({standaloneGoals.length})</option>
+        </select>
+      </div>
+
+      {/* Desktop Sub-Tabs */}
+      <div className="hidden sm:flex flex-wrap gap-2">
         {(
           [
             { id: 'vision', label: 'My Vision Board', icon: Target, count: visions.length },

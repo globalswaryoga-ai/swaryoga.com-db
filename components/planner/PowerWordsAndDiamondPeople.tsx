@@ -423,8 +423,21 @@ export default function PowerWordsAndDiamondPeople({
 
   return (
     <div className="space-y-6">
-      {/* Top Tabs */}
-      <div className="flex flex-wrap gap-2">
+      {/* Mobile Compact 1-Line Dropdown */}
+      <div className="sm:hidden">
+        <select
+          value={tab}
+          onChange={(e) => setTab(e.target.value as 'word' | 'diamond_person')}
+          aria-label="Words or Diamond People"
+          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-teal-900 shadow-xs"
+        >
+          <option value="word">📖 Power Words / Commitments ({powerWords.length})</option>
+          <option value="diamond_person">💎 Diamond People List ({diamondPeople.length})</option>
+        </select>
+      </div>
+
+      {/* Desktop Top Tabs */}
+      <div className="hidden sm:flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => setTab('word')}

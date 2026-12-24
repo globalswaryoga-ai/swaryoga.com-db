@@ -700,9 +700,42 @@ export default function PlannerAccountsSection({ token, onShowToast, onCreateEmi
 
   return (
     <div className="space-y-5">
-      {/* Top Sub-Navigation + Currency Picker */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
+      {/* Top Sub-Navigation (Compact 1-Line Dropdown on Mobile) + Currency Picker */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        {/* Mobile 1-Line Section + Currency Dropdown Row */}
+        <div className="grid grid-cols-12 gap-2 sm:hidden">
+          <select
+            value={subTab}
+            onChange={(e) => setSubTab(e.target.value as AccSubTab)}
+            aria-label="Accounts section"
+            className="col-span-8 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-teal-900 shadow-xs"
+          >
+            <option value="overview">💼 Overview</option>
+            <option value="transactions">↕️ Income &amp; Expense</option>
+            <option value="masters">🏦 Banks &amp; Categories</option>
+            <option value="holdings">🏠 Investments, Loans &amp; Assets</option>
+            <option value="reports">⚖️ Monthly P&amp;L &amp; Balance Sheet</option>
+          </select>
+
+          <select
+            value={currencySymbol}
+            onChange={(e) => {
+              setCurrencySymbol(e.target.value);
+              localStorage.setItem('lp_acc_currency', e.target.value);
+            }}
+            aria-label="Currency"
+            className="col-span-4 px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-800 shadow-xs"
+          >
+            {CURRENCY_OPTIONS.map((c) => (
+              <option key={c.code} value={c.symbol}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Desktop Sub-Tabs */}
+        <div className="hidden sm:flex flex-wrap gap-1.5">
           {(
             [
               { id: 'overview', label: 'Overview', icon: Wallet },
@@ -738,7 +771,7 @@ export default function PlannerAccountsSection({ token, onShowToast, onCreateEmi
             setCurrencySymbol(e.target.value);
             localStorage.setItem('lp_acc_currency', e.target.value);
           }}
-          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 self-start sm:self-auto"
+          className="hidden sm:block px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800"
           aria-label="Currency"
         >
           {CURRENCY_OPTIONS.map((c) => (

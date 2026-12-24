@@ -709,7 +709,7 @@ export default function StandaloneLifePlannerApp() {
                     required
                     value={authOtp}
                     onChange={(e) => setAuthOtp(e.target.value.replace(/\D/g, ''))}
-                    placeholder="6-digit OTP"
+                    placeholder="000000"
                     className="w-full px-4 py-3 rounded-xl border-2 border-teal-500 text-center text-2xl font-extrabold tracking-[0.4em] text-slate-900 focus:outline-none"
                   />
                 </div>
@@ -1188,37 +1188,46 @@ export default function StandaloneLifePlannerApp() {
             </div>
           )}
 
-          {/* Mobile Categories Scroll Strip */}
+          {/* Mobile Compact 1-Line Category Dropdown Bar */}
           {(activeTab === 'today' || activeTab === 'tasks') && (
-            <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1">
+            <div className="lg:hidden flex items-center gap-2">
+              <select
+                value={selectedCategoryId}
+                onChange={(e) => setSelectedCategoryId(e.target.value)}
+                aria-label="Filter by category"
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-800 shadow-xs"
+              >
+                <option value="all">📋 All Categories ({tasks.length})</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.icon} {cat.name} ({tasks.filter((t) => t.categoryId === cat.id && t.status === 'pending').length})
+                  </option>
+                ))}
+              </select>
+
+              {activeTab === 'tasks' && (
+                <select
+                  value={taskFilter}
+                  onChange={(e) => setTaskFilter(e.target.value as TaskViewFilter)}
+                  aria-label="Task status filter"
+                  className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-teal-800 shadow-xs shrink-0"
+                >
+                  <option value="due_today">Due Today</option>
+                  <option value="pending">Pending</option>
+                  <option value="overdue">Overdue</option>
+                  <option value="repeating">Repeating</option>
+                  <option value="completed">Completed</option>
+                  <option value="all">All</option>
+                </select>
+              )}
+
               <button
                 type="button"
                 onClick={() => setCatModalOpen(true)}
-                className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0 cursor-pointer"
+                className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0 cursor-pointer"
               >
-                + Category
+                + Cat
               </button>
-              <button
-                type="button"
-                onClick={() => setSelectedCategoryId('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border cursor-pointer ${
-                  selectedCategoryId === 'all' ? 'bg-teal-700 text-white border-teal-700' : 'bg-white text-slate-700 border-slate-200'
-                }`}
-              >
-                All ({tasks.length})
-              </button>
-              {categories.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setSelectedCategoryId(cat.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border cursor-pointer ${
-                    selectedCategoryId === cat.id ? 'bg-teal-700 text-white border-teal-700' : 'bg-white text-slate-700 border-slate-200'
-                  }`}
-                >
-                  {cat.icon} {cat.name}
-                </button>
-              ))}
             </div>
           )}
 

@@ -202,6 +202,7 @@ export default function PlannerMonthCalendar({
   const [enabledLayers, setEnabledLayers] = useState<Set<LayerKey>>(
     () => new Set<LayerKey>(['vision', 'action_plan', 'goal', 'task', 'reminder', 'word', 'event'])
   );
+  const [mobileLayersExpanded, setMobileLayersExpanded] = useState(false);
 
   // Quick Goal or Power Word Modal from clicked Calendar Date
   const [quickKind, setQuickKind] = useState<'goal' | 'word' | null>(null);
@@ -414,22 +415,22 @@ export default function PlannerMonthCalendar({
   return (
     <div className="space-y-4">
       {/* Fresh Life Planner Calendar Banner */}
-      <div className="rounded-3xl bg-gradient-to-r from-[#0f172a] via-[#0f766e] to-[#059669] p-4 sm:p-5 text-white shadow-md flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center shrink-0">
-            <CalendarDays className="w-6 h-6 text-teal-200" />
+      <div className="rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#0f172a] via-[#0f766e] to-[#059669] px-3.5 py-2.5 sm:p-5 text-white shadow-md flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center shrink-0">
+            <CalendarDays className="w-5 h-5 sm:w-6 sm:h-6 text-teal-200" />
           </div>
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-teal-200">
+            <div className="hidden sm:block text-[11px] font-bold uppercase tracking-wider text-teal-200">
               Interactive Month Planner
             </div>
-            <h2 className="text-lg sm:text-2xl font-black tracking-tight text-white">
+            <h2 className="text-base sm:text-2xl font-black tracking-tight text-white">
               {MONTH_NAMES[month]} {year}
             </h2>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <span className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-xl bg-white/15 border border-white/20 text-xs font-bold text-teal-50">
             {monthTotalCount} scheduled this month
           </span>
@@ -440,14 +441,14 @@ export default function PlannerMonthCalendar({
               setViewDate(new Date(now.getFullYear(), now.getMonth(), 1));
               setSelectedDate(toISODate(now));
             }}
-            className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow-xs cursor-pointer"
+            className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow-xs cursor-pointer"
           >
             Today
           </button>
           <button
             type="button"
             onClick={() => setViewDate(new Date(year, month - 1, 1))}
-            className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
             aria-label="Previous month"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -455,7 +456,7 @@ export default function PlannerMonthCalendar({
           <button
             type="button"
             onClick={() => setViewDate(new Date(year, month + 1, 1))}
-            className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
             aria-label="Next month"
           >
             <ChevronRight className="w-4 h-4" />
@@ -463,11 +464,12 @@ export default function PlannerMonthCalendar({
         </div>
       </div>
 
-      {/* Main Layout: Left Symbols & Layers (Desktop) / Compact Horizontal Chips (Mobile) + Month Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      {/* Main Layout: Left Symbols & Layers (Desktop) / 1-Line Dropdown (Mobile) + Month Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
         {/* Symbols & Layers Panel */}
-        <aside className="lg:col-span-4 bg-white rounded-3xl border border-slate-200 p-3.5 sm:p-4 shadow-xs space-y-3">
-          <div className="flex items-center justify-between">
+        <aside className="lg:col-span-4 bg-white rounded-2xl sm:rounded-3xl border border-slate-200 p-2.5 sm:p-4 shadow-xs space-y-2.5">
+          {/* Desktop heading */}
+          <div className="hidden lg:flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700">
               <Layers className="w-4 h-4 text-teal-700" /> Symbols &amp; Layers
             </span>
@@ -483,27 +485,65 @@ export default function PlannerMonthCalendar({
             </button>
           </div>
 
-          {/* Mobile compact chip strip */}
-          <div className="flex lg:hidden flex-wrap gap-1.5">
-            {LAYERS.map((layer) => {
-              const Icon = layer.icon;
-              const active = enabledLayers.has(layer.key);
-              return (
-                <button
-                  key={layer.key}
-                  type="button"
-                  onClick={() => toggleLayer(layer.key)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[11px] font-bold transition cursor-pointer ${
-                    active ? layer.chipClass : 'bg-slate-50 text-slate-400 border-slate-200'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{layer.label}</span>
-                  <span className="opacity-75">({layerCounts[layer.key]})</span>
-                </button>
-              );
-            })}
+          {/* Mobile Compact 1-Line Dropdown Bar */}
+          <div className="flex lg:hidden items-center gap-2">
+            <select
+              value={allSelected ? 'all' : enabledLayers.size === 1 ? Array.from(enabledLayers)[0] : 'custom'}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === 'all') {
+                  setEnabledLayers(new Set(LAYERS.map((l) => l.key)));
+                } else if (v !== 'custom') {
+                  setEnabledLayers(new Set([v as LayerKey]));
+                }
+              }}
+              aria-label="Calendar layers filter"
+              className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-800"
+            >
+              <option value="all">🗂️ All Symbols &amp; Layers ({monthTotalCount})</option>
+              {LAYERS.map((l) => (
+                <option key={l.key} value={l.key}>
+                  {l.label} ({layerCounts[l.key]})
+                </option>
+              ))}
+              {!allSelected && enabledLayers.size !== 1 && (
+                <option value="custom">Custom ({enabledLayers.size} selected)</option>
+              )}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setMobileLayersExpanded((v) => !v)}
+              className="px-3 py-2 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-xs font-extrabold shrink-0 cursor-pointer flex items-center gap-1"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>{mobileLayersExpanded ? 'Hide' : 'Multi'}</span>
+            </button>
           </div>
+
+          {/* Mobile expandable multi-select chips */}
+          {mobileLayersExpanded && (
+            <div className="flex lg:hidden flex-wrap gap-1.5 pt-1">
+              {LAYERS.map((layer) => {
+                const Icon = layer.icon;
+                const active = enabledLayers.has(layer.key);
+                return (
+                  <button
+                    key={layer.key}
+                    type="button"
+                    onClick={() => toggleLayer(layer.key)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[11px] font-bold transition cursor-pointer ${
+                      active ? layer.chipClass : 'bg-slate-50 text-slate-400 border-slate-200'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{layer.label}</span>
+                    <span className="opacity-75">({layerCounts[layer.key]})</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Desktop 3D Tactile Symbol Cards */}
           <div className="hidden lg:grid grid-cols-1 gap-2">
