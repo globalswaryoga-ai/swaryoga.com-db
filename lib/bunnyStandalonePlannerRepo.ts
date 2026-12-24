@@ -8,7 +8,7 @@ export type PlannerRepeatUnit = 'hours' | 'days' | 'weeks' | 'months';
 export type PlannerAlertMode = 'notification' | 'alarm' | 'both';
 export type PlannerRingtone = 'classic_bell' | 'morning_flute' | 'chime' | 'loud_alarm';
 export type PlannerPriority = 'low' | 'medium' | 'high';
-export type PlannerItemType = 'vision' | 'action_plan' | 'goal' | 'word' | 'diamond_person' | 'event';
+export type PlannerItemType = 'vision' | 'action_plan' | 'goal' | 'word' | 'diamond_person' | 'event' | 'day_plan';
 export type PlannerCategorySection = 'task' | 'vision' | 'word' | 'diamond' | 'event';
 
 export interface StandalonePlannerUser {

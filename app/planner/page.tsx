@@ -29,6 +29,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  Sunrise,
   Tag,
   Target,
   Trash2,
@@ -50,6 +51,7 @@ import VisionAndPowerSections from '@/components/planner/VisionAndPowerSections'
 import PlannerAccountsSection from '@/components/planner/PlannerAccountsSection';
 import PlannerMonthCalendar from '@/components/planner/PlannerMonthCalendar';
 import PlannerEventsSection from '@/components/planner/PlannerEventsSection';
+import PlannerDayPlanSection from '@/components/planner/PlannerDayPlanSection';
 import CategoryManagerModal from '@/components/planner/CategoryManagerModal';
 import {
   COUNTRY_DIAL_OPTIONS,
@@ -69,6 +71,7 @@ import type {
 
 type ActiveTab =
   | 'today'
+  | 'day_plan'
   | 'tasks'
   | 'calendar'
   | 'events'
@@ -1084,6 +1087,7 @@ export default function StandaloneLifePlannerApp() {
           {(
             [
               { id: 'today', label: 'Home (Today & Due)', icon: Home },
+              { id: 'day_plan', label: 'Day Plan (4 Blocks)', icon: Sunrise },
               { id: 'tasks', label: 'Tasks & Reminders', icon: Bell },
               { id: 'calendar', label: 'Month Calendar', icon: CalendarDays },
               { id: 'events', label: 'Events & Meetings', icon: Calendar },
@@ -1330,6 +1334,8 @@ export default function StandaloneLifePlannerApp() {
             <h1 className="text-xl font-extrabold text-slate-900 leading-tight">
               {activeTab === 'today'
                 ? 'Home — Today & Upcoming Alarms'
+                : activeTab === 'day_plan'
+                ? 'Day Plan — Morning, Working, Evening & Night'
                 : activeTab === 'tasks'
                 ? 'Tasks & Reminders'
                 : activeTab === 'calendar'
@@ -1572,6 +1578,30 @@ export default function StandaloneLifePlannerApp() {
                 </button>
               </div>
 
+              {/* 1-Tap Quick Banner to Day Plan */}
+              <button
+                type="button"
+                onClick={() => navigateTo('day_plan')}
+                className="w-full rounded-2xl bg-gradient-to-r from-amber-50 via-white to-teal-50 border border-amber-200 hover:border-amber-400 px-4 py-3 flex items-center justify-between gap-3 text-left shadow-2xs active:scale-[0.99] transition cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <Sunrise className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                      Day Plan (Morning • Working • Evening • Night)
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-600 truncate">
+                      4–10 AM • 10–5 PM • 5–9 PM • 9–4 AM with Start/End time &amp; images
+                    </div>
+                  </div>
+                </div>
+                <span className="px-3 py-1.5 rounded-xl bg-teal-700 text-white text-xs font-extrabold shrink-0">
+                  Open →
+                </span>
+              </button>
+
               {/* 1. TODAY'S TASKS (Always default top section) */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -1663,6 +1693,18 @@ export default function StandaloneLifePlannerApp() {
                 )}
               </div>
             </div>
+          )}
+
+          {/* DAY PLAN VIEW (4 Time Blocks) */}
+          {activeTab === 'day_plan' && (
+            <PlannerDayPlanSection
+              token={token}
+              items={items}
+              categories={categories}
+              onSaveItem={handleSavePlannerItem}
+              onDeleteItem={handleDeletePlannerItem}
+              onSaveTask={handleSaveTask}
+            />
           )}
 
           {/* ALL TASKS VIEW */}
@@ -2005,6 +2047,14 @@ export default function StandaloneLifePlannerApp() {
                   bg: 'bg-[#E6F4EC] border-[#A7F3D0]',
                   iconBg: 'bg-[#166235]',
                   onClick: () => navigateTo('today'),
+                },
+                {
+                  label: 'Day Plan',
+                  desc: 'Morning • Work • Night',
+                  icon: Sunrise,
+                  bg: 'bg-[#FEF3C7] border-[#FCD34D]',
+                  iconBg: 'bg-[#D97706]',
+                  onClick: () => navigateTo('day_plan'),
                 },
                 {
                   label: '+ Add Task',
