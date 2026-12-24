@@ -23,6 +23,7 @@ import {
   Menu,
   MessageCircle,
   Plus,
+  RefreshCw,
   Repeat,
   Search,
   Settings,
@@ -163,6 +164,8 @@ export default function StandaloneLifePlannerApp() {
   const [notifPerm, setNotifPerm] = useState<string>('default');
   const [ringingTask, setRingingTask] = useState<PlannerTask | null>(null);
   const firedAlarmKeysRef = useRef<Set<string>>(new Set());
+  const serverBuildIdRef = useRef<string>('');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Settings form state
@@ -254,6 +257,59 @@ export default function StandaloneLifePlannerApp() {
       setBooting(false);
     }
   }, [loadAllData]);
+
+  // Auto-Update Watcher: refreshes app seamlessly whenever a new release deploys
+  const checkAppUpdate = useCallback(
+    async (manual = false) => {
+      if (typeof window === 'undefined') return;
+      if (manual) setCheckingUpdate(true);
+      try {
+        const res = await fetch(`/api/planner/version?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const json = await res.json();
+        const nextBuildId = typeof json?.buildId === 'string' ? json.buildId.trim() : '';
+        if (!nextBuildId) return;
+
+        if (!serverBuildIdRef.current) {
+          serverBuildIdRef.current = nextBuildId;
+          if (!manual) return;
+        }
+
+        if (manual || nextBuildId !== serverBuildIdRef.current) {
+          showToast('Updating to latest Life Planner...');
+          if ('caches' in window) {
+            const keys = await window.caches.keys().catch(() => []);
+            await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => false)));
+          }
+          setTimeout(() => {
+            window.location.reload();
+          }, 350);
+        }
+      } catch {
+        if (manual) showToast('Could not check updates right now.');
+      } finally {
+        if (manual) setCheckingUpdate(false);
+      }
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    checkAppUpdate(false);
+    const id = window.setInterval(() => checkAppUpdate(false), 60_000);
+    const onFocus = () => checkAppUpdate(false);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') checkAppUpdate(false);
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [checkAppUpdate]);
 
   // Live 10-second In-App Auto-Ringing & Browser Notification Engine
   useEffect(() => {
@@ -1644,11 +1700,26 @@ export default function StandaloneLifePlannerApp() {
               </form>
 
               <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3 shadow-xs">
-                <h3 className="text-sm font-extrabold text-slate-900">Swar Yoga Data Sync</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-extrabold text-slate-900">Auto-Update &amp; App Sync</h3>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                    ✓ Auto-Update Active
+                  </span>
+                </div>
                 <p className="text-xs text-slate-600">
-                  Already saved Visions, Action Plans, Goals, Words, or Diamond People on swaryoga.com with this email? Import them anytime:
+                  Your mobile app and web dashboard automatically detect and load every new feature or fix without reinstalling from Google Play.
                 </p>
                 <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={checkingUpdate}
+                    onClick={() => checkAppUpdate(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                    <span>{checkingUpdate ? 'Updating...' : 'Update Now'}</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={handleImportLegacy}
@@ -1821,13 +1892,24 @@ export default function StandaloneLifePlannerApp() {
               })}
             </div>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="w-full py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" /> Sign Out
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={checkingUpdate}
+                onClick={() => checkAppUpdate(true)}
+                className="py-3 rounded-2xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className={`w-4 h-4 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                <span>{checkingUpdate ? 'Updating...' : 'Update Now'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" /> Sign Out
+              </button>
+            </div>
           </div>
         </div>
       )}
