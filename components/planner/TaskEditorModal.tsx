@@ -58,7 +58,11 @@ export default function TaskEditorModal({
   onOpenCategoryManager,
 }: Props) {
   const taskCategories = categories.filter((c) => !c.section || c.section === 'task');
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const nowDate = new Date();
+  const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(nowDate.getDate()).padStart(2, '0')}`;
 
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');

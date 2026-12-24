@@ -639,8 +639,19 @@ export default function StandaloneLifePlannerApp() {
     }
   };
 
-  // Filtered Views
-  const todayStr = new Date().toISOString().slice(0, 10);
+  // Filtered Views (local device date so late-night IST stays accurate)
+  const { todayStr, nextWeekEndStr } = useMemo(() => {
+    const now = new Date();
+    const tStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const nw = new Date(now);
+    nw.setDate(nw.getDate() + 7);
+    const nwStr = `${nw.getFullYear()}-${String(nw.getMonth() + 1).padStart(2, '0')}-${String(
+      nw.getDate()
+    ).padStart(2, '0')}`;
+    return { todayStr: tStr, nextWeekEndStr: nwStr };
+  }, []);
 
   const taskCategories = useMemo(
     () => categories.filter((c) => !c.section || c.section === 'task'),
@@ -661,17 +672,64 @@ export default function StandaloneLifePlannerApp() {
     return Array.from(set).sort();
   }, [tasks]);
 
-  const todayAndOverdueTasks = useMemo(() => {
-    return tasks.filter(
-      (t) =>
-        t.status === 'pending' &&
-        t.dueDate <= todayStr &&
-        (selectedCategoryId === 'all' || t.categoryId === selectedCategoryId)
-    );
-  }, [tasks, todayStr, selectedCategoryId]);
+  const sortByDateTime = useCallback((a: PlannerTask, b: PlannerTask) => {
+    const dCmp = (a.dueDate || '').localeCompare(b.dueDate || '');
+    if (dCmp !== 0) return dCmp;
+    return (a.dueTime || '').localeCompare(b.dueTime || '');
+  }, []);
+
+  const todayTasks = useMemo(() => {
+    return tasks
+      .filter(
+        (t) =>
+          t.status === 'pending' &&
+          t.dueDate === todayStr &&
+          (selectedCategoryId === 'all' || t.categoryId === selectedCategoryId)
+      )
+      .sort(sortByDateTime);
+  }, [tasks, todayStr, selectedCategoryId, sortByDateTime]);
+
+  const overduePendingTasks = useMemo(() => {
+    return tasks
+      .filter(
+        (t) =>
+          t.status === 'pending' &&
+          t.dueDate < todayStr &&
+          (selectedCategoryId === 'all' || t.categoryId === selectedCategoryId)
+      )
+      .sort(sortByDateTime);
+  }, [tasks, todayStr, selectedCategoryId, sortByDateTime]);
+
+  const nextWeekTasks = useMemo(() => {
+    return tasks
+      .filter(
+        (t) =>
+          t.status === 'pending' &&
+          t.dueDate > todayStr &&
+          t.dueDate <= nextWeekEndStr &&
+          (selectedCategoryId === 'all' || t.categoryId === selectedCategoryId)
+      )
+      .sort(sortByDateTime);
+  }, [tasks, todayStr, nextWeekEndStr, selectedCategoryId, sortByDateTime]);
+
+  const laterUpcomingTasks = useMemo(() => {
+    return tasks
+      .filter(
+        (t) =>
+          t.status === 'pending' &&
+          t.dueDate > nextWeekEndStr &&
+          (selectedCategoryId === 'all' || t.categoryId === selectedCategoryId)
+      )
+      .sort(sortByDateTime);
+  }, [tasks, nextWeekEndStr, selectedCategoryId, sortByDateTime]);
+
+  const todayAndOverdueTasks = useMemo(
+    () => [...todayTasks, ...overduePendingTasks],
+    [todayTasks, overduePendingTasks]
+  );
 
   const filteredTasks = useMemo(() => {
-    return tasks.filter((t) => {
+    const matched = tasks.filter((t) => {
       if (selectedCategoryId !== 'all' && t.categoryId !== selectedCategoryId) return false;
       if (selectedMonth !== 'all' && !t.dueDate.startsWith(selectedMonth)) return false;
 
@@ -687,7 +745,15 @@ export default function StandaloneLifePlannerApp() {
       }
       return true;
     });
-  }, [tasks, selectedCategoryId, selectedMonth, taskFilter, todayStr, search]);
+
+    // Always prioritize: 1) Today's tasks, 2) Pending/Overdue, 3) Next Week / Upcoming at bottom
+    const bucket = (d: string) => (d === todayStr ? 0 : d < todayStr ? 1 : 2);
+    return [...matched].sort((a, b) => {
+      const bCmp = bucket(a.dueDate) - bucket(b.dueDate);
+      if (bCmp !== 0) return bCmp;
+      return sortByDateTime(a, b);
+    });
+  }, [tasks, selectedCategoryId, selectedMonth, taskFilter, todayStr, search, sortByDateTime]);
 
   const dailyWord = useMemo(() => {
     const words = items.filter((i) => i.itemType === 'word');
@@ -1506,27 +1572,94 @@ export default function StandaloneLifePlannerApp() {
                 </button>
               </div>
 
-              <div className="space-y-3">
-                <h2 className="text-sm font-extrabold text-slate-800 uppercase tracking-wider">
-                  Due Today &amp; Overdue ({todayAndOverdueTasks.length})
-                </h2>
-                {todayAndOverdueTasks.length === 0 ? (
-                  <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center space-y-2">
-                    <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
-                    <p className="text-sm font-bold text-slate-700">No tasks due today yet!</p>
+              {/* 1. TODAY'S TASKS (Always default top section) */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-extrabold text-teal-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <span>📅 Today&apos;s Tasks ({todayTasks.length})</span>
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => openNewTaskModal(todayStr)}
+                    className="text-xs font-extrabold text-teal-700 hover:underline cursor-pointer"
+                  >
+                    + Add Today
+                  </button>
+                </div>
+                {todayTasks.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-5 text-center space-y-2">
+                    <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto" />
+                    <p className="text-xs sm:text-sm font-bold text-slate-700">No tasks scheduled for today ({todayStr})</p>
                     <button
                       type="button"
-                      onClick={() => {
-                        setEditingTask(null);
-                        setTaskModalOpen(true);
-                      }}
+                      onClick={() => openNewTaskModal(todayStr)}
                       className="px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer"
                     >
-                      + Add Your First Task &amp; Alarm
+                      + Add Today&apos;s Task &amp; Alarm
                     </button>
                   </div>
                 ) : (
-                  todayAndOverdueTasks.map(renderTaskCard)
+                  <div className="space-y-2.5">{todayTasks.map(renderTaskCard)}</div>
+                )}
+              </div>
+
+              {/* 2. PENDING / OVERDUE TASKS */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-extrabold text-amber-800 uppercase tracking-wider">
+                    ⏳ Pending / Overdue Tasks ({overduePendingTasks.length})
+                  </h2>
+                  {overduePendingTasks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTaskFilter('pending');
+                        navigateTo('tasks');
+                      }}
+                      className="text-xs font-bold text-amber-700 hover:underline cursor-pointer"
+                    >
+                      View All Pending →
+                    </button>
+                  )}
+                </div>
+                {overduePendingTasks.length === 0 ? (
+                  <div className="bg-white/80 rounded-2xl border border-slate-200 px-4 py-3 text-xs font-semibold text-slate-500">
+                    All caught up — no overdue pending tasks.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">{overduePendingTasks.map(renderTaskCard)}</div>
+                )}
+              </div>
+
+              {/* 3. NEXT WEEK (Bottom Section — Upcoming 7 Days + Later) */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-extrabold text-slate-800 uppercase tracking-wider">
+                    📆 Next Week ({nextWeekTasks.length})
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('calendar')}
+                    className="text-xs font-bold text-teal-700 hover:underline cursor-pointer"
+                  >
+                    Open Calendar →
+                  </button>
+                </div>
+                {nextWeekTasks.length === 0 ? (
+                  <div className="bg-white/80 rounded-2xl border border-dashed border-slate-300 px-4 py-4 text-xs font-semibold text-slate-500 text-center">
+                    No tasks scheduled for the next 7 days.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">{nextWeekTasks.map(renderTaskCard)}</div>
+                )}
+
+                {laterUpcomingTasks.length > 0 && (
+                  <div className="pt-2 space-y-2">
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                      Later Upcoming ({laterUpcomingTasks.length})
+                    </div>
+                    <div className="space-y-2.5">{laterUpcomingTasks.map(renderTaskCard)}</div>
+                  </div>
                 )}
               </div>
             </div>
