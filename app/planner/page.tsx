@@ -72,7 +72,7 @@ type ActiveTab =
   | 'words_diamond'
   | 'accounts'
   | 'settings';
-type TaskViewFilter = 'all' | 'pending' | 'overdue' | 'completed' | 'repeating';
+type TaskViewFilter = 'all' | 'due_today' | 'pending' | 'overdue' | 'completed' | 'repeating';
 
 export default function StandaloneLifePlannerApp() {
   const [booting, setBooting] = useState(true);
@@ -561,6 +561,7 @@ export default function StandaloneLifePlannerApp() {
       if (selectedCategoryId !== 'all' && t.categoryId !== selectedCategoryId) return false;
       if (selectedMonth !== 'all' && !t.dueDate.startsWith(selectedMonth)) return false;
 
+      if (taskFilter === 'due_today' && (t.status !== 'pending' || t.dueDate > todayStr)) return false;
       if (taskFilter === 'pending' && t.status !== 'pending') return false;
       if (taskFilter === 'overdue' && (t.status !== 'pending' || t.dueDate >= todayStr)) return false;
       if (taskFilter === 'completed' && t.status !== 'completed') return false;
@@ -760,14 +761,16 @@ export default function StandaloneLifePlannerApp() {
           <button
             type="button"
             onClick={() => handleTaskAction(t, t.status === 'completed' ? 'reopen' : 'complete')}
-            className={`mt-0.5 w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 cursor-pointer transition ${
-              t.status === 'completed'
-                ? 'bg-emerald-600 border-emerald-600 text-white'
-                : 'border-slate-300 hover:border-teal-600'
-            }`}
+            style={{
+              border: t.status === 'completed' ? '2px solid #059669' : '2px solid #0f766e',
+              backgroundColor: t.status === 'completed' ? '#059669' : '#ffffff',
+              color: '#ffffff',
+            }}
+            className="mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition shadow-xs"
+            aria-label={t.status === 'completed' ? 'Mark task incomplete' : 'Mark task complete'}
             title={t.status === 'completed' ? 'Reopen' : 'Mark Done'}
           >
-            {t.status === 'completed' && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+            {t.status === 'completed' && <Check className="w-4 h-4 stroke-[3]" />}
           </button>
 
           <div className="space-y-1.5 min-w-0 flex-1">
@@ -1222,40 +1225,140 @@ export default function StandaloneLifePlannerApp() {
           {/* TODAY VIEW */}
           {activeTab === 'today' && (
             <div className="space-y-5">
-              {dailyWord && (
-                <div className="rounded-2xl bg-gradient-to-r from-[#0f766e] to-[#065f46] text-white p-4 shadow-sm flex items-center justify-between gap-3">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-200 flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5" /> Today&apos;s Power Word
-                    </span>
-                    <p className="text-sm sm:text-base font-bold !text-white mt-0.5">{dailyWord.title}</p>
+              {dailyWord && (() => {
+                const wordDone = dailyWord.data?.status === 'done';
+                return (
+                  <div className="rounded-2xl bg-gradient-to-r from-[#0f766e] to-[#065f46] text-white p-4 shadow-sm flex items-start sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSavePlannerItem({
+                            id: dailyWord.id,
+                            itemType: 'word',
+                            title: dailyWord.title,
+                            category: dailyWord.category,
+                            data: {
+                              ...(dailyWord.data || {}),
+                              status: wordDone ? 'pending' : 'done',
+                            },
+                          })
+                        }
+                        style={{
+                          border: '2px solid #ffffff',
+                          backgroundColor: wordDone ? '#10b981' : 'rgba(255,255,255,0.12)',
+                          color: '#ffffff',
+                        }}
+                        className="mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition"
+                        aria-label={wordDone ? 'Reopen Power Word' : 'Complete Power Word'}
+                        title={wordDone ? 'Mark Pending' : 'Mark Done'}
+                      >
+                        {wordDone && <Check className="w-4 h-4 stroke-[3]" />}
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-200 flex items-center gap-1">
+                          <Sparkles className="w-3.5 h-3.5" /> Today&apos;s Power Word
+                        </span>
+                        <p
+                          className={`text-sm sm:text-base font-bold !text-white mt-0.5 break-words ${
+                            wordDone ? 'line-through opacity-75' : ''
+                          }`}
+                        >
+                          {dailyWord.title}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('words_diamond', { wordsSub: 'word' })}
+                        className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                        title="Edit Power Word"
+                        aria-label="Edit Power Word"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePlannerItem(dailyWord.id)}
+                        className="p-2 rounded-xl bg-white/15 hover:bg-rose-500 text-white cursor-pointer"
+                        title="Delete Power Word"
+                        aria-label="Delete Power Word"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskFilter('due_today');
+                    navigateTo('tasks');
+                  }}
+                  className="bg-white rounded-2xl border border-slate-200 hover:border-teal-400 hover:shadow-md active:scale-[0.98] p-3.5 text-left transition cursor-pointer"
+                >
                   <span className="text-xs font-semibold text-slate-500">Due Today &amp; Overdue</span>
-                  <div className="text-2xl font-extrabold text-teal-700 mt-0.5">{todayAndOverdueTasks.length}</div>
-                </div>
-                <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                  <div className="flex items-baseline justify-between mt-0.5">
+                    <span className="text-2xl font-extrabold text-teal-700">{todayAndOverdueTasks.length}</span>
+                    <span className="text-[11px] font-bold text-teal-700">View →</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskFilter('pending');
+                    navigateTo('tasks');
+                  }}
+                  className="bg-white rounded-2xl border border-slate-200 hover:border-teal-400 hover:shadow-md active:scale-[0.98] p-3.5 text-left transition cursor-pointer"
+                >
                   <span className="text-xs font-semibold text-slate-500">All Pending</span>
-                  <div className="text-2xl font-extrabold text-slate-900 mt-0.5">
-                    {tasks.filter((t) => t.status === 'pending').length}
+                  <div className="flex items-baseline justify-between mt-0.5">
+                    <span className="text-2xl font-extrabold text-slate-900">
+                      {tasks.filter((t) => t.status === 'pending').length}
+                    </span>
+                    <span className="text-[11px] font-bold text-teal-700">View →</span>
                   </div>
-                </div>
-                <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskFilter('repeating');
+                    navigateTo('tasks');
+                  }}
+                  className="bg-white rounded-2xl border border-slate-200 hover:border-amber-400 hover:shadow-md active:scale-[0.98] p-3.5 text-left transition cursor-pointer"
+                >
                   <span className="text-xs font-semibold text-slate-500">Repeating</span>
-                  <div className="text-2xl font-extrabold text-amber-600 mt-0.5">
-                    {tasks.filter((t) => t.repeatType !== 'once').length}
+                  <div className="flex items-baseline justify-between mt-0.5">
+                    <span className="text-2xl font-extrabold text-amber-600">
+                      {tasks.filter((t) => t.repeatType !== 'once').length}
+                    </span>
+                    <span className="text-[11px] font-bold text-amber-600">View →</span>
                   </div>
-                </div>
-                <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskFilter('completed');
+                    navigateTo('tasks');
+                  }}
+                  className="bg-white rounded-2xl border border-slate-200 hover:border-emerald-400 hover:shadow-md active:scale-[0.98] p-3.5 text-left transition cursor-pointer"
+                >
                   <span className="text-xs font-semibold text-slate-500">Completed</span>
-                  <div className="text-2xl font-extrabold text-emerald-600 mt-0.5">
-                    {tasks.filter((t) => t.status === 'completed').length}
+                  <div className="flex items-baseline justify-between mt-0.5">
+                    <span className="text-2xl font-extrabold text-emerald-600">
+                      {tasks.filter((t) => t.status === 'completed').length}
+                    </span>
+                    <span className="text-[11px] font-bold text-emerald-600">View →</span>
                   </div>
-                </div>
+                </button>
               </div>
 
               <div className="space-y-3">
@@ -1291,6 +1394,7 @@ export default function StandaloneLifePlannerApp() {
                 <div className="flex flex-wrap gap-1.5">
                   {(
                     [
+                      { k: 'due_today', l: 'Due Today' },
                       { k: 'pending', l: 'Pending' },
                       { k: 'overdue', l: 'Overdue' },
                       { k: 'repeating', l: 'Repeating' },
