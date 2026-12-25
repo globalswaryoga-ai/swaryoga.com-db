@@ -19,6 +19,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { compressPlannerImage } from '@/lib/plannerImageCompress';
 import type {
   PlannerCategory,
   PlannerDaySlot,
@@ -286,8 +287,12 @@ export default function PlannerDayPlanSection({
     setUploadError('');
     setUploading(true);
     try {
+      const optimized = await compressPlannerImage(file, {
+        maxDimension: 960,
+        targetBytes: 180 * 1024,
+      });
       const form = new FormData();
-      form.append('file', file);
+      form.append('file', optimized);
       form.append('folder', 'planner-dayplan');
       const res = await fetch('/api/planner/upload', {
         method: 'POST',

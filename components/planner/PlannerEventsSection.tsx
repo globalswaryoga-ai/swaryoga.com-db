@@ -18,6 +18,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { compressPlannerImage } from '@/lib/plannerImageCompress';
 import type {
   PlannerCategory,
   PlannerCategorySection,
@@ -187,8 +188,13 @@ export default function PlannerEventsSection({
     setUploadError('');
     setUploading(true);
     try {
+      const optimized = await compressPlannerImage(file, {
+        maxDimension: 1200,
+        targetBytes: 220 * 1024,
+      });
       const form = new FormData();
-      form.append('file', file);
+      form.append('file', optimized);
+      form.append('folder', 'planner-events');
       const res = await fetch('/api/planner/upload', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },

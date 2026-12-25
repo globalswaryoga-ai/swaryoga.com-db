@@ -20,6 +20,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { compressPlannerImage } from '@/lib/plannerImageCompress';
 import type {
   PlannerCategory,
   PlannerCategorySection,
@@ -348,8 +349,12 @@ export default function PowerWordsAndDiamondPeople({
     setDpUploadErr('');
     setDpUploading(true);
     try {
+      const optimized = await compressPlannerImage(file, {
+        maxDimension: 960,
+        targetBytes: 180 * 1024,
+      });
       const form = new FormData();
-      form.append('file', file);
+      form.append('file', optimized);
       form.append('folder', 'planner-people');
       const res = await fetch('/api/planner/upload', {
         method: 'POST',

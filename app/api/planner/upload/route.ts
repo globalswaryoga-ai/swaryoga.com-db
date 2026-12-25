@@ -35,7 +35,13 @@ export async function POST(req: NextRequest) {
     }
 
     const requestedFolder = String(formData.get('folder') || '').trim();
-    const safeFolder = requestedFolder === 'planner-people' ? 'planner-people' : 'planner-visions';
+    const allowedFolders = new Set([
+      'planner-visions',
+      'planner-people',
+      'planner-dayplan',
+      'planner-events',
+    ]);
+    const safeFolder = allowedFolders.has(requestedFolder) ? requestedFolder : 'planner-visions';
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
     const result = await uploadToBunny(file, safeName, safeFolder);
     if (!result.success || !result.url) {

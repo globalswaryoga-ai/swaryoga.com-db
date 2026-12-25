@@ -21,6 +21,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
+import { compressPlannerImage } from '@/lib/plannerImageCompress';
 import type {
   PlannerActionMilestone,
   PlannerAlertMode,
@@ -220,8 +221,13 @@ export default function VisionBoardAndActionPlan({
     setVUploadError('');
     setVUploading(true);
     try {
+      const optimized = await compressPlannerImage(file, {
+        maxDimension: 1280,
+        targetBytes: 240 * 1024,
+      });
       const form = new FormData();
-      form.append('file', file);
+      form.append('file', optimized);
+      form.append('folder', 'planner-visions');
       const res = await fetch('/api/planner/upload', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
