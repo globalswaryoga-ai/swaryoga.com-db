@@ -296,12 +296,13 @@ export default function PlannerDayPlanSection({
       form.append('folder', 'planner-dayplan');
       const res = await fetch('/api/planner/upload', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        credentials: 'include',
         body: form,
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success || !json.url) {
-        setUploadError(json?.error || 'Could not upload image.');
+        setUploadError(json?.error || `Could not upload image (HTTP ${res.status}).`);
         return;
       }
       setImageUrl(json.url);
@@ -896,26 +897,26 @@ export default function PlannerDayPlanSection({
 
                 <div className="flex-1 space-y-1">
                   <div className="text-xs font-bold text-slate-700">Small Image (Optional)</div>
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageUpload}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    disabled={uploading}
-                    onClick={() => fileRef.current?.click()}
-                    className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-700 cursor-pointer inline-flex items-center gap-1"
+                  <label
+                    className={`px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-700 inline-flex items-center gap-1 ${
+                      uploading ? 'opacity-60 cursor-wait' : 'cursor-pointer hover:border-teal-600'
+                    }`}
                   >
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept="image/*"
+                      disabled={uploading}
+                      onChange={handleImageUpload}
+                      className="sr-only"
+                    />
                     {uploading ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
                     ) : (
                       <ImagePlus className="w-3 h-3" />
                     )}
                     <span>{uploading ? 'Uploading...' : imageUrl ? 'Change Image' : 'Add Image'}</span>
-                  </button>
+                  </label>
                   {uploadError && <p className="text-[11px] text-rose-600 font-semibold">{uploadError}</p>}
                 </div>
               </div>

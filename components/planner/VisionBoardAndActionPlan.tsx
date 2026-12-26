@@ -3,25 +3,31 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlarmClock,
+  ArrowLeft,
   Bell,
   Calendar,
   Check,
+  CheckSquare,
   ChevronDown,
   ChevronUp,
   Clock,
   Edit3,
+  Eye,
   Flag,
   ImagePlus,
   Loader2,
   MessageCircle,
   Plus,
   Sparkles,
+  Tag,
   Target,
   Trash2,
   Trophy,
   X,
+  Zap,
 } from 'lucide-react';
 import { compressPlannerImage } from '@/lib/plannerImageCompress';
+import VisionA4PreviewModal from './VisionA4PreviewModal';
 import type {
   PlannerActionMilestone,
   PlannerAlertMode,
@@ -125,6 +131,93 @@ export default function VisionBoardAndActionPlan({
   const actionPlans = useMemo(() => items.filter((i) => i.itemType === 'action_plan'), [items]);
   const standaloneGoals = useMemo(() => items.filter((i) => i.itemType === 'goal'), [items]);
 
+  type UnifiedGoalEntry = {
+    key: string;
+    title: string;
+    category: string;
+    startDate?: string;
+    targetDate: string;
+    time?: string;
+    notes?: string;
+    done: boolean;
+    standaloneItem?: PlannerItem;
+    sourcePlan?: PlannerItem;
+    sourceMilestone?: PlannerActionMilestone;
+    sourceSub?: PlannerMilestoneSubItem;
+  };
+
+  const allGoalsList = useMemo<UnifiedGoalEntry[]>(() => {
+    const standaloneById = new Map<string, PlannerItem>();
+    const standaloneBySubKey = new Map<string, PlannerItem>();
+    for (const g of standaloneGoals) {
+      standaloneById.set(g.id, g);
+      if (g.data?.planId && g.data?.milestoneId && g.data?.milestoneSubId) {
+        standaloneBySubKey.set(
+          `${g.data.planId}:${g.data.milestoneId}:${g.data.milestoneSubId}`,
+          g
+        );
+      }
+    }
+
+    const planMap = new Map<string, PlannerItem>();
+    for (const p of actionPlans) planMap.set(p.id, p);
+
+    const list: UnifiedGoalEntry[] = [];
+    const seenStandaloneIds = new Set<string>();
+
+    // Include all Milestone Goals (both newly synced and previously created ones)
+    for (const plan of actionPlans) {
+      const milestones: PlannerActionMilestone[] = Array.isArray(plan.data?.milestones)
+        ? plan.data.milestones
+        : [];
+      for (const ms of milestones) {
+        for (const sub of ms.items || []) {
+          if (sub.kind !== 'goal') continue;
+          const linked =
+            (sub.linkedGoalId ? standaloneById.get(sub.linkedGoalId) : undefined) ||
+            standaloneBySubKey.get(`${plan.id}:${ms.id}:${sub.id}`);
+          if (linked) {
+            seenStandaloneIds.add(linked.id);
+          }
+          list.push({
+            key: linked?.id || `msgoal_${plan.id}_${ms.id}_${sub.id}`,
+            title: sub.title || linked?.title || '',
+            category: linked?.category || plan.category || 'Milestone Goal',
+            startDate: sub.startDate || linked?.data?.startDate || '',
+            targetDate: sub.endDate || linked?.data?.targetDate || sub.startDate || '',
+            time: sub.time || linked?.data?.time || '',
+            notes: linked?.data?.notes || `${plan.title} • ${ms.title}`,
+            done: Boolean(sub.done || linked?.data?.done),
+            standaloneItem: linked,
+            sourcePlan: plan,
+            sourceMilestone: ms,
+            sourceSub: sub,
+          });
+        }
+      }
+    }
+
+    // Include standalone Quick Goals not tied to a milestone sub-item
+    for (const g of standaloneGoals) {
+      if (seenStandaloneIds.has(g.id)) continue;
+      const linkedPlan = g.data?.planId ? planMap.get(String(g.data.planId)) : undefined;
+      list.push({
+        key: g.id,
+        title: g.title,
+        category: g.category || 'Personal Goals',
+        startDate: g.data?.startDate || '',
+        targetDate: g.data?.targetDate || '',
+        time: g.data?.time || '',
+        notes: g.data?.notes || '',
+        done: Boolean(g.data?.done),
+        standaloneItem: g,
+        sourcePlan: linkedPlan,
+      });
+    }
+
+    return list;
+  }, [standaloneGoals, actionPlans]);
+
   const visionMap = useMemo(() => {
     const map = new Map<string, PlannerItem>();
     for (const v of visions) map.set(v.id, v);
@@ -172,9 +265,10 @@ export default function VisionBoardAndActionPlan({
     return { planCount: linkedPlans.length, milestones, total, completed, pct };
   };
 
-  // ── VISION FORM STATE ──
+  // ── VISION FORM STATE & CATEGORY HUB STATE ──
+  const [selectedVisionCat, setSelectedVisionCat] = useState<string | null>(null);
   const [editingVisionId, setEditingVisionId] = useState<string | null>(null);
-  const [visionFormOpen, setVisionFormOpen] = useState<boolean>(visions.length === 0);
+  const [visionFormOpen, setVisionFormOpen] = useState<boolean>(false);
   const [vTitle, setVTitle] = useState('');
   const [vCategory, setVCategory] = useState('Health');
   const [vImageUrl, setVImageUrl] = useState('');
@@ -215,11 +309,10 @@ export default function VisionBoardAndActionPlan({
     setVisionFormOpen(true);
   };
 
-  const handleUploadVisionImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setVUploadError('');
-    setVUploading(true);
+  const uploadImageToPlanner = async (
+    file: File,
+    folder: 'planner-visions' | 'planner-milestones'
+  ): Promise<{ url?: string; error?: string }> => {
     try {
       const optimized = await compressPlannerImage(file, {
         maxDimension: 1280,
@@ -227,20 +320,35 @@ export default function VisionBoardAndActionPlan({
       });
       const form = new FormData();
       form.append('file', optimized);
-      form.append('folder', 'planner-visions');
+      form.append('folder', folder);
       const res = await fetch('/api/planner/upload', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        credentials: 'include',
         body: form,
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success || !json.url) {
-        setVUploadError(json?.error || 'Could not upload image.');
+        return { error: json?.error || `Could not upload image (HTTP ${res.status}).` };
+      }
+      return { url: json.url };
+    } catch {
+      return { error: 'Network error while uploading image.' };
+    }
+  };
+
+  const handleUploadVisionImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setVUploadError('');
+    setVUploading(true);
+    try {
+      const result = await uploadImageToPlanner(file, 'planner-visions');
+      if (result.error) {
+        setVUploadError(result.error);
         return;
       }
-      setVImageUrl(json.url);
-    } catch {
-      setVUploadError('Network error while uploading image.');
+      if (result.url) setVImageUrl(result.url);
     } finally {
       setVUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -273,7 +381,8 @@ export default function VisionBoardAndActionPlan({
     }
   };
 
-  // ── ACTION PLAN FORM STATE ──
+  // ── ACTION PLAN FORM & HUB SECTION STATE ──
+  const [actionPlanSection, setActionPlanSection] = useState<'hub' | 'plans' | 'milestones'>('hub');
   const [filterVisionId, setFilterVisionId] = useState<string>('all');
   const [planFormOpen, setPlanFormOpen] = useState<boolean>(false);
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
@@ -287,6 +396,7 @@ export default function VisionBoardAndActionPlan({
 
   const openNewPlanForVision = (visionId?: string) => {
     setSubView('action_plan');
+    setActionPlanSection('plans');
     setEditingPlanId(null);
     setPVisionId(visionId || visions[0]?.id || '');
     const vis = visionId ? visionMap.get(visionId) : undefined;
@@ -336,6 +446,7 @@ export default function VisionBoardAndActionPlan({
       setPTitle('');
       setPNotes('');
       setPlanFormOpen(false);
+      setActionPlanSection('plans');
     } finally {
       setPSaving(false);
     }
@@ -344,14 +455,38 @@ export default function VisionBoardAndActionPlan({
   // ── MILESTONE CRUD STATE INSIDE AN ACTION PLAN ──
   const [expandedPlanIds, setExpandedPlanIds] = useState<Record<string, boolean>>({});
   const [addingMilestonePlanId, setAddingMilestonePlanId] = useState<string | null>(null);
+  const [editingMilestoneId, setEditingMilestoneId] = useState<string | null>(null);
   const [msTitle, setMsTitle] = useState('');
   const [msStartDate, setMsStartDate] = useState(getTodayStr());
   const [msEndDate, setMsEndDate] = useState(addDaysStr(30));
   const [msTime, setMsTime] = useState('07:00');
   const [msNotes, setMsNotes] = useState('');
+  const [msImageUrl, setMsImageUrl] = useState('');
+  const [msUploading, setMsUploading] = useState(false);
+  const [msUploadError, setMsUploadError] = useState('');
+  const msFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleUploadMilestoneImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setMsUploadError('');
+    setMsUploading(true);
+    try {
+      const result = await uploadImageToPlanner(file, 'planner-milestones');
+      if (result.error) {
+        setMsUploadError(result.error);
+        return;
+      }
+      if (result.url) setMsImageUrl(result.url);
+    } finally {
+      setMsUploading(false);
+      if (msFileInputRef.current) msFileInputRef.current.value = '';
+    }
+  };
 
   // Milestone Sub-Item Composer (Goal / Task / Reminder)
   const [activeSubComposerKey, setActiveSubComposerKey] = useState<string | null>(null); // `${planId}:${msId}`
+  const [editingSubItemId, setEditingSubItemId] = useState<string | null>(null);
   const [subKind, setSubKind] = useState<'goal' | 'task' | 'reminder'>('goal');
   const [subTitle, setSubTitle] = useState('');
   const [subStartDate, setSubStartDate] = useState(getTodayStr());
@@ -375,26 +510,71 @@ export default function VisionBoardAndActionPlan({
     });
   };
 
+  const openEditMilestone = (planId: string, ms: PlannerActionMilestone) => {
+    setAddingMilestonePlanId(planId);
+    setEditingMilestoneId(ms.id);
+    setMsTitle(ms.title || '');
+    setMsStartDate(ms.startDate || getTodayStr());
+    setMsEndDate(ms.endDate || addDaysStr(30));
+    setMsTime(ms.time || '07:00');
+    setMsNotes(ms.notes || '');
+    setMsImageUrl(ms.imageUrl || '');
+    setMsUploadError('');
+    setExpandedPlanIds((prev) => ({ ...prev, [planId]: true }));
+  };
+
   const handleAddMilestone = async (e: React.FormEvent, plan: PlannerItem) => {
     e.preventDefault();
     if (!msTitle.trim()) return;
     const current: PlannerActionMilestone[] = Array.isArray(plan.data?.milestones)
       ? plan.data.milestones
       : [];
-    const newMs: PlannerActionMilestone = {
-      id: newLocalId('ms'),
-      title: msTitle.trim(),
-      startDate: msStartDate,
-      endDate: msEndDate,
-      time: msTime || '07:00',
-      notes: msNotes.trim(),
-      items: [],
-    };
-    await persistMilestones(plan, [...current, newMs]);
+    if (editingMilestoneId) {
+      const next = current.map((m) =>
+        m.id === editingMilestoneId
+          ? {
+              ...m,
+              title: msTitle.trim(),
+              startDate: msStartDate,
+              endDate: msEndDate,
+              time: msTime || '07:00',
+              notes: msNotes.trim(),
+              imageUrl: msImageUrl.trim(),
+            }
+          : m
+      );
+      await persistMilestones(plan, next);
+    } else {
+      const newMs: PlannerActionMilestone = {
+        id: newLocalId('ms'),
+        title: msTitle.trim(),
+        startDate: msStartDate,
+        endDate: msEndDate,
+        time: msTime || '07:00',
+        notes: msNotes.trim(),
+        imageUrl: msImageUrl.trim(),
+        done: false,
+        items: [],
+      };
+      await persistMilestones(plan, [...current, newMs]);
+    }
     setMsTitle('');
     setMsNotes('');
+    setMsImageUrl('');
+    setMsUploadError('');
+    setEditingMilestoneId(null);
     setAddingMilestonePlanId(null);
     setExpandedPlanIds((prev) => ({ ...prev, [plan.id]: true }));
+  };
+
+  const handleToggleMilestone = async (plan: PlannerItem, milestoneId: string) => {
+    const current: PlannerActionMilestone[] = Array.isArray(plan.data?.milestones)
+      ? plan.data.milestones
+      : [];
+    const next = current.map((m) =>
+      m.id === milestoneId ? { ...m, done: !m.done } : m
+    );
+    await persistMilestones(plan, next);
   };
 
   const handleDeleteMilestone = async (plan: PlannerItem, milestoneId: string) => {
@@ -406,6 +586,9 @@ export default function VisionBoardAndActionPlan({
       for (const s of target.items || []) {
         if (s.linkedTaskId) {
           await onDeleteTask(s.linkedTaskId).catch(() => {});
+        }
+        if (s.linkedGoalId) {
+          await onDeleteItem(s.linkedGoalId).catch(() => {});
         }
       }
     }
@@ -429,6 +612,7 @@ export default function VisionBoardAndActionPlan({
 
   const openSubComposer = (planId: string, ms: PlannerActionMilestone, kind: 'goal' | 'task' | 'reminder') => {
     setActiveSubComposerKey(`${planId}:${ms.id}`);
+    setEditingSubItemId(null);
     setSubKind(kind);
     setSubTitle('');
     setSubStartDate(ms.startDate || getTodayStr());
@@ -437,6 +621,23 @@ export default function VisionBoardAndActionPlan({
     setSubRepeat(kind === 'task' ? 'daily' : 'once');
     setSubAlertMode('both');
     setSubWhatsapp(true);
+  };
+
+  const openEditSubItem = (
+    planId: string,
+    ms: PlannerActionMilestone,
+    sub: PlannerMilestoneSubItem
+  ) => {
+    setActiveSubComposerKey(`${planId}:${ms.id}`);
+    setEditingSubItemId(sub.id);
+    setSubKind(sub.kind);
+    setSubTitle(sub.title || '');
+    setSubStartDate(sub.startDate || ms.startDate || getTodayStr());
+    setSubEndDate(sub.endDate || ms.endDate || addDaysStr(30));
+    setSubTime(sub.time || ms.time || '07:00');
+    setSubRepeat(sub.repeatType || (sub.kind === 'goal' ? 'once' : 'daily'));
+    setSubAlertMode(sub.alertMode || 'both');
+    setSubWhatsapp(Boolean(sub.whatsappReminder));
   };
 
   const handleAddSubItem = async (
@@ -448,8 +649,126 @@ export default function VisionBoardAndActionPlan({
     if (!subTitle.trim()) return;
     setSubSaving(true);
     try {
-      let linkedTaskId: string | undefined;
+      const current: PlannerActionMilestone[] = Array.isArray(plan.data?.milestones)
+        ? plan.data.milestones
+        : [];
       const vis = plan.data?.visionId ? visionMap.get(plan.data.visionId) : undefined;
+
+      if (editingSubItemId) {
+        const existingSub = (ms.items || []).find((it) => it.id === editingSubItemId);
+        if (existingSub?.linkedTaskId && (subKind === 'task' || subKind === 'reminder')) {
+          await onSaveTask({
+            id: existingSub.linkedTaskId,
+            categoryId: resolveCategoryIdForPlan(plan),
+            title:
+              subKind === 'reminder'
+                ? `⏰ ${subTitle.trim()} (${ms.title})`
+                : subTitle.trim(),
+            dueDate: subStartDate || getTodayStr(),
+            dueTime: subTime || '07:00',
+            repeatType: subRepeat,
+            repeatEndDate: subEndDate || '',
+            alertMode: subAlertMode,
+            whatsappReminder: subWhatsapp,
+          }).catch(() => null);
+        }
+        let updatedLinkedGoalId = existingSub?.linkedGoalId;
+        if (subKind === 'goal' && existingSub?.linkedGoalId) {
+          await onSaveItem({
+            id: existingSub.linkedGoalId,
+            itemType: 'goal',
+            title: subTitle.trim(),
+            category: vis?.category || plan.category || 'Milestone Goal',
+            data: {
+              startDate: subStartDate,
+              targetDate: subEndDate || subStartDate,
+              time: subTime || '07:00',
+              notes: [vis ? `Vision: ${vis.title}` : '', `${plan.title} • ${ms.title}`]
+                .filter(Boolean)
+                .join(' • '),
+              done: Boolean(existingSub.done),
+              planId: plan.id,
+              milestoneId: ms.id,
+              milestoneSubId: existingSub.id,
+            },
+          }).catch(() => null);
+        } else if (subKind === 'goal' && !existingSub?.linkedGoalId && existingSub) {
+          const createdGoal = await onSaveItem({
+            itemType: 'goal',
+            title: subTitle.trim(),
+            category: vis?.category || plan.category || 'Milestone Goal',
+            data: {
+              startDate: subStartDate,
+              targetDate: subEndDate || subStartDate,
+              time: subTime || '07:00',
+              notes: [vis ? `Vision: ${vis.title}` : '', `${plan.title} • ${ms.title}`]
+                .filter(Boolean)
+                .join(' • '),
+              done: Boolean(existingSub.done),
+              planId: plan.id,
+              milestoneId: ms.id,
+              milestoneSubId: existingSub.id,
+            },
+          }).catch(() => null);
+          if (createdGoal?.id) updatedLinkedGoalId = createdGoal.id;
+        }
+        const next = current.map((m) =>
+          m.id === ms.id
+            ? {
+                ...m,
+                items: (m.items || []).map((it) =>
+                  it.id === editingSubItemId
+                    ? {
+                        ...it,
+                        kind: subKind,
+                        title: subTitle.trim(),
+                        startDate: subStartDate,
+                        endDate: subEndDate,
+                        time: subTime || '07:00',
+                        repeatType: subKind === 'goal' ? 'once' : subRepeat,
+                        alertMode: subKind === 'goal' ? undefined : subAlertMode,
+                        whatsappReminder: subKind === 'goal' ? false : subWhatsapp,
+                        linkedGoalId: subKind === 'goal' ? updatedLinkedGoalId : undefined,
+                      }
+                    : it
+                ),
+              }
+            : m
+        );
+        await persistMilestones(plan, next);
+        setSubTitle('');
+        setEditingSubItemId(null);
+        setActiveSubComposerKey(null);
+        return;
+      }
+
+      const newSubId = newLocalId('sub');
+      let linkedTaskId: string | undefined;
+      let linkedGoalId: string | undefined;
+
+      // Sync Milestone Goals directly into Quick Goals & Calendar Goals
+      if (subKind === 'goal') {
+        const createdGoal = await onSaveItem({
+          itemType: 'goal',
+          title: subTitle.trim(),
+          category: vis?.category || plan.category || 'Milestone Goal',
+          data: {
+            startDate: subStartDate,
+            targetDate: subEndDate || subStartDate,
+            time: subTime || '07:00',
+            notes: [vis ? `Vision: ${vis.title}` : '', `${plan.title} • ${ms.title}`]
+              .filter(Boolean)
+              .join(' • '),
+            done: false,
+            planId: plan.id,
+            milestoneId: ms.id,
+            milestoneSubId: newSubId,
+          },
+        }).catch(() => null);
+        if (createdGoal?.id) {
+          linkedGoalId = createdGoal.id;
+        }
+      }
 
       // Goals, Tasks, and Reminders inside a Milestone can sync Tasks & Reminders with Today's Alarm + WhatsApp scheduler!
       if (subKind === 'task' || subKind === 'reminder') {
@@ -482,7 +801,7 @@ export default function VisionBoardAndActionPlan({
       }
 
       const newSub: PlannerMilestoneSubItem = {
-        id: newLocalId('sub'),
+        id: newSubId,
         kind: subKind,
         title: subTitle.trim(),
         startDate: subStartDate,
@@ -493,16 +812,15 @@ export default function VisionBoardAndActionPlan({
         whatsappReminder: subKind === 'goal' ? false : subWhatsapp,
         done: false,
         linkedTaskId,
+        linkedGoalId,
       };
 
-      const current: PlannerActionMilestone[] = Array.isArray(plan.data?.milestones)
-        ? plan.data.milestones
-        : [];
       const next = current.map((m) =>
         m.id === ms.id ? { ...m, items: [...(m.items || []), newSub] } : m
       );
       await persistMilestones(plan, next);
       setSubTitle('');
+      setEditingSubItemId(null);
       setActiveSubComposerKey(null);
     } finally {
       setSubSaving(false);
@@ -519,6 +837,18 @@ export default function VisionBoardAndActionPlan({
       const liveTask = taskMap.get(sub.linkedTaskId);
       if (liveTask) {
         await onTaskAction(liveTask, nextDone ? 'complete' : 'reopen');
+      }
+    }
+    if (sub.linkedGoalId) {
+      const linkedGoal = standaloneGoals.find((g) => g.id === sub.linkedGoalId);
+      if (linkedGoal) {
+        await onSaveItem({
+          id: linkedGoal.id,
+          itemType: 'goal',
+          title: linkedGoal.title,
+          category: linkedGoal.category,
+          data: { ...(linkedGoal.data || {}), done: nextDone },
+        }).catch(() => {});
       }
     }
     const current: PlannerActionMilestone[] = Array.isArray(plan.data?.milestones)
@@ -545,6 +875,9 @@ export default function VisionBoardAndActionPlan({
     if (sub.linkedTaskId) {
       await onDeleteTask(sub.linkedTaskId).catch(() => {});
     }
+    if (sub.linkedGoalId) {
+      await onDeleteItem(sub.linkedGoalId).catch(() => {});
+    }
     const current: PlannerActionMilestone[] = Array.isArray(plan.data?.milestones)
       ? plan.data.milestones
       : [];
@@ -556,30 +889,146 @@ export default function VisionBoardAndActionPlan({
     await persistMilestones(plan, next);
   };
 
-  // ── STANDALONE GOALS QUICK FORM ──
+  // ── STANDALONE + SYNCED GOALS QUICK FORM & DASHBOARD FILTER ──
+  const [goalFormOpen, setGoalFormOpen] = useState<boolean>(false);
+  const [goalFilter, setGoalFilter] = useState<'all' | 'active' | 'completed' | 'milestone' | 'quick' | null>(null);
+  const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
+  const [editingGoalEntry, setEditingGoalEntry] = useState<UnifiedGoalEntry | null>(null);
   const [gTitle, setGTitle] = useState('');
   const [gCategory, setGCategory] = useState('Health');
   const [gDeadline, setGDeadline] = useState(addDaysStr(30));
   const [gNotes, setGNotes] = useState('');
   const [gSaving, setGSaving] = useState(false);
 
+  const openEditGoalEntry = (entry: UnifiedGoalEntry) => {
+    setEditingGoalId(entry.key);
+    setEditingGoalEntry(entry);
+    setGTitle(entry.title || '');
+    setGCategory(entry.category || 'Health');
+    setGDeadline(entry.targetDate || addDaysStr(30));
+    setGNotes(entry.notes || '');
+    setGoalFormOpen(true);
+  };
+
+  const handleToggleGoalEntry = async (entry: UnifiedGoalEntry) => {
+    if (entry.sourcePlan && entry.sourceMilestone && entry.sourceSub) {
+      await handleToggleSubItem(
+        entry.sourcePlan,
+        entry.sourceMilestone.id,
+        entry.sourceSub
+      );
+      return;
+    }
+    if (entry.standaloneItem) {
+      await onSaveItem({
+        id: entry.standaloneItem.id,
+        itemType: 'goal',
+        title: entry.standaloneItem.title,
+        category: entry.standaloneItem.category,
+        data: {
+          ...(entry.standaloneItem.data || {}),
+          done: !entry.standaloneItem.data?.done,
+        },
+      });
+    }
+  };
+
+  const handleDeleteGoalEntry = async (entry: UnifiedGoalEntry) => {
+    if (entry.sourcePlan && entry.sourceMilestone && entry.sourceSub) {
+      await handleDeleteSubItem(
+        entry.sourcePlan,
+        entry.sourceMilestone.id,
+        entry.sourceSub
+      );
+      return;
+    }
+    if (entry.standaloneItem) {
+      await onDeleteItem(entry.standaloneItem.id);
+    }
+  };
+
   const handleAddStandaloneGoal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!gTitle.trim()) return;
     setGSaving(true);
     try {
-      await onSaveItem({
-        itemType: 'goal',
-        title: gTitle.trim(),
-        category: gCategory.trim() || 'Personal Goals',
-        data: { targetDate: gDeadline, notes: gNotes.trim() },
-      });
+      if (editingGoalEntry?.sourcePlan && editingGoalEntry.sourceMilestone && editingGoalEntry.sourceSub) {
+        const plan = editingGoalEntry.sourcePlan;
+        const ms = editingGoalEntry.sourceMilestone;
+        const sub = editingGoalEntry.sourceSub;
+        const current: PlannerActionMilestone[] = Array.isArray(plan.data?.milestones)
+          ? plan.data.milestones
+          : [];
+        const next = current.map((m) =>
+          m.id === ms.id
+            ? {
+                ...m,
+                items: (m.items || []).map((it) =>
+                  it.id === sub.id
+                    ? { ...it, title: gTitle.trim(), endDate: gDeadline || it.endDate }
+                    : it
+                ),
+              }
+            : m
+        );
+        await persistMilestones(plan, next);
+        if (editingGoalEntry.standaloneItem) {
+          await onSaveItem({
+            id: editingGoalEntry.standaloneItem.id,
+            itemType: 'goal',
+            title: gTitle.trim(),
+            category: gCategory.trim() || editingGoalEntry.standaloneItem.category,
+            data: {
+              ...(editingGoalEntry.standaloneItem.data || {}),
+              targetDate: gDeadline,
+              notes: gNotes.trim(),
+            },
+          });
+        }
+      } else {
+        const existingGoal = editingGoalEntry?.standaloneItem;
+        await onSaveItem({
+          id: existingGoal?.id || undefined,
+          itemType: 'goal',
+          title: gTitle.trim(),
+          category: gCategory.trim() || 'Personal Goals',
+          data: {
+            ...(existingGoal?.data || {}),
+            targetDate: gDeadline,
+            notes: gNotes.trim(),
+          },
+        });
+      }
+      setEditingGoalId(null);
+      setEditingGoalEntry(null);
       setGTitle('');
       setGNotes('');
+      setGoalFormOpen(false);
+      setGoalFilter((prev) => prev || 'quick');
     } finally {
       setGSaving(false);
     }
   };
+
+  // ── A4 VISION BLUEPRINT PREVIEW MODAL STATE ──
+  const [previewTarget, setPreviewTarget] = useState<{ visionId?: string; planId?: string } | null>(
+    null
+  );
+
+  const previewData = useMemo(() => {
+    if (!previewTarget) return null;
+    if (previewTarget.visionId) {
+      const v = visionMap.get(previewTarget.visionId);
+      const linkedPlans = actionPlans.filter((p) => p.data?.visionId === previewTarget.visionId);
+      return { vision: v, actionPlans: linkedPlans };
+    }
+    if (previewTarget.planId) {
+      const plan = actionPlans.find((p) => p.id === previewTarget.planId);
+      const v = plan?.data?.visionId ? visionMap.get(plan.data.visionId) : undefined;
+      return { vision: v, actionPlans: plan ? [plan] : [] };
+    }
+    return null;
+  }, [previewTarget, visionMap, actionPlans]);
 
   const visiblePlans = useMemo(() => {
     if (filterVisionId === 'all') return actionPlans;
@@ -598,7 +1047,7 @@ export default function VisionBoardAndActionPlan({
         >
           <option value="vision">🎯 My Vision Board ({visions.length})</option>
           <option value="action_plan">🚩 Action Plans &amp; Milestones ({actionPlans.length})</option>
-          <option value="goal">🏆 Quick Goals ({standaloneGoals.length})</option>
+          <option value="goal">🏆 Quick Goals ({allGoalsList.length})</option>
         </select>
       </div>
 
@@ -608,7 +1057,7 @@ export default function VisionBoardAndActionPlan({
           [
             { id: 'vision', label: 'My Vision Board', icon: Target, count: visions.length },
             { id: 'action_plan', label: 'Action Plans & Milestones', icon: Flag, count: actionPlans.length },
-            { id: 'goal', label: 'Quick Goals', icon: Trophy, count: standaloneGoals.length },
+            { id: 'goal', label: 'Quick Goals', icon: Trophy, count: allGoalsList.length },
           ] as Array<{ id: SubView; label: string; icon: React.ComponentType<{ className?: string }>; count: number }>
         ).map((tab) => {
           const Icon = tab.icon;
@@ -639,94 +1088,222 @@ export default function VisionBoardAndActionPlan({
       </div>
 
       {/* ═════════════════════════════════════════════ */}
-      {/* TAB 1: VISION BOARD (WITH PHOTO & CATEGORY) */}
+      {/* TAB 1: VISION BOARD (CATEGORIES HUB -> FILTERED VISIONS) */}
       {/* ═════════════════════════════════════════════ */}
-      {subView === 'vision' && (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                My Vision Board
-              </h2>
-              <p className="text-xs text-slate-500">
-                Add your clear life vision, category, target numbers, dates &amp; inspiring vision image.
-              </p>
+      {subView === 'vision' && (() => {
+        const usedCatNames = new Set<string>(categorySuggestions);
+        for (const v of visions) {
+          usedCatNames.add((v.category || 'General').trim() || 'General');
+        }
+        const allVisionCats = Array.from(usedCatNames);
+        const catPalettes = [
+          { cardCls: 'bg-[#EEF2FF] hover:bg-[#E0E7FF]/80 border-[#C7D2FE]', iconCls: 'text-indigo-700', badgeCls: 'bg-indigo-100 text-indigo-900 border-indigo-200' },
+          { cardCls: 'bg-[#ECFDF5] hover:bg-[#D1FAE5]/70 border-[#A7F3D0]', iconCls: 'text-emerald-700', badgeCls: 'bg-emerald-100 text-emerald-900 border-emerald-200' },
+          { cardCls: 'bg-[#FEF3C7]/75 hover:bg-[#FDE68A]/70 border-[#FDE68A]', iconCls: 'text-amber-600', badgeCls: 'bg-amber-100 text-amber-900 border-amber-200' },
+          { cardCls: 'bg-[#FFF1F2] hover:bg-[#FFE4E6]/80 border-[#FECDD3]', iconCls: 'text-rose-600', badgeCls: 'bg-rose-100 text-rose-900 border-rose-200' },
+          { cardCls: 'bg-[#F0F9FF] hover:bg-[#E0F2FE]/80 border-[#BAE6FD]', iconCls: 'text-sky-700', badgeCls: 'bg-sky-100 text-sky-900 border-sky-200' },
+          { cardCls: 'bg-[#FAF5FF] hover:bg-[#F3E8FF]/80 border-[#E9D5FF]', iconCls: 'text-purple-700', badgeCls: 'bg-purple-100 text-purple-900 border-purple-200' },
+        ];
+        const filteredVisions =
+          !selectedVisionCat || selectedVisionCat === '__ALL__'
+            ? visions
+            : visions.filter((v) => ((v.category || 'General').trim() || 'General') === selectedVisionCat);
+
+        return (
+        <div className="space-y-4">
+          {/* Header with Button-Triggered Form & Preview */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {selectedVisionCat && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedVisionCat(null)}
+                  className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                  title="Back to Vision Categories"
+                  aria-label="Back to Vision Categories"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+              )}
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+                  {selectedVisionCat && selectedVisionCat !== '__ALL__'
+                    ? selectedVisionCat
+                    : selectedVisionCat === '__ALL__'
+                    ? 'All Visions'
+                    : 'My Vision'}
+                </h2>
+                <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+                  {selectedVisionCat
+                    ? `${filteredVisions.length} vision${filteredVisions.length === 1 ? '' : 's'} in this view`
+                    : 'Choose a category card or tap + Add Vision'}
+                </p>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (visionFormOpen) {
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {visions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewTarget({ visionId: filteredVisions[0]?.id || visions[0].id })}
+                  className="p-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-teal-800 cursor-pointer"
+                  title="Preview A4 Vision Blueprint"
+                  aria-label="Preview A4 Vision Blueprint"
+                >
+                  <Eye className="w-4 h-4" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
                   resetVisionForm();
-                  setVisionFormOpen(false);
-                } else {
-                  resetVisionForm();
+                  if (selectedVisionCat && selectedVisionCat !== '__ALL__') {
+                    setVCategory(selectedVisionCat);
+                  }
                   setVisionFormOpen(true);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
-            >
-              {visionFormOpen ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              <span>{visionFormOpen ? 'Close Form' : 'Add Vision'}</span>
-            </button>
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Vision</span>
+              </button>
+            </div>
           </div>
 
-          {visionFormOpen && (
-            <form
-              onSubmit={handleSaveVision}
-              className="bg-white rounded-3xl border border-teal-200 p-4 sm:p-6 shadow-sm space-y-4"
-            >
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-teal-600" />
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                  {editingVisionId ? 'Edit Vision' : 'Create New Vision'}
-                </h3>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Vision Statement *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={vTitle}
-                    onChange={(e) => setVTitle(e.target.value)}
-                    placeholder="e.g., My weight is 70 kg"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                  />
+          {/* 1. Categories Pastel Dashboard Hub (when no category is opened yet) */}
+          {!selectedVisionCat && (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+              <button
+                type="button"
+                onClick={() => setSelectedVisionCat('__ALL__')}
+                className="rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-3 bg-[#F0FDFA] hover:bg-[#CCFBF1]/70 border-[#99F6E4]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <Target className="w-6 h-6 text-teal-700 shrink-0" />
+                  <span className="px-2 py-0.5 rounded-full border text-[10px] font-extrabold bg-teal-100 text-teal-900 border-teal-200">
+                    {visions.length}
+                  </span>
                 </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-extrabold text-slate-900 truncate">All Visions</h3>
+                  <p className="text-[11px] font-medium text-slate-600 truncate mt-0.5">
+                    View complete board
+                  </p>
+                </div>
+              </button>
 
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="text-xs font-bold text-slate-700">Category *</label>
-                    {onOpenCategoryManager && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenCategoryManager('vision')}
-                        className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
-                      >
-                        + Add / Edit / Delete
-                      </button>
-                    )}
-                  </div>
-                  <select
-                    value={vCategory}
-                    onChange={(e) => setVCategory(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+              {allVisionCats.map((catName, idx) => {
+                const pal = catPalettes[idx % catPalettes.length];
+                const cnt = visions.filter((v) => ((v.category || 'General').trim() || 'General') === catName).length;
+                return (
+                  <button
+                    key={catName}
+                    type="button"
+                    onClick={() => setSelectedVisionCat(catName)}
+                    className={`rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-3 ${pal.cardCls}`}
                   >
-                    {categorySuggestions.length === 0 && <option value="General">General</option>}
-                    {vCategory && !categorySuggestions.includes(vCategory) && (
-                      <option value={vCategory}>{vCategory}</option>
-                    )}
-                    {categorySuggestions.map((catName) => (
-                      <option key={catName} value={catName}>
-                        {catName}
-                      </option>
-                    ))}
-                  </select>
+                    <div className="flex items-start justify-between gap-2">
+                      <Sparkles className={`w-6 h-6 shrink-0 ${pal.iconCls}`} />
+                      <span className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${pal.badgeCls}`}>
+                        {cnt}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-extrabold text-slate-900 truncate">{catName}</h3>
+                      <p className="text-[11px] font-medium text-slate-600 truncate mt-0.5">
+                        {cnt === 0 ? 'Tap to add vision' : `${cnt} vision${cnt === 1 ? '' : 's'}`}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+
+              {onOpenCategoryManager && (
+                <button
+                  type="button"
+                  onClick={() => onOpenCategoryManager('vision')}
+                  className="rounded-3xl border-2 border-dashed border-teal-300 bg-teal-50/40 hover:bg-teal-50 p-4 text-center transition active:scale-[0.98] cursor-pointer flex flex-col items-center justify-center gap-1.5 min-h-[112px]"
+                >
+                  <Tag className="w-5 h-5 text-teal-700" />
+                  <span className="text-xs font-extrabold text-teal-900">+ Manage Categories</span>
+                  <span className="text-[10px] font-medium text-teal-700">Add, Edit &amp; Delete</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Create / Edit Vision Popup Modal (Opens Only via Button!) */}
+          {visionFormOpen && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <form
+                onSubmit={handleSaveVision}
+                className="bg-white w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-teal-200 p-4 sm:p-6 shadow-2xl space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-teal-600" />
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                      {editingVisionId ? 'Edit Vision' : 'Create New Vision'}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetVisionForm();
+                      setVisionFormOpen(false);
+                    }}
+                    className="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                    aria-label="Close Vision Form"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-              </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Vision Statement *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={vTitle}
+                      onChange={(e) => setVTitle(e.target.value)}
+                      placeholder="e.g., My weight is 70 kg"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="text-xs font-bold text-slate-700">Category *</label>
+                      {onOpenCategoryManager && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenCategoryManager('vision')}
+                          className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                        >
+                          + Manage
+                        </button>
+                      )}
+                    </div>
+                    <select
+                      value={vCategory}
+                      onChange={(e) => setVCategory(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    >
+                      {categorySuggestions.length === 0 && <option value="General">General</option>}
+                      {vCategory && !categorySuggestions.includes(vCategory) && (
+                        <option value={vCategory}>{vCategory}</option>
+                      )}
+                      {categorySuggestions.map((catName) => (
+                        <option key={catName} value={catName}>
+                          {catName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
@@ -805,26 +1382,26 @@ export default function VisionBoardAndActionPlan({
                     Upload an inspiring picture for your Vision Board (JPG, PNG, WebP up to 5 MB).
                   </p>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      onChange={handleUploadVisionImage}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      disabled={vUploading}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:border-teal-600 text-xs font-bold text-slate-800 cursor-pointer disabled:opacity-50"
+                    <label
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:border-teal-600 text-xs font-bold text-slate-800 ${
+                        vUploading ? 'opacity-50 cursor-wait' : 'cursor-pointer'
+                      }`}
                     >
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        disabled={vUploading}
+                        onChange={handleUploadVisionImage}
+                        className="sr-only"
+                      />
                       {vUploading ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />
                       ) : (
                         <ImagePlus className="w-3.5 h-3.5 text-teal-700" />
                       )}
                       <span>{vUploading ? 'Uploading...' : vImageUrl ? 'Change Vision Photo' : 'Upload Vision Photo'}</span>
-                    </button>
+                    </label>
                   </div>
                   {vUploadError && (
                     <p className="text-[11px] font-semibold text-rose-600">{vUploadError}</p>
@@ -845,7 +1422,7 @@ export default function VisionBoardAndActionPlan({
                 />
               </div>
 
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -866,11 +1443,13 @@ export default function VisionBoardAndActionPlan({
                 </button>
               </div>
             </form>
+            </div>
           )}
 
-          {/* Vision Cards Grid */}
+          {/* Vision Cards Grid (Shown when inside a Category / All Visions view) */}
+          {selectedVisionCat && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {visions.map((v) => {
+            {filteredVisions.map((v) => {
               const prog = getVisionProgress(v.id);
               return (
                 <div
@@ -963,6 +1542,14 @@ export default function VisionBoardAndActionPlan({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
+                        onClick={() => setPreviewTarget({ visionId: v.id })}
+                        className="p-2 rounded-xl text-teal-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer"
+                        title="Preview A4 Vision Blueprint"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => startEditVision(v)}
                         className="p-2 rounded-xl text-slate-500 hover:text-teal-700 hover:bg-white cursor-pointer"
                         title="Edit Vision"
@@ -983,51 +1570,316 @@ export default function VisionBoardAndActionPlan({
               );
             })}
 
-            {visions.length === 0 && (
+            {filteredVisions.length === 0 && (
               <div className="md:col-span-2 bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center space-y-2">
                 <Target className="w-8 h-8 text-teal-600 mx-auto" />
-                <p className="text-sm font-bold text-slate-800">No Visions yet</p>
+                <p className="text-sm font-bold text-slate-800">
+                  No Visions in {selectedVisionCat === '__ALL__' ? 'your board' : selectedVisionCat} yet
+                </p>
                 <p className="text-xs text-slate-500">
-                  Start by adding your first Vision — e.g., &ldquo;My weight is 70 kg&rdquo; with Category &ldquo;Health&rdquo; and an optional Vision photo.
+                  Tap <strong>+ Add Vision</strong> above to create your next clear Vision.
                 </p>
               </div>
             )}
           </div>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* ════════════════════════════════════════════════════════ */}
-      {/* TAB 2: ACTION PLAN (SELECT VISION -> MILESTONES -> G/T/R) */}
+      {/* TAB 2: ACTION PLAN (ONLY 3 CARDS WITH PROGRESS GROWTH LINE) */}
       {/* ════════════════════════════════════════════════════════ */}
-      {subView === 'action_plan' && (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                Action Plans &amp; Milestones
-              </h2>
-              <p className="text-xs text-slate-500">
-                Select a Vision, create milestones with Start/End Date &amp; Time, and manage Goals, Tasks &amp; Reminders inside each milestone.
-              </p>
+      {subView === 'action_plan' && (() => {
+        const allMilestonesFlat: Array<{ plan: PlannerItem; ms: PlannerActionMilestone; idx: number }> = [];
+        let planSubTotal = 0;
+        let planSubDone = 0;
+        let completedPlansCount = 0;
+        for (const p of actionPlans) {
+          const prog = getPlanProgress(p);
+          planSubTotal += prog.total;
+          planSubDone += prog.completed;
+          if (prog.total > 0 && prog.completed === prog.total) completedPlansCount += 1;
+          const mss: PlannerActionMilestone[] = Array.isArray(p.data?.milestones) ? p.data.milestones : [];
+          mss.forEach((ms, idx) => {
+            allMilestonesFlat.push({ plan: p, ms, idx });
+          });
+        }
+
+        const totalMilestonesCount = allMilestonesFlat.length;
+        const doneMilestonesCount = allMilestonesFlat.filter(({ ms }) => Boolean(ms.done)).length;
+        const plansPct =
+          planSubTotal > 0
+            ? Math.round((planSubDone / planSubTotal) * 100)
+            : actionPlans.length > 0
+            ? Math.round((completedPlansCount / actionPlans.length) * 100)
+            : 0;
+        const milestoneOverallPct =
+          totalMilestonesCount > 0 ? Math.round((doneMilestonesCount / totalMilestonesCount) * 100) : 0;
+
+        const totalGoalsCount = allGoalsList.length;
+        const doneGoalsCount = allGoalsList.filter((g) => g.done).length;
+        const goalsOverallPct =
+          totalGoalsCount > 0 ? Math.round((doneGoalsCount / totalGoalsCount) * 100) : 0;
+
+        return (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {actionPlanSection !== 'hub' && (
+                <button
+                  type="button"
+                  onClick={() => setActionPlanSection('hub')}
+                  className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                  title="Back to Action Plan Dashboard"
+                  aria-label="Back to Action Plan Dashboard"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+              )}
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+                  {actionPlanSection === 'hub'
+                    ? 'Action Plan Dashboard'
+                    : actionPlanSection === 'milestones'
+                    ? `All Milestones (${totalMilestonesCount})`
+                    : `All Action Plans (${actionPlans.length})`}
+                </h2>
+                <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+                  {actionPlanSection === 'hub'
+                    ? 'All Action Plans, All Milestones & All Goals'
+                    : actionPlanSection === 'milestones'
+                    ? `${doneMilestonesCount} of ${totalMilestonesCount} completed (${milestoneOverallPct}%)`
+                    : `${plansPct}% overall execution progress`}
+                </p>
+              </div>
             </div>
             <button
               type="button"
-              onClick={() => {
-                if (planFormOpen) {
-                  setPlanFormOpen(false);
-                } else {
-                  openNewPlanForVision(filterVisionId !== 'all' ? filterVisionId : undefined);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
+              onClick={() => openNewPlanForVision(filterVisionId !== 'all' ? filterVisionId : undefined)}
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer shrink-0"
             >
-              {planFormOpen ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              <span>{planFormOpen ? 'Close' : 'Create Action Plan'}</span>
+              <Plus className="w-4 h-4" />
+              <span>New Plan</span>
             </button>
           </div>
 
-          {/* Filter Pills by Vision */}
-          {visions.length > 0 && (
+          {/* ACTION PLAN HUB: ONLY 3 CARDS WITH PROGRESS GROWTH LINE */}
+          {actionPlanSection === 'hub' && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              {/* 1. All Action Plans Card */}
+              <button
+                type="button"
+                onClick={() => setActionPlanSection('plans')}
+                className="rounded-3xl border p-4 sm:p-5 text-left transition hover:shadow-md active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-4 bg-[#EFF6FF] hover:bg-[#DBEAFE]/70 border-[#BFDBFE]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="w-10 h-10 rounded-2xl bg-white/85 border border-white flex items-center justify-center shadow-2xs shrink-0">
+                    <Flag className="w-5 h-5 text-blue-600" />
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold bg-blue-100 text-blue-900 border-blue-200">
+                    {actionPlans.length} Plan{actionPlans.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900">All Action Plans</h3>
+                    <p className="text-[11px] font-medium text-slate-600 mt-0.5">
+                      {planSubTotal > 0 ? `${planSubDone} of ${planSubTotal} steps done` : 'Tap to manage plans'}
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-extrabold text-blue-800">
+                      <span>Growth</span>
+                      <span>{plansPct}%</span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-white/90 border border-blue-200/80 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 transition-all duration-500"
+                        style={{ width: `${plansPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </button>
+
+              {/* 2. All Milestones Card */}
+              <button
+                type="button"
+                onClick={() => setActionPlanSection('milestones')}
+                className="rounded-3xl border p-4 sm:p-5 text-left transition hover:shadow-md active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-4 bg-[#ECFDF5] hover:bg-[#D1FAE5]/70 border-[#A7F3D0]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="w-10 h-10 rounded-2xl bg-white/85 border border-white flex items-center justify-center shadow-2xs shrink-0">
+                    <CheckSquare className="w-5 h-5 text-emerald-700" />
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold bg-emerald-100 text-emerald-900 border-emerald-200">
+                    {doneMilestonesCount}/{totalMilestonesCount}
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900">All Milestones</h3>
+                    <p className="text-[11px] font-medium text-slate-600 mt-0.5">
+                      {doneMilestonesCount} completed of {totalMilestonesCount}
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-extrabold text-emerald-800">
+                      <span>Growth</span>
+                      <span>{milestoneOverallPct}%</span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-white/90 border border-emerald-200/80 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-500 transition-all duration-500"
+                        style={{ width: `${milestoneOverallPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </button>
+
+              {/* 3. All Goals Card */}
+              <button
+                type="button"
+                onClick={() => setSubView('goal')}
+                className="rounded-3xl border p-4 sm:p-5 text-left transition hover:shadow-md active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-4 bg-[#FFFBEB] hover:bg-[#FEF3C7]/80 border-[#FDE68A]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="w-10 h-10 rounded-2xl bg-white/85 border border-white flex items-center justify-center shadow-2xs shrink-0">
+                    <Trophy className="w-5 h-5 text-amber-600" />
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold bg-amber-100 text-amber-900 border-amber-200">
+                    {doneGoalsCount}/{totalGoalsCount}
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900">All Goals</h3>
+                    <p className="text-[11px] font-medium text-slate-600 mt-0.5">
+                      {doneGoalsCount} achieved of {totalGoalsCount}
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-extrabold text-amber-800">
+                      <span>Growth</span>
+                      <span>{goalsOverallPct}%</span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-white/90 border border-amber-200/80 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all duration-500"
+                        style={{ width: `${goalsOverallPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </button>
+            </div>
+          )}
+
+          {/* ALL MILESTONES DRILL-DOWN LIST */}
+          {actionPlanSection === 'milestones' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {allMilestonesFlat.map(({ plan, ms, idx }) => {
+                const subItems = ms.items || [];
+                const doneSub = subItems.filter(isSubItemDone).length;
+                const msPct =
+                  subItems.length > 0
+                    ? Math.round((doneSub / subItems.length) * 100)
+                    : ms.done
+                    ? 100
+                    : 0;
+                const msDone = Boolean(ms.done);
+                return (
+                  <div
+                    key={`${plan.id}:${ms.id}`}
+                    className={`bg-white rounded-3xl border p-4 space-y-3 shadow-2xs ${
+                      msDone ? 'border-emerald-300 bg-emerald-50/25' : 'border-slate-200'
+                    }`}
+                  >
+                    {ms.imageUrl && (
+                      <div className="aspect-video w-full rounded-2xl overflow-hidden bg-slate-900 border border-slate-200">
+                        <img src={ms.imageUrl} alt={ms.title} className="w-full h-full object-cover" />
+                      </div>
+                    )}
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleMilestone(plan, ms.id)}
+                          style={{
+                            width: '24px',
+                            height: '24px',
+                            minWidth: '24px',
+                            minHeight: '24px',
+                            padding: 0,
+                            borderRadius: '6px',
+                            border: msDone ? '2px solid #16a34a' : '2px solid #4ade80',
+                            backgroundColor: msDone ? '#bbf7d0' : '#f0fdf4',
+                            color: msDone ? '#15803d' : 'rgba(22, 163, 74, 0.42)',
+                          }}
+                          className="mt-0.5 flex items-center justify-center shrink-0 cursor-pointer"
+                          title={msDone ? 'Mark milestone pending' : 'Mark milestone completed'}
+                        >
+                          <Check className="w-4 h-4 stroke-[3]" />
+                        </button>
+                        <div className="min-w-0">
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold mb-1">
+                            Milestone {idx + 1} • {plan.title}
+                          </span>
+                          <h4
+                            className={`text-sm font-extrabold break-words ${
+                              msDone ? 'line-through text-slate-400' : 'text-slate-900'
+                            }`}
+                          >
+                            {ms.title}
+                          </h4>
+                          {(ms.startDate || ms.endDate) && (
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              📅 {ms.startDate || '...'} → {ms.endDate || '...'}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionPlanSection('plans');
+                          setExpandedPlanIds((prev) => ({ ...prev, [plan.id]: true }));
+                        }}
+                        className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-teal-50 text-teal-800 text-[11px] font-bold shrink-0 cursor-pointer"
+                      >
+                        Open →
+                      </button>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                        <span>
+                          {subItems.length > 0 ? `${doneSub}/${subItems.length} steps` : msDone ? 'Completed' : 'In progress'}
+                        </span>
+                        <span className="text-emerald-700">{msPct}%</span>
+                      </div>
+                      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-500 transition-all"
+                          style={{ width: `${msPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {allMilestonesFlat.length === 0 && (
+                <div className="md:col-span-2 bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center text-xs font-semibold text-slate-500">
+                  No milestones created yet. Open an Action Plan or tap <strong>+ New Plan</strong> to add milestones!
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Filter Pills by Vision (Shown when inside All Action Plans list) */}
+          {actionPlanSection === 'plans' && visions.length > 0 && (
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
               <button
                 type="button"
@@ -1061,117 +1913,130 @@ export default function VisionBoardAndActionPlan({
             </div>
           )}
 
-          {/* Create / Edit Action Plan Form */}
+          {/* Create / Edit Action Plan Modal (Opens Only via Button!) */}
           {planFormOpen && (
-            <form
-              onSubmit={handleSavePlan}
-              className="bg-white rounded-3xl border border-teal-200 p-4 sm:p-6 shadow-sm space-y-4"
-            >
-              <div className="flex items-center gap-2">
-                <Flag className="w-4 h-4 text-teal-600" />
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                  {editingPlanId ? 'Edit Action Plan' : 'New Action Plan Linked to Your Vision'}
-                </h3>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Select Vision
-                  </label>
-                  <select
-                    value={pVisionId}
-                    onChange={(e) => setPVisionId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <form
+                onSubmit={handleSavePlan}
+                className="bg-white w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-teal-200 p-4 sm:p-6 shadow-2xl space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Flag className="w-4 h-4 text-teal-600" />
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                      {editingPlanId ? 'Edit Action Plan' : 'New Action Plan Linked to Your Vision'}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPlanFormOpen(false)}
+                    className="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                    aria-label="Close Plan Form"
                   >
-                    <option value="">-- General / No Specific Vision --</option>
-                    {visions.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        [{v.category || 'Vision'}] {v.title}
-                      </option>
-                    ))}
-                  </select>
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Select Vision
+                    </label>
+                    <select
+                      value={pVisionId}
+                      onChange={(e) => setPVisionId(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    >
+                      <option value="">-- General / No Specific Vision --</option>
+                      {visions.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          [{v.category || 'Vision'}] {v.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Action Plan Title *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={pTitle}
+                      onChange={(e) => setPTitle(e.target.value)}
+                      placeholder="e.g., 90-Day Healthy Weight Reset Plan"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Start Date</label>
+                    <input
+                      type="date"
+                      value={pStartDate}
+                      onChange={(e) => setPStartDate(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">End Date</label>
+                    <input
+                      type="date"
+                      value={pEndDate}
+                      onChange={(e) => setPEndDate(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
+                  <div className="col-span-2 sm:col-span-1">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Preferred Time</label>
+                    <input
+                      type="time"
+                      value={pTime}
+                      onChange={(e) => setPTime(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Action Plan Title *
+                    Execution Notes (Optional)
                   </label>
                   <input
                     type="text"
-                    required
-                    value={pTitle}
-                    onChange={(e) => setPTitle(e.target.value)}
-                    placeholder="e.g., 90-Day Healthy Weight Reset Plan"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    value={pNotes}
+                    onChange={(e) => setPNotes(e.target.value)}
+                    placeholder="Key habits, diet guidelines, daily focus..."
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Start Date</label>
-                  <input
-                    type="date"
-                    value={pStartDate}
-                    onChange={(e) => setPStartDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
-                  />
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setPlanFormOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={pSaving}
+                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {pSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>{editingPlanId ? 'Update Action Plan' : 'Save Action Plan'}</span>
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">End Date</label>
-                  <input
-                    type="date"
-                    value={pEndDate}
-                    onChange={(e) => setPEndDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Preferred Time</label>
-                  <input
-                    type="time"
-                    value={pTime}
-                    onChange={(e) => setPTime(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Execution Notes (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={pNotes}
-                  onChange={(e) => setPNotes(e.target.value)}
-                  placeholder="Key habits, diet guidelines, daily focus..."
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPlanFormOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={pSaving}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {pSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{editingPlanId ? 'Update Action Plan' : 'Save Action Plan'}</span>
-                </button>
-              </div>
-            </form>
+              </form>
+            </div>
           )}
 
           {/* Action Plan Cards with Nested Milestones */}
+          {actionPlanSection === 'plans' && (
           <div className="space-y-5">
             {visiblePlans.map((plan) => {
               const linkedVision = plan.data?.visionId ? visionMap.get(plan.data.visionId) : undefined;
@@ -1235,8 +2100,22 @@ export default function VisionBoardAndActionPlan({
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
+                          onClick={() => setPreviewTarget({ planId: plan.id })}
+                          className="p-1.5 rounded-xl text-teal-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer"
+                          title="Preview A4 Blueprint"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => {
-                            setAddingMilestonePlanId(addingMilestonePlanId === plan.id ? null : plan.id);
+                            const closing = addingMilestonePlanId === plan.id && !editingMilestoneId;
+                            setEditingMilestoneId(null);
+                            setAddingMilestonePlanId(closing ? null : plan.id);
+                            setMsTitle('');
+                            setMsNotes('');
+                            setMsImageUrl('');
+                            setMsUploadError('');
                             setMsStartDate(plan.data?.startDate || getTodayStr());
                             setMsEndDate(plan.data?.endDate || addDaysStr(30));
                             setMsTime(plan.data?.preferredTime || '07:00');
@@ -1303,7 +2182,7 @@ export default function VisionBoardAndActionPlan({
                           className="p-4 rounded-2xl bg-teal-50/60 border border-teal-200 space-y-3"
                         >
                           <div className="text-xs font-extrabold text-teal-900">
-                            New Milestone for &ldquo;{plan.title}&rdquo;
+                            {editingMilestoneId ? 'Edit Milestone' : `New Milestone for “${plan.title}”`}
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <input
@@ -1351,19 +2230,92 @@ export default function VisionBoardAndActionPlan({
                               />
                             </div>
                           </div>
+                          {/* Milestone Photo (16:9) Upload */}
+                          <div className="p-3 rounded-2xl bg-white border border-dashed border-teal-300 flex flex-col sm:flex-row items-start sm:items-center gap-3.5">
+                            {msImageUrl ? (
+                              <div className="relative aspect-video w-full sm:w-52 rounded-xl overflow-hidden border border-slate-200 shrink-0 bg-slate-900">
+                                <img
+                                  src={msImageUrl}
+                                  alt="Milestone preview"
+                                  className="w-full h-full object-contain"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setMsImageUrl('')}
+                                  className="absolute top-1.5 right-1.5 p-1 rounded-full bg-slate-900/75 text-white hover:bg-rose-600 cursor-pointer"
+                                  title="Remove milestone image"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="aspect-video w-28 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700 shrink-0">
+                                <ImagePlus className="w-6 h-6" />
+                              </div>
+                            )}
+
+                            <div className="flex-1 space-y-1 min-w-0">
+                              <div className="text-xs font-bold text-slate-800">
+                                Milestone Photo — 16:9 Full View (Optional)
+                              </div>
+                              <p className="text-[11px] text-slate-500">
+                                Add an inspiring 16:9 image for this milestone (shown fully without cropping).
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <label
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-300 hover:border-teal-600 text-xs font-bold text-slate-800 ${
+                                    msUploading ? 'opacity-50 cursor-wait' : 'cursor-pointer'
+                                  }`}
+                                >
+                                  <input
+                                    ref={msFileInputRef}
+                                    type="file"
+                                    accept="image/*"
+                                    disabled={msUploading}
+                                    onChange={handleUploadMilestoneImage}
+                                    className="sr-only"
+                                  />
+                                  {msUploading ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />
+                                  ) : (
+                                    <ImagePlus className="w-3.5 h-3.5 text-teal-700" />
+                                  )}
+                                  <span>
+                                    {msUploading
+                                      ? 'Uploading...'
+                                      : msImageUrl
+                                      ? 'Change Milestone Photo'
+                                      : 'Upload 16:9 Photo'}
+                                  </span>
+                                </label>
+                              </div>
+                              {msUploadError && (
+                                <p className="text-[11px] font-semibold text-rose-600">{msUploadError}</p>
+                              )}
+                            </div>
+                          </div>
+
                           <div className="flex justify-end gap-2">
                             <button
                               type="button"
-                              onClick={() => setAddingMilestonePlanId(null)}
+                              onClick={() => {
+                                setEditingMilestoneId(null);
+                                setAddingMilestonePlanId(null);
+                                setMsTitle('');
+                                setMsNotes('');
+                                setMsImageUrl('');
+                                setMsUploadError('');
+                              }}
                               className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 cursor-pointer"
                             >
                               Cancel
                             </button>
                             <button
                               type="submit"
-                              className="px-4 py-1.5 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer"
+                              disabled={msUploading}
+                              className="px-4 py-1.5 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                             >
-                              Save Milestone
+                              {editingMilestoneId ? 'Save Changes' : 'Save Milestone'}
                             </button>
                           </div>
                         </form>
@@ -1377,7 +2329,12 @@ export default function VisionBoardAndActionPlan({
                           <button
                             type="button"
                             onClick={() => {
+                              setEditingMilestoneId(null);
                               setAddingMilestonePlanId(plan.id);
+                              setMsTitle('');
+                              setMsNotes('');
+                              setMsImageUrl('');
+                              setMsUploadError('');
                               setMsStartDate(plan.data?.startDate || getTodayStr());
                               setMsEndDate(plan.data?.endDate || addDaysStr(30));
                               setMsTime(plan.data?.preferredTime || '07:00');
@@ -1395,35 +2352,63 @@ export default function VisionBoardAndActionPlan({
                             const composerKey = `${plan.id}:${ms.id}`;
                             const isComposing = activeSubComposerKey === composerKey;
 
+                            const msDone = Boolean(ms.done);
                             return (
                               <div
                                 key={ms.id}
-                                className="rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5 sm:p-4 space-y-3"
+                                className={`rounded-2xl border p-3.5 sm:p-4 space-y-3 transition ${
+                                  msDone ? 'border-emerald-300 bg-emerald-50/35' : 'border-slate-200 bg-slate-50/50'
+                                }`}
                               >
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                  <div className="space-y-1 min-w-0">
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      <span className="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-extrabold uppercase">
-                                        Milestone {idx + 1}
-                                      </span>
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-600">
-                                        <Calendar className="w-3 h-3 text-teal-700" />
-                                        {ms.startDate} → {ms.endDate}
-                                      </span>
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-600">
-                                        <Clock className="w-3 h-3 text-teal-700" />
-                                        {ms.time}
-                                      </span>
-                                      <span className="text-[11px] font-bold text-teal-700">
-                                        ({msDoneCount}/{subItems.length} done)
-                                      </span>
+                                  <div className="flex items-start gap-2.5 min-w-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleMilestone(plan, ms.id)}
+                                      title={msDone ? 'Mark milestone pending' : 'Mark milestone completed'}
+                                      style={{
+                                        width: '24px',
+                                        height: '24px',
+                                        minWidth: '24px',
+                                        minHeight: '24px',
+                                        padding: 0,
+                                        borderRadius: '6px',
+                                        border: msDone ? '2px solid #16a34a' : '2px solid #4ade80',
+                                        backgroundColor: msDone ? '#bbf7d0' : '#f0fdf4',
+                                        color: msDone ? '#15803d' : 'rgba(22, 163, 74, 0.42)',
+                                      }}
+                                      className="mt-0.5 flex items-center justify-center shrink-0 cursor-pointer transition shadow-xs"
+                                    >
+                                      <Check className="w-4 h-4 stroke-[3]" />
+                                    </button>
+                                    <div className="space-y-1 min-w-0">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-extrabold uppercase">
+                                          Milestone {idx + 1}
+                                        </span>
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-600">
+                                          <Calendar className="w-3 h-3 text-teal-700" />
+                                          {ms.startDate} → {ms.endDate}
+                                        </span>
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-600">
+                                          <Clock className="w-3 h-3 text-teal-700" />
+                                          {ms.time}
+                                        </span>
+                                        <span className="text-[11px] font-bold text-teal-700">
+                                          ({msDoneCount}/{subItems.length} done)
+                                        </span>
+                                      </div>
+                                      <h4
+                                        className={`text-sm sm:text-base font-extrabold ${
+                                          msDone ? 'line-through text-slate-400' : 'text-slate-900'
+                                        }`}
+                                      >
+                                        {ms.title}
+                                      </h4>
+                                      {ms.notes && (
+                                        <p className="text-xs text-slate-600">{ms.notes}</p>
+                                      )}
                                     </div>
-                                    <h4 className="text-sm sm:text-base font-extrabold text-slate-900">
-                                      {ms.title}
-                                    </h4>
-                                    {ms.notes && (
-                                      <p className="text-xs text-slate-600">{ms.notes}</p>
-                                    )}
                                   </div>
 
                                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -1450,6 +2435,14 @@ export default function VisionBoardAndActionPlan({
                                     </button>
                                     <button
                                       type="button"
+                                      onClick={() => openEditMilestone(plan.id, ms)}
+                                      className="p-1.5 rounded-xl text-slate-500 hover:text-teal-700 hover:bg-white cursor-pointer"
+                                      title="Edit Milestone"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={() => handleDeleteMilestone(plan, ms.id)}
                                       className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-white cursor-pointer"
                                       title="Delete Milestone"
@@ -1458,6 +2451,16 @@ export default function VisionBoardAndActionPlan({
                                     </button>
                                   </div>
                                 </div>
+
+                                {ms.imageUrl && (
+                                  <div className="aspect-video w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-900 flex items-center justify-center">
+                                    <img
+                                      src={ms.imageUrl}
+                                      alt={ms.title}
+                                      className="w-full h-full object-contain"
+                                    />
+                                  </div>
+                                )}
 
                                 {/* Inline Sub-Item Composer (Goal / Task / Reminder) */}
                                 {isComposing && (
@@ -1494,7 +2497,10 @@ export default function VisionBoardAndActionPlan({
                                       </div>
                                       <button
                                         type="button"
-                                        onClick={() => setActiveSubComposerKey(null)}
+                                        onClick={() => {
+                                          setEditingSubItemId(null);
+                                          setActiveSubComposerKey(null);
+                                        }}
                                         className="text-slate-400 hover:text-slate-700 cursor-pointer"
                                       >
                                         <X className="w-4 h-4" />
@@ -1594,7 +2600,7 @@ export default function VisionBoardAndActionPlan({
                                         className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                                       >
                                         {subSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                        <span>Save to Milestone</span>
+                                        <span>{editingSubItemId ? 'Update Item' : 'Save to Milestone'}</span>
                                       </button>
                                     </div>
                                   </form>
@@ -1621,20 +2627,28 @@ export default function VisionBoardAndActionPlan({
                                         <div
                                           key={sub.id}
                                           className={`flex items-start justify-between gap-2.5 p-2.5 rounded-xl bg-white border ${
-                                            done ? 'border-slate-200 opacity-70' : 'border-slate-200'
+                                            done ? 'border-emerald-200 bg-emerald-50/25' : 'border-slate-200'
                                           }`}
                                         >
                                           <div className="flex items-start gap-2.5 min-w-0">
                                             <button
                                               type="button"
                                               onClick={() => handleToggleSubItem(plan, ms.id, sub)}
-                                              className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 cursor-pointer ${
-                                                done
-                                                  ? 'bg-emerald-600 border-emerald-600 text-white'
-                                                  : 'border-slate-300 hover:border-teal-600'
-                                              }`}
+                                              title={done ? 'Mark pending' : 'Mark completed'}
+                                              style={{
+                                                width: '22px',
+                                                height: '22px',
+                                                minWidth: '22px',
+                                                minHeight: '22px',
+                                                padding: 0,
+                                                borderRadius: '6px',
+                                                border: done ? '2px solid #16a34a' : '2px solid #4ade80',
+                                                backgroundColor: done ? '#bbf7d0' : '#f0fdf4',
+                                                color: done ? '#15803d' : 'rgba(22, 163, 74, 0.42)',
+                                              }}
+                                              className="mt-0.5 flex items-center justify-center shrink-0 cursor-pointer transition shadow-xs"
                                             >
-                                              {done && <Check className="w-3 h-3 stroke-[3]" />}
+                                              <Check className="w-3.5 h-3.5 stroke-[3]" />
                                             </button>
                                             <div className="space-y-1 min-w-0">
                                               <div className="flex flex-wrap items-center gap-1.5">
@@ -1674,14 +2688,24 @@ export default function VisionBoardAndActionPlan({
                                             </div>
                                           </div>
 
-                                          <button
-                                            type="button"
-                                            onClick={() => handleDeleteSubItem(plan, ms.id, sub)}
-                                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                                            title="Delete"
-                                          >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                          </button>
+                                          <div className="flex items-center gap-1 shrink-0">
+                                            <button
+                                              type="button"
+                                              onClick={() => openEditSubItem(plan.id, ms, sub)}
+                                              className="p-1.5 rounded-lg text-slate-500 hover:text-teal-700 hover:bg-slate-50 cursor-pointer"
+                                              title="Edit"
+                                            >
+                                              <Edit3 className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleDeleteSubItem(plan, ms.id, sub)}
+                                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
+                                              title="Delete"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
                                         </div>
                                       );
                                     })}
@@ -1708,124 +2732,364 @@ export default function VisionBoardAndActionPlan({
               </div>
             )}
           </div>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* ═════════════════════════════════════════════ */}
-      {/* TAB 3: QUICK STANDALONE GOALS */}
+      {/* TAB 3: GOALS DASHBOARD (CARDS ONLY -> CLICK CARD TO OPEN LIST) */}
       {/* ═════════════════════════════════════════════ */}
-      {subView === 'goal' && (
-        <div className="space-y-5">
-          <form
-            onSubmit={handleAddStandaloneGoal}
-            className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Trophy className="w-4 h-4 text-amber-600" />
-                <h3 className="text-sm sm:text-base font-bold text-slate-900">Add Quick Goal</h3>
-              </div>
-              {onOpenCategoryManager && (
+      {subView === 'goal' && (() => {
+        const activeGoalsCount = allGoalsList.filter((g) => !g.done).length;
+        const doneGoalsCount = allGoalsList.filter((g) => g.done).length;
+        const milestoneGoalsCount = allGoalsList.filter((g) => Boolean(g.sourceMilestone)).length;
+        const quickGoalsCount = allGoalsList.filter((g) => !g.sourceMilestone).length;
+        const visibleGoals = allGoalsList.filter((g) => {
+          if (goalFilter === 'active') return !g.done;
+          if (goalFilter === 'completed') return g.done;
+          if (goalFilter === 'milestone') return Boolean(g.sourceMilestone);
+          if (goalFilter === 'quick') return !g.sourceMilestone;
+          return true;
+        });
+
+        const goalHeaderTitle =
+          goalFilter === 'active'
+            ? 'Active Goals'
+            : goalFilter === 'completed'
+            ? 'Completed Goals'
+            : goalFilter === 'milestone'
+            ? 'From Milestones'
+            : goalFilter === 'quick'
+            ? 'Quick Goals'
+            : 'My Goals';
+
+        return (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {goalFilter !== null && (
                 <button
                   type="button"
-                  onClick={() => onOpenCategoryManager('vision')}
-                  className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                  onClick={() => setGoalFilter(null)}
+                  className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                  title="Back to Goals Dashboard"
+                  aria-label="Back to Goals Dashboard"
                 >
-                  + Add / Edit / Delete Categories
+                  <ArrowLeft className="w-4 h-4" />
                 </button>
               )}
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+                  {goalHeaderTitle}
+                </h2>
+                <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+                  {goalFilter === null
+                    ? 'Tap any card to view & manage goals'
+                    : `${visibleGoals.length} goal${visibleGoals.length === 1 ? '' : 's'} in this view`}
+                </p>
+              </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <input
-                type="text"
-                required
-                value={gTitle}
-                onChange={(e) => setGTitle(e.target.value)}
-                placeholder="e.g., Complete 10,000 steps daily"
-                className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-              <select
-                value={gCategory}
-                onChange={(e) => setGCategory(e.target.value)}
-                aria-label="Goal category"
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-              >
-                {categorySuggestions.length === 0 && <option value="General">General</option>}
-                {gCategory && !categorySuggestions.includes(gCategory) && (
-                  <option value={gCategory}>{gCategory}</option>
-                )}
-                {categorySuggestions.map((catName) => (
-                  <option key={catName} value={catName}>
-                    {catName}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <input
-                type="date"
-                value={gDeadline}
-                onChange={(e) => setGDeadline(e.target.value)}
-                className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
-              />
-              <input
-                type="text"
-                value={gNotes}
-                onChange={(e) => setGNotes(e.target.value)}
-                placeholder="Metric / Notes (Optional)"
-                className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
-              />
-              <button
-                type="submit"
-                disabled={gSaving}
-                className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-50"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{gSaving ? 'Saving...' : 'Save Goal'}</span>
-              </button>
-            </div>
-          </form>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingGoalId(null);
+                setEditingGoalEntry(null);
+                setGTitle('');
+                setGNotes('');
+                setGCategory('Health');
+                setGDeadline(addDaysStr(30));
+                setGoalFormOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-extrabold shadow-sm cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Goal</span>
+            </button>
+          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {standaloneGoals.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-start justify-between gap-3"
+          {/* 4 Pastel Filter Dashboard Cards (Shown ONLY on Hub; click any card to go inside) */}
+          {goalFilter === null && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              {
+                key: 'active' as const,
+                label: 'Active Goals',
+                sub: 'In progress targets',
+                count: activeGoalsCount,
+                icon: Trophy,
+                cardCls: 'bg-[#FFFBEB] hover:bg-[#FEF3C7]/80 border-[#FDE68A]',
+                iconCls: 'text-amber-600',
+              },
+              {
+                key: 'completed' as const,
+                label: 'Completed',
+                sub: 'Achieved goals',
+                count: doneGoalsCount,
+                icon: Check,
+                cardCls: 'bg-[#ECFDF5] hover:bg-[#D1FAE5]/70 border-[#A7F3D0]',
+                iconCls: 'text-emerald-700',
+              },
+              {
+                key: 'milestone' as const,
+                label: 'From Milestones',
+                sub: 'Action plan targets',
+                count: milestoneGoalsCount,
+                icon: Target,
+                cardCls: 'bg-[#EEF2FF] hover:bg-[#E0E7FF]/80 border-[#C7D2FE]',
+                iconCls: 'text-indigo-700',
+              },
+              {
+                key: 'quick' as const,
+                label: 'Quick Goals',
+                sub: 'Standalone goals',
+                count: quickGoalsCount,
+                icon: Zap,
+                cardCls: 'bg-[#F0F9FF] hover:bg-[#E0F2FE]/80 border-[#BAE6FD]',
+                iconCls: 'text-sky-700',
+              },
+            ].map((card) => {
+              const CIcon = card.icon;
+              return (
+                <button
+                  key={card.key}
+                  type="button"
+                  onClick={() => setGoalFilter(card.key)}
+                  className={`rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2.5 ${card.cardCls}`}
+                >
+                  <CIcon className={`w-5 h-5 ${card.iconCls}`} />
+                  <div>
+                    <div className="text-xl font-black text-slate-900 leading-tight">{card.count}</div>
+                    <div className="text-xs font-extrabold text-slate-900 mt-0.5">{card.label}</div>
+                    <div className="text-[11px] font-medium text-slate-600 truncate">{card.sub}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          )}
+
+          {/* Add / Edit Goal Modal (Opens Only via Button!) */}
+          {goalFormOpen && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <form
+                onSubmit={handleAddStandaloneGoal}
+                className="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-2xl space-y-3.5"
               >
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-100 text-amber-900">
-                      Goal
-                    </span>
-                    {item.category && (
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold">
-                        {item.category}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Trophy className="w-4 h-4 text-amber-600" />
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                      {editingGoalId ? 'Edit Goal' : 'Add Quick Goal'}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingGoalId(null);
+                      setEditingGoalEntry(null);
+                      setGoalFormOpen(false);
+                    }}
+                    className="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                    aria-label="Close Goal Form"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Goal Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={gTitle}
+                    onChange={(e) => setGTitle(e.target.value)}
+                    placeholder="e.g., Complete 10,000 steps daily"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label className="text-xs font-bold text-slate-700">Category</label>
+                      {onOpenCategoryManager && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenCategoryManager('vision')}
+                          className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                        >
+                          + Manage
+                        </button>
+                      )}
+                    </div>
+                    <select
+                      value={gCategory}
+                      onChange={(e) => setGCategory(e.target.value)}
+                      aria-label="Goal category"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white"
+                    >
+                      {categorySuggestions.length === 0 && <option value="General">General</option>}
+                      {gCategory && !categorySuggestions.includes(gCategory) && (
+                        <option value={gCategory}>{gCategory}</option>
+                      )}
+                      {categorySuggestions.map((catName) => (
+                        <option key={catName} value={catName}>
+                          {catName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Target Date</label>
+                    <input
+                      type="date"
+                      value={gDeadline}
+                      onChange={(e) => setGDeadline(e.target.value)}
+                      className="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Metric / Notes (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={gNotes}
+                    onChange={(e) => setGNotes(e.target.value)}
+                    placeholder="Target milestone details..."
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingGoalId(null);
+                      setEditingGoalEntry(null);
+                      setGoalFormOpen(false);
+                    }}
+                    className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={gSaving}
+                    className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{gSaving ? 'Saving...' : editingGoalId ? 'Save Changes' : 'Save Goal'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {goalFilter !== null && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {visibleGoals.map((entry) => {
+              const goalDone = entry.done;
+              return (
+              <div
+                key={entry.key}
+                className={`bg-white rounded-2xl border p-4 shadow-xs flex items-start justify-between gap-3 ${
+                  goalDone ? 'border-emerald-200 bg-emerald-50/25' : 'border-slate-200'
+                }`}
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleGoalEntry(entry)}
+                    title={goalDone ? 'Mark pending' : 'Mark completed'}
+                    style={{
+                      width: '24px',
+                      height: '24px',
+                      minWidth: '24px',
+                      minHeight: '24px',
+                      padding: 0,
+                      borderRadius: '6px',
+                      border: goalDone ? '2px solid #16a34a' : '2px solid #4ade80',
+                      backgroundColor: goalDone ? '#bbf7d0' : '#f0fdf4',
+                      color: goalDone ? '#15803d' : 'rgba(22, 163, 74, 0.42)',
+                    }}
+                    className="mt-0.5 flex items-center justify-center shrink-0 cursor-pointer transition shadow-xs"
+                  >
+                    <Check className="w-4 h-4 stroke-[3]" />
+                  </button>
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-100 text-amber-900">
+                        {entry.sourceMilestone ? `🎯 Milestone Goal` : 'Goal'}
                       </span>
-                    )}
-                    {item.data?.targetDate && (
-                      <span className="text-[11px] text-slate-500">📅 {item.data.targetDate}</span>
+                      {entry.category && (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                          {entry.category}
+                        </span>
+                      )}
+                      {entry.targetDate && (
+                        <span className="text-[11px] text-slate-500">
+                          📅 {entry.startDate ? `${entry.startDate} → ` : ''}{entry.targetDate}
+                        </span>
+                      )}
+                    </div>
+                    <h4
+                      className={`text-sm sm:text-base font-bold break-words ${
+                        goalDone ? 'line-through text-slate-400' : 'text-slate-900'
+                      }`}
+                    >
+                      {entry.title}
+                    </h4>
+                    {entry.notes && (
+                      <p className="text-xs text-slate-600 leading-relaxed break-words">
+                        {entry.notes}
+                      </p>
                     )}
                   </div>
-                  <h4 className="text-sm sm:text-base font-bold text-slate-900 break-words">
-                    {item.title}
-                  </h4>
-                  {item.data?.notes && (
-                    <p className="text-xs text-slate-600 leading-relaxed break-words">
-                      {String(item.data.notes)}
-                    </p>
-                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onDeleteItem(item.id)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0 cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openEditGoalEntry(entry)}
+                    className="p-2 rounded-xl text-slate-500 hover:text-teal-700 hover:bg-slate-50 transition cursor-pointer"
+                    title="Edit Goal"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteGoalEntry(entry)}
+                    className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                    title="Delete Goal"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-            ))}
+              );
+            })}
+
+            {visibleGoals.length === 0 && (
+              <div className="md:col-span-2 bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center text-xs font-semibold text-slate-500">
+                No goals in this view yet. Tap <strong>+ Add Goal</strong> above to add one!
+              </div>
+            )}
           </div>
+          )}
         </div>
+        );
+      })()}
+      {/* A4 Vision Blueprint Preview + PDF Download Modal */}
+      {previewData && (
+        <VisionA4PreviewModal
+          vision={previewData.vision}
+          actionPlans={previewData.actionPlans}
+          tasks={tasks}
+          onClose={() => setPreviewTarget(null)}
+        />
       )}
     </div>
   );

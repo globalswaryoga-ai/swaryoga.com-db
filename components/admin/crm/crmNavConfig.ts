@@ -365,6 +365,7 @@ export const sectionConfigs: SectionConfig[] = [
     icon: Calendar,
     items: [
       { label: 'Planner Home', href: '/admin/crm/planner', icon: Calendar },
+      { label: 'Admin Life Planner', href: '/admin/crm/life-planner', icon: Smartphone },
       { label: 'Dashboard', href: '/admin/crm/planner-dashboard/comprehensive-dashboard', icon: LayoutDashboard },
       {
         label: 'Daily', href: '/admin/crm/planner-dashboard/daily', icon: CalendarDays,
@@ -405,6 +406,18 @@ export const sectionConfigs: SectionConfig[] = [
     prefixes: [
       '/admin/crm/planner', '/admin/crm/planner-dashboard',
     ],
+  },
+
+  // 9b. Admin Life Planner — standalone Life Planner users, devices & usage CRM
+  {
+    key: 'life-planner',
+    title: 'Admin Life Planner',
+    icon: Smartphone,
+    items: [
+      { label: 'All Life Planner Users', href: '/admin/crm/life-planner', icon: Users },
+    ],
+    moreItems: [],
+    prefixes: ['/admin/crm/life-planner'],
   },
 
   // 10. Reports (Card Grid Hub - No navbar dropdowns)
@@ -646,6 +659,7 @@ export const sectionConfigs: SectionConfig[] = [
     icon: Shield,
     items: [
       { label: 'Dashboard', href: '/admin/crm/super-admin', icon: LayoutDashboard },
+      { label: 'Admin Life Planner', href: '/admin/crm/life-planner', icon: Smartphone },
       { label: 'Database Migration', href: '/admin/crm/database-migration', icon: Database },
       { label: 'All Users', href: '/admin/crm/super-admin/users', icon: Users },
       { label: 'Payments', href: '/admin/crm/super-admin/payments', icon: CreditCard },

@@ -3,7 +3,30 @@ export type PlannerRepeatUnit = 'hours' | 'days' | 'weeks' | 'months';
 export type PlannerAlertMode = 'notification' | 'alarm' | 'both';
 export type PlannerRingtone = 'classic_bell' | 'morning_flute' | 'chime' | 'loud_alarm';
 export type PlannerPriority = 'low' | 'medium' | 'high';
-export type PlannerItemType = 'vision' | 'action_plan' | 'goal' | 'word' | 'diamond_person' | 'event' | 'day_plan';
+export type PlannerItemType = 'vision' | 'action_plan' | 'goal' | 'word' | 'diamond_person' | 'event' | 'day_plan' | 'journal' | 'clock_preset';
+export type PlannerJournalSection = 'thoughts' | 'ideas' | 'habits' | 'notebook';
+export type PlannerJournalIdeaStatus = 'new_idea' | 'under_consideration' | 'in_progress' | 'implemented';
+export type PlannerJournalHabitKind = 'good' | 'bad';
+
+export interface PlannerJournalData {
+  section: PlannerJournalSection;
+  date: string;
+  time: string;
+  description: string;
+  images: string[];
+  imagePositions?: Record<string, 'top' | 'bottom'>;
+  imageScales?: Record<string, number>;
+  pinned?: boolean;
+  favourite?: boolean;
+  completed?: boolean;
+  ideaStatus?: PlannerJournalIdeaStatus;
+  habitKind?: PlannerJournalHabitKind;
+  habitBenefits?: string;
+  habitEffects?: string;
+  habitFeelings?: string;
+  habitActionPlan?: string;
+  richHtml?: string;
+}
 export type PlannerDaySlot = 'morning' | 'working' | 'evening' | 'night';
 export type PlannerEventSubtype = 'meeting' | 'event' | 'birthday';
 export type PlannerPowerWordStatus = 'pending' | 'working_progress' | 'done';
@@ -74,6 +97,7 @@ export interface PlannerMilestoneSubItem {
   whatsappReminder?: boolean;
   done: boolean;
   linkedTaskId?: string;
+  linkedGoalId?: string;
 }
 
 export interface PlannerActionMilestone {
@@ -83,6 +107,8 @@ export interface PlannerActionMilestone {
   endDate: string;
   time: string;
   notes?: string;
+  imageUrl?: string;
+  done?: boolean;
   items: PlannerMilestoneSubItem[];
 }
 

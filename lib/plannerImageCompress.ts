@@ -13,7 +13,12 @@ export async function compressPlannerImage(
 ): Promise<File> {
   if (typeof window === 'undefined') return file;
   const mime = (file.type || '').toLowerCase();
-  if (!mime.startsWith('image/') || mime === 'image/gif' || mime === 'image/svg+xml') {
+  const hasImageExt = /\.(jpe?g|png|webp|avif|bmp|heic|heif)$/i.test(file.name || '');
+  if (
+    mime === 'image/gif' ||
+    mime === 'image/svg+xml' ||
+    (!mime.startsWith('image/') && !hasImageExt)
+  ) {
     return file;
   }
 

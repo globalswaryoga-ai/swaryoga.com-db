@@ -2,11 +2,14 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   BookOpen,
   Calendar,
   Check,
+  CheckSquare,
   Clock,
   Edit3,
+  Gem,
   ImagePlus,
   Loader2,
   Mail,
@@ -16,6 +19,7 @@ import {
   Plus,
   Search,
   Sparkles,
+  Tag,
   Trash2,
   Users,
   X,
@@ -102,6 +106,7 @@ export default function PowerWordsAndDiamondPeople({
   onOpenCategoryManager,
 }: Props) {
   const [tab, setTab] = useState<'word' | 'diamond_person'>(initialTab);
+  const [wordHubOpen, setWordHubOpen] = useState<boolean>(false);
 
   const wordCategoryChoices = useMemo(
     () => categories.filter((c) => c.section === 'word').map((c) => c.name),
@@ -115,6 +120,9 @@ export default function PowerWordsAndDiamondPeople({
 
   useEffect(() => {
     setTab(initialTab);
+    setWordHubOpen(false);
+    setSelectedDpCat(null);
+    setDpCategoryFilter('all');
   }, [initialTab]);
 
   const powerWords = useMemo(() => items.filter((i) => i.itemType === 'word'), [items]);
@@ -129,7 +137,7 @@ export default function PowerWordsAndDiamondPeople({
   // POWER WORD (COMMITMENTS GIVEN & TO COMPLETE)
   // ══════════════════════════════════════════════════
   const [wordStatusFilter, setWordStatusFilter] = useState<'all' | PlannerPowerWordStatus>('all');
-  const [wordFormOpen, setWordFormOpen] = useState<boolean>(powerWords.length === 0);
+  const [wordFormOpen, setWordFormOpen] = useState<boolean>(false);
   const [editingWordId, setEditingWordId] = useState<string | null>(null);
   const [wTitle, setWTitle] = useState('');
   const [wCategory, setWCategory] = useState('');
@@ -232,6 +240,7 @@ export default function PowerWordsAndDiamondPeople({
       });
       resetWordForm();
       setWordFormOpen(false);
+      setWordHubOpen(true);
     } finally {
       setWSaving(false);
     }
@@ -299,7 +308,7 @@ export default function PowerWordsAndDiamondPeople({
   // ══════════════════════════════════════════════════
   // DIAMOND PEOPLE (NAME, PLACE, ADDRESS, PHOTO, CONTACT, EMAIL, CATEGORY)
   // ══════════════════════════════════════════════════
-  const [personFormOpen, setPersonFormOpen] = useState<boolean>(diamondPeople.length === 0);
+  const [personFormOpen, setPersonFormOpen] = useState<boolean>(false);
   const [editingPersonId, setEditingPersonId] = useState<string | null>(null);
   const [dpName, setDpName] = useState('');
   const [dpCategory, setDpCategory] = useState('Mentor');
@@ -313,6 +322,7 @@ export default function PowerWordsAndDiamondPeople({
   const [dpUploadErr, setDpUploadErr] = useState('');
   const [dpSaving, setDpSaving] = useState(false);
   const [dpCategoryFilter, setDpCategoryFilter] = useState('all');
+  const [selectedDpCat, setSelectedDpCat] = useState<string | null>(null);
   const [dpSearch, setDpSearch] = useState('');
   const dpFileRef = useRef<HTMLInputElement | null>(null);
 
@@ -358,12 +368,13 @@ export default function PowerWordsAndDiamondPeople({
       form.append('folder', 'planner-people');
       const res = await fetch('/api/planner/upload', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        credentials: 'include',
         body: form,
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success || !json.url) {
-        setDpUploadErr(json?.error || 'Could not upload photo.');
+        setDpUploadErr(json?.error || `Could not upload photo (HTTP ${res.status}).`);
         return;
       }
       setDpImageUrl(json.url);
@@ -396,6 +407,8 @@ export default function PowerWordsAndDiamondPeople({
       });
       resetPersonForm();
       setPersonFormOpen(false);
+      setSelectedDpCat((prev) => prev || dpCategory.trim() || '__ALL__');
+      setDpCategoryFilter((prev) => (prev === 'all' ? 'all' : dpCategory.trim() || prev));
     } finally {
       setDpSaving(false);
     }
@@ -426,148 +439,203 @@ export default function PowerWordsAndDiamondPeople({
   }, [diamondPeople, dpCategoryFilter, dpSearch]);
 
   const todayStr = getTodayStr();
+  const pendingWordsCount = powerWords.filter((w) => ((w.data?.status as string) || 'pending') === 'pending').length;
+  const workingWordsCount = powerWords.filter((w) => w.data?.status === 'working_progress').length;
+  const doneWordsCount = powerWords.filter((w) => w.data?.status === 'done').length;
 
   return (
-    <div className="space-y-6">
-      {/* Mobile Compact 1-Line Dropdown */}
-      <div className="sm:hidden">
-        <select
-          value={tab}
-          onChange={(e) => setTab(e.target.value as 'word' | 'diamond_person')}
-          aria-label="Words or Diamond People"
-          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-teal-900 shadow-xs"
-        >
-          <option value="word">📖 Power Words / Commitments ({powerWords.length})</option>
-          <option value="diamond_person">💎 Diamond People List ({diamondPeople.length})</option>
-        </select>
-      </div>
-
-      {/* Desktop Top Tabs */}
-      <div className="hidden sm:flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => setTab('word')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer ${
-            tab === 'word'
-              ? 'bg-teal-700 text-white border-teal-700 shadow-md'
-              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <BookOpen className="w-4 h-4" />
-          <span>Power Words (Commitments)</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[11px] ${
-              tab === 'word' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-            }`}
-          >
-            {powerWords.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setTab('diamond_person')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer ${
-            tab === 'diamond_person'
-              ? 'bg-teal-700 text-white border-teal-700 shadow-md'
-              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>Diamond People List</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[11px] ${
-              tab === 'diamond_person' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-            }`}
-          >
-            {diamondPeople.length}
-          </span>
-        </button>
-      </div>
-
-      {/* ══════════════════════════════════════════════════ */}
-      {/* TAB 1: POWER WORDS (COMMITMENTS + SUBTASKS) */}
-      {/* ══════════════════════════════════════════════════ */}
-      {tab === 'word' && (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                Power Words &amp; Given Commitments
-              </h2>
-              <p className="text-xs text-slate-500">
-                Track every word/promise you gave — with Due Date, Time, Status, Subtasks &amp; Reminder sync.
-              </p>
-            </div>
+    <div className="space-y-4">
+      {/* Header Row: Separated strictly between Word vs Diamond */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          {((tab === 'diamond_person' && selectedDpCat !== null) || (tab === 'word' && wordHubOpen)) && (
             <button
               type="button"
               onClick={() => {
-                if (wordFormOpen) {
-                  resetWordForm();
-                  setWordFormOpen(false);
+                if (tab === 'diamond_person') {
+                  setSelectedDpCat(null);
+                  setDpCategoryFilter('all');
                 } else {
-                  resetWordForm();
-                  setWordFormOpen(true);
+                  setWordHubOpen(false);
                 }
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
+              className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+              title="Back"
+              aria-label="Back"
             >
-              {wordFormOpen ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              <span>{wordFormOpen ? 'Close Form' : 'Add Power Word'}</span>
+              <ArrowLeft className="w-4 h-4" />
             </button>
+          )}
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+              {tab === 'diamond_person'
+                ? selectedDpCat && selectedDpCat !== '__ALL__'
+                  ? selectedDpCat
+                  : selectedDpCat === '__ALL__'
+                  ? `All Diamond People (${diamondPeople.length})`
+                  : 'Diamond People'
+                : wordHubOpen
+                ? 'Power Words & Commitments'
+                : 'Power Words'}
+            </h2>
+            <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+              {tab === 'diamond_person'
+                ? selectedDpCat
+                  ? `${filteredPeople.length} contact${filteredPeople.length === 1 ? '' : 's'} shown`
+                  : 'Tap All or any category card'
+                : wordHubOpen
+                ? 'Commitments, vows & subtasks'
+                : 'Tap any card to open & see all details'}
+            </p>
           </div>
+        </div>
 
-          {/* Status Filter Bar */}
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { k: 'all', l: `All (${powerWords.length})` },
-                {
-                  k: 'pending',
-                  l: `Pending (${
-                    powerWords.filter((w) => ((w.data?.status as string) || 'pending') === 'pending')
-                      .length
-                  })`,
-                },
-                {
-                  k: 'working_progress',
-                  l: `Working Progress (${
-                    powerWords.filter((w) => w.data?.status === 'working_progress').length
-                  })`,
-                },
-                {
-                  k: 'done',
-                  l: `Done (${powerWords.filter((w) => w.data?.status === 'done').length})`,
-                },
-              ] as Array<{ k: 'all' | PlannerPowerWordStatus; l: string }>
-            ).map((f) => (
-              <button
-                key={f.k}
-                type="button"
-                onClick={() => setWordStatusFilter(f.k)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${
-                  wordStatusFilter === f.k
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                {f.l}
-              </button>
-            ))}
-          </div>
-
-          {/* Add / Edit Power Word Form */}
-          {wordFormOpen && (
-            <form
-              onSubmit={handleSaveWord}
-              className="bg-white rounded-3xl border border-teal-200 p-4 sm:p-6 shadow-sm space-y-4"
+        <div className="flex items-center gap-1.5 shrink-0">
+          {tab === 'word' && (
+            <button
+              type="button"
+              onClick={() => {
+                resetWordForm();
+                setWordFormOpen(true);
+              }}
+              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-xs cursor-pointer"
             >
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-teal-600" />
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                  {editingWordId ? 'Edit Power Word / Commitment' : 'Add to Power Word (My Commitment)'}
-                </h3>
-              </div>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Word</span>
+            </button>
+          )}
+          {tab === 'diamond_person' && (
+            <button
+              type="button"
+              onClick={() => {
+                resetPersonForm();
+                if (selectedDpCat && selectedDpCat !== '__ALL__') {
+                  setDpCategory(selectedDpCat);
+                }
+                setPersonFormOpen(true);
+              }}
+              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-xs cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Person</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 4 Small Nice Word Cards at Header Side (Word-only; click any card to open details) */}
+      {tab === 'word' && !wordHubOpen && (
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            setWordStatusFilter('all');
+            setWordHubOpen(true);
+          }}
+          className="rounded-2xl sm:rounded-3xl border p-3.5 text-left transition hover:shadow-sm active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2 bg-[#FFF1F2] hover:bg-[#FFE4E6]/80 border-[#FECDD3]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-rose-600" />
+            <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-200 text-[10px] font-extrabold">
+              {powerWords.length}
+            </span>
+          </div>
+          <div>
+            <div className="text-xs sm:text-sm font-extrabold text-slate-900">All Words</div>
+            <div className="text-[10px] sm:text-[11px] font-medium text-slate-600 truncate">Commitments &amp; vows</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setWordStatusFilter('pending');
+            setWordHubOpen(true);
+          }}
+          className="rounded-2xl sm:rounded-3xl border p-3.5 text-left transition hover:shadow-sm active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2 bg-[#FEF3C7]/80 hover:bg-[#FDE68A]/70 border-[#FDE68A]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600" />
+            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-extrabold">
+              {pendingWordsCount}
+            </span>
+          </div>
+          <div>
+            <div className="text-xs sm:text-sm font-extrabold text-slate-900">Pending</div>
+            <div className="text-[10px] sm:text-[11px] font-medium text-slate-600 truncate">To be started</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setWordStatusFilter('working_progress');
+            setWordHubOpen(true);
+          }}
+          className="rounded-2xl sm:rounded-3xl border p-3.5 text-left transition hover:shadow-sm active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2 bg-[#F0F9FF] hover:bg-[#E0F2FE]/80 border-[#BAE6FD]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-sky-700" />
+            <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-200 text-[10px] font-extrabold">
+              {workingWordsCount}
+            </span>
+          </div>
+          <div>
+            <div className="text-xs sm:text-sm font-extrabold text-slate-900">Working</div>
+            <div className="text-[10px] sm:text-[11px] font-medium text-slate-600 truncate">Active commitments</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setWordStatusFilter('done');
+            setWordHubOpen(true);
+          }}
+          className="rounded-2xl sm:rounded-3xl border p-3.5 text-left transition hover:shadow-sm active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2 bg-[#ECFDF5] hover:bg-[#D1FAE5]/70 border-[#A7F3D0]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <CheckSquare className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-700" />
+            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 text-[10px] font-extrabold">
+              {doneWordsCount}
+            </span>
+          </div>
+          <div>
+            <div className="text-xs sm:text-sm font-extrabold text-slate-900">Done Words</div>
+            <div className="text-[10px] sm:text-[11px] font-medium text-slate-600 truncate">Completed promises</div>
+          </div>
+        </button>
+      </div>
+      )}
+
+      {/* ══════════════════════════════════════════════════ */}
+      {/* ADD / EDIT POWER WORD MODAL (ALWAYS AVAILABLE FROM + ADD WORD) */}
+      {/* ══════════════════════════════════════════════════ */}
+      {tab === 'word' && wordFormOpen && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-start sm:items-center justify-center pt-20 sm:pt-4 px-3 sm:px-4">
+              <form
+                onSubmit={handleSaveWord}
+                className="bg-white w-full sm:max-w-2xl max-h-[82vh] sm:max-h-[90vh] overflow-y-auto rounded-3xl border border-teal-200 p-4 sm:p-6 shadow-2xl space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-teal-600" />
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                      {editingWordId ? 'Edit Power Word / Commitment' : 'Add to Power Word (My Commitment)'}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetWordForm();
+                      setWordFormOpen(false);
+                    }}
+                    className="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                    aria-label="Close Word Form"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="md:col-span-2">
@@ -615,38 +683,56 @@ export default function PowerWordsAndDiamondPeople({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Due Date *</label>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold text-slate-700 mb-1 truncate">
+                    Due Date *
+                  </label>
                   <input
                     type="date"
                     required
                     value={wDueDate}
                     onChange={(e) => setWDueDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Due Time *</label>
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold text-slate-700 mb-1 truncate">
+                    Due Time *
+                  </label>
                   <input
                     type="time"
                     required
                     value={wDueTime}
                     onChange={(e) => setWDueTime(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold text-slate-700 mb-1 truncate">
+                    Status
+                  </label>
                   <select
                     value={wStatus}
                     onChange={(e) => setWStatus(e.target.value as PlannerPowerWordStatus)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold"
+                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold"
                   >
                     <option value="pending">Pending</option>
                     <option value="working_progress">Working Progress</option>
                     <option value="done">Done</option>
                   </select>
+                </div>
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold text-slate-700 mb-1 truncate">
+                    Notes / Context (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={wNotes}
+                    onChange={(e) => setWNotes(e.target.value)}
+                    placeholder="Details or promise context..."
+                    className="w-full min-w-0 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white"
+                  />
                 </div>
               </div>
 
@@ -715,18 +801,6 @@ export default function PowerWordsAndDiamondPeople({
                 )}
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Notes / Context (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={wNotes}
-                  onChange={(e) => setWNotes(e.target.value)}
-                  placeholder="Why this commitment matters or promise details..."
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
-                />
-              </div>
 
               <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 cursor-pointer">
                 <input
@@ -761,7 +835,52 @@ export default function PowerWordsAndDiamondPeople({
                 </button>
               </div>
             </form>
+            </div>
           )}
+
+      {/* ══════════════════════════════════════════════════ */}
+      {/* TAB 1: POWER WORDS (SHOWN ONLY AFTER CLICKING A CARD) */}
+      {/* ══════════════════════════════════════════════════ */}
+      {tab === 'word' && wordHubOpen && (
+        <div className="space-y-4">
+          {/* Status Filter Bar */}
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { k: 'all', l: `All (${powerWords.length})` },
+                {
+                  k: 'pending',
+                  l: `Pending (${
+                    powerWords.filter((w) => ((w.data?.status as string) || 'pending') === 'pending')
+                      .length
+                  })`,
+                },
+                {
+                  k: 'working_progress',
+                  l: `Working (${
+                    powerWords.filter((w) => w.data?.status === 'working_progress').length
+                  })`,
+                },
+                {
+                  k: 'done',
+                  l: `Done (${powerWords.filter((w) => w.data?.status === 'done').length})`,
+                },
+              ] as Array<{ k: 'all' | PlannerPowerWordStatus; l: string }>
+            ).map((f) => (
+              <button
+                key={f.k}
+                type="button"
+                onClick={() => setWordStatusFilter(f.k)}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${
+                  wordStatusFilter === f.k
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {f.l}
+              </button>
+            ))}
+          </div>
 
           {/* Power Words Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -961,39 +1080,90 @@ export default function PowerWordsAndDiamondPeople({
       )}
 
       {/* ══════════════════════════════════════════════════ */}
-      {/* TAB 2: DIAMOND PEOPLE LIST (PHOTO, PLACE, CONTACT) */}
+      {/* TAB 2: DIAMOND PEOPLE (CATEGORY HUB -> CLICK CARD TO VIEW CONTACTS) */}
       {/* ══════════════════════════════════════════════════ */}
-      {tab === 'diamond_person' && (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                Diamond People Directory
-              </h2>
-              <p className="text-xs text-slate-500">
-                Mentors, well-wishers, guides, family &amp; VIP contacts with Photo, Place, Address, Contact &amp; Email.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (personFormOpen) {
-                  resetPersonForm();
-                  setPersonFormOpen(false);
-                } else {
-                  resetPersonForm();
-                  setPersonFormOpen(true);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
-            >
-              {personFormOpen ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              <span>{personFormOpen ? 'Close Form' : 'Add Diamond Person'}</span>
-            </button>
-          </div>
+      {tab === 'diamond_person' && (() => {
+        const dpCatSet = new Set<string>([...diamondCategoryChoices, ...dpUsedCategories]);
+        const allDpCats = Array.from(dpCatSet);
+        const dpPalettes = [
+          { cardCls: 'bg-[#FFF7ED] hover:bg-[#FFEDD5]/80 border-[#FED7AA]', iconCls: 'text-orange-600', badgeCls: 'bg-orange-100 text-orange-900 border-orange-200' },
+          { cardCls: 'bg-[#FFF1F2] hover:bg-[#FFE4E6]/80 border-[#FECDD3]', iconCls: 'text-rose-600', badgeCls: 'bg-rose-100 text-rose-900 border-rose-200' },
+          { cardCls: 'bg-[#EEF2FF] hover:bg-[#E0E7FF]/80 border-[#C7D2FE]', iconCls: 'text-indigo-700', badgeCls: 'bg-indigo-100 text-indigo-900 border-indigo-200' },
+          { cardCls: 'bg-[#ECFDF5] hover:bg-[#D1FAE5]/70 border-[#A7F3D0]', iconCls: 'text-emerald-700', badgeCls: 'bg-emerald-100 text-emerald-900 border-emerald-200' },
+          { cardCls: 'bg-[#F0F9FF] hover:bg-[#E0F2FE]/80 border-[#BAE6FD]', iconCls: 'text-sky-700', badgeCls: 'bg-sky-100 text-sky-900 border-sky-200' },
+          { cardCls: 'bg-[#FAF5FF] hover:bg-[#F3E8FF]/80 border-[#E9D5FF]', iconCls: 'text-purple-700', badgeCls: 'bg-purple-100 text-purple-900 border-purple-200' },
+        ];
 
-          {/* Search & Category Filter */}
-          {diamondPeople.length > 0 && (
+        return (
+        <div className="space-y-4">
+          {/* 1. Categories Hub (All Contacts + Category Cards + Manage Categories) */}
+          {selectedDpCat === null && (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setDpCategoryFilter('all');
+                  setSelectedDpCat('__ALL__');
+                }}
+                className="rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2.5 bg-[#FEF3C7]/80 hover:bg-[#FDE68A]/70 border-[#FDE68A]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <Gem className="w-5 h-5 text-amber-600 shrink-0" />
+                  <span className="px-2 py-0.5 rounded-full border text-[10px] font-extrabold bg-amber-100 text-amber-900 border-amber-200">
+                    {diamondPeople.length}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-extrabold text-slate-900 truncate">All Contacts</h3>
+                  <p className="text-[11px] font-medium text-slate-600 truncate mt-0.5">View every person</p>
+                </div>
+              </button>
+
+              {allDpCats.map((catName, idx) => {
+                const pal = dpPalettes[idx % dpPalettes.length];
+                const cnt = diamondPeople.filter((p) => p.category === catName).length;
+                return (
+                  <button
+                    key={catName}
+                    type="button"
+                    onClick={() => {
+                      setDpCategoryFilter(catName);
+                      setSelectedDpCat(catName);
+                    }}
+                    className={`rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2.5 ${pal.cardCls}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <Users className={`w-5 h-5 shrink-0 ${pal.iconCls}`} />
+                      <span className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${pal.badgeCls}`}>
+                        {cnt}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-extrabold text-slate-900 truncate">{catName}</h3>
+                      <p className="text-[11px] font-medium text-slate-600 truncate mt-0.5">
+                        {cnt === 0 ? 'Tap to add contact' : `${cnt} contact${cnt === 1 ? '' : 's'}`}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+
+              {onOpenCategoryManager && (
+                <button
+                  type="button"
+                  onClick={() => onOpenCategoryManager('diamond')}
+                  className="rounded-3xl border-2 border-dashed border-teal-300 bg-teal-50/40 hover:bg-teal-50 p-4 text-center transition active:scale-[0.98] cursor-pointer flex flex-col items-center justify-center gap-1.5 min-h-[108px]"
+                >
+                  <Tag className="w-5 h-5 text-teal-700" />
+                  <span className="text-xs font-extrabold text-teal-900">+ Manage Categories</span>
+                  <span className="text-[10px] font-medium text-teal-700">Add, Edit &amp; Delete</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Search & Category Filter (Shown only after clicking a Category Card) */}
+          {selectedDpCat !== null && diamondPeople.length > 0 && (
             <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
               <div className="flex flex-wrap gap-1.5">
                 <button
@@ -1036,18 +1206,32 @@ export default function PowerWordsAndDiamondPeople({
             </div>
           )}
 
-          {/* Add / Edit Diamond Person Form */}
+          {/* Add / Edit Diamond Person Modal (Header Side on Mobile & Desktop) */}
           {personFormOpen && (
-            <form
-              onSubmit={handleSavePerson}
-              className="bg-white rounded-3xl border border-teal-200 p-4 sm:p-6 shadow-sm space-y-4"
-            >
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-teal-600" />
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                  {editingPersonId ? 'Edit Diamond Person' : 'Add Diamond Person'}
-                </h3>
-              </div>
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-start sm:items-center justify-center pt-20 sm:pt-4 px-3 sm:px-4">
+              <form
+                onSubmit={handleSavePerson}
+                className="bg-white w-full sm:max-w-2xl max-h-[82vh] sm:max-h-[90vh] overflow-y-auto rounded-3xl border border-teal-200 p-4 sm:p-6 shadow-2xl space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Users className="w-4 h-4 text-teal-600" />
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                      {editingPersonId ? 'Edit Diamond Person' : 'Add Diamond Person'}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetPersonForm();
+                      setPersonFormOpen(false);
+                    }}
+                    className="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                    aria-label="Close Person Form"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="md:col-span-2">
@@ -1167,26 +1351,26 @@ export default function PowerWordsAndDiamondPeople({
                   <p className="text-[11px] text-slate-500">
                     Upload profile photo (JPG, PNG, WebP up to 5 MB).
                   </p>
-                  <input
-                    ref={dpFileRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    onChange={handleUploadPersonPhoto}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    disabled={dpUploading}
-                    onClick={() => dpFileRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-slate-300 hover:border-teal-600 text-xs font-bold text-slate-800 cursor-pointer disabled:opacity-50"
+                  <label
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-slate-300 hover:border-teal-600 text-xs font-bold text-slate-800 ${
+                      dpUploading ? 'opacity-50 cursor-wait' : 'cursor-pointer'
+                    }`}
                   >
+                    <input
+                      ref={dpFileRef}
+                      type="file"
+                      accept="image/*"
+                      disabled={dpUploading}
+                      onChange={handleUploadPersonPhoto}
+                      className="sr-only"
+                    />
                     {dpUploading ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />
                     ) : (
                       <ImagePlus className="w-3.5 h-3.5 text-teal-700" />
                     )}
                     <span>{dpUploading ? 'Uploading...' : dpImageUrl ? 'Change Photo' : 'Upload Photo'}</span>
-                  </button>
+                  </label>
                   {dpUploadErr && <p className="text-[11px] font-semibold text-rose-600">{dpUploadErr}</p>}
                 </div>
               </div>
@@ -1225,9 +1409,11 @@ export default function PowerWordsAndDiamondPeople({
                 </button>
               </div>
             </form>
+            </div>
           )}
 
-          {/* Diamond People Cards Grid */}
+          {/* Diamond People Cards Grid (Shown only after clicking All or a Category Card) */}
+          {selectedDpCat !== null && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredPeople.map((person) => {
               const initials = person.title
@@ -1342,12 +1528,14 @@ export default function PowerWordsAndDiamondPeople({
 
             {filteredPeople.length === 0 && (
               <div className="md:col-span-2 bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center text-xs sm:text-sm text-slate-500">
-                No Diamond People found — add mentors, well-wishers, and key contacts above!
+                No Diamond People found — tap <strong>+ Add Person</strong> above to add one!
               </div>
             )}
           </div>
+          )}
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

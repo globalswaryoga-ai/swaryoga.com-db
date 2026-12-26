@@ -8,7 +8,7 @@ export type PlannerRepeatUnit = 'hours' | 'days' | 'weeks' | 'months';
 export type PlannerAlertMode = 'notification' | 'alarm' | 'both';
 export type PlannerRingtone = 'classic_bell' | 'morning_flute' | 'chime' | 'loud_alarm';
 export type PlannerPriority = 'low' | 'medium' | 'high';
-export type PlannerItemType = 'vision' | 'action_plan' | 'goal' | 'word' | 'diamond_person' | 'event' | 'day_plan';
+export type PlannerItemType = 'vision' | 'action_plan' | 'goal' | 'word' | 'diamond_person' | 'event' | 'day_plan' | 'journal' | 'clock_preset';
 export type PlannerCategorySection = 'task' | 'vision' | 'word' | 'diamond' | 'event';
 
 export interface StandalonePlannerUser {
@@ -284,14 +284,50 @@ export async function ensureStandalonePlannerTables(): Promise<void> {
       )`,
       args: [],
     },
-  ]);
-  try {
-    await bunnyExecute({
-      sql: `ALTER TABLE lp_categories_sql ADD COLUMN section TEXT NOT NULL DEFAULT 'task'`,
+    {
+      sql: `CREATE TABLE IF NOT EXISTS lp_trusted_devices_sql (
+        device_id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        device_token_hash TEXT NOT NULL,
+        user_agent TEXT NOT NULL DEFAULT '',
+        device_type TEXT NOT NULL DEFAULT '',
+        device_name TEXT NOT NULL DEFAULT '',
+        os TEXT NOT NULL DEFAULT '',
+        browser TEXT NOT NULL DEFAULT '',
+        screen TEXT NOT NULL DEFAULT '',
+        country TEXT NOT NULL DEFAULT '',
+        state TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
+        ip TEXT NOT NULL DEFAULT '',
+        timezone TEXT NOT NULL DEFAULT '',
+        last_login_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
       args: [],
-    });
-  } catch {
-    // Column already exists
+    },
+    {
+      sql: `CREATE INDEX IF NOT EXISTS idx_lp_devices_user ON lp_trusted_devices_sql(user_id)`,
+      args: [],
+    },
+  ]);
+  for (const colSql of [
+    `ALTER TABLE lp_categories_sql ADD COLUMN section TEXT NOT NULL DEFAULT 'task'`,
+    `ALTER TABLE lp_trusted_devices_sql ADD COLUMN device_type TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE lp_trusted_devices_sql ADD COLUMN device_name TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE lp_trusted_devices_sql ADD COLUMN os TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE lp_trusted_devices_sql ADD COLUMN browser TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE lp_trusted_devices_sql ADD COLUMN screen TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE lp_trusted_devices_sql ADD COLUMN country TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE lp_trusted_devices_sql ADD COLUMN state TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE lp_trusted_devices_sql ADD COLUMN city TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE lp_trusted_devices_sql ADD COLUMN ip TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE lp_trusted_devices_sql ADD COLUMN timezone TEXT NOT NULL DEFAULT ''`,
+  ]) {
+    try {
+      await bunnyExecute({ sql: colSql, args: [] });
+    } catch {
+      // Column already exists
+    }
   }
   tablesReady = true;
 }
@@ -605,6 +641,126 @@ export async function getStandaloneUserById(userId: string): Promise<StandaloneP
   });
   if (!rs.rows[0]) return null;
   return rowToUser(rs.rows[0]);
+}
+
+function hashPlannerDeviceSecret(secret: string): string {
+  return crypto
+    .createHmac('sha256', getOtpHmacSecret())
+    .update(`device|${String(secret || '').trim()}`)
+    .digest('hex');
+}
+
+export async function registerTrustedPlannerDevice(params: {
+  deviceId?: string;
+  userId: string;
+  existingSecret?: string;
+  userAgent?: string;
+  deviceType?: string;
+  deviceName?: string;
+  os?: string;
+  browser?: string;
+  screen?: string;
+  country?: string;
+  state?: string;
+  city?: string;
+  ip?: string;
+  timezone?: string;
+}): Promise<{ deviceId: string; deviceSecret: string }> {
+  await ensureStandalonePlannerTables();
+  const cleanId = String(params.deviceId || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9._:-]/g, '')
+    .slice(0, 128);
+  const deviceId = cleanId.length >= 12 ? cleanId : `lp_web_${crypto.randomUUID()}`;
+  const isAndroidHw = deviceId.startsWith('lp_and_') && deviceId.length >= 32;
+  const deviceSecret = isAndroidHw
+    ? deviceId
+    : String(params.existingSecret || '').trim().length >= 24
+    ? String(params.existingSecret).trim()
+    : crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashPlannerDeviceSecret(deviceSecret);
+  const now = new Date().toISOString();
+
+  await bunnyExecute({
+    sql: `INSERT INTO lp_trusted_devices_sql (
+            device_id, user_id, device_token_hash, user_agent,
+            device_type, device_name, os, browser, screen, country, state, city, ip, timezone,
+            last_login_at, created_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(device_id) DO UPDATE SET
+            user_id = excluded.user_id,
+            device_token_hash = excluded.device_token_hash,
+            user_agent = CASE WHEN excluded.user_agent != '' THEN excluded.user_agent ELSE lp_trusted_devices_sql.user_agent END,
+            device_type = CASE WHEN excluded.device_type != '' THEN excluded.device_type ELSE lp_trusted_devices_sql.device_type END,
+            device_name = CASE WHEN excluded.device_name != '' THEN excluded.device_name ELSE lp_trusted_devices_sql.device_name END,
+            os = CASE WHEN excluded.os != '' THEN excluded.os ELSE lp_trusted_devices_sql.os END,
+            browser = CASE WHEN excluded.browser != '' THEN excluded.browser ELSE lp_trusted_devices_sql.browser END,
+            screen = CASE WHEN excluded.screen != '' THEN excluded.screen ELSE lp_trusted_devices_sql.screen END,
+            country = CASE WHEN excluded.country != '' THEN excluded.country ELSE lp_trusted_devices_sql.country END,
+            state = CASE WHEN excluded.state != '' THEN excluded.state ELSE lp_trusted_devices_sql.state END,
+            city = CASE WHEN excluded.city != '' THEN excluded.city ELSE lp_trusted_devices_sql.city END,
+            ip = CASE WHEN excluded.ip != '' THEN excluded.ip ELSE lp_trusted_devices_sql.ip END,
+            timezone = CASE WHEN excluded.timezone != '' THEN excluded.timezone ELSE lp_trusted_devices_sql.timezone END,
+            last_login_at = excluded.last_login_at`,
+    args: [
+      deviceId,
+      params.userId,
+      tokenHash,
+      String(params.userAgent || '').slice(0, 200),
+      String(params.deviceType || '').slice(0, 40),
+      String(params.deviceName || '').slice(0, 100),
+      String(params.os || '').slice(0, 40),
+      String(params.browser || '').slice(0, 60),
+      String(params.screen || '').slice(0, 40),
+      String(params.country || '').slice(0, 80),
+      String(params.state || '').slice(0, 80),
+      String(params.city || '').slice(0, 80),
+      String(params.ip || '').slice(0, 64),
+      String(params.timezone || '').slice(0, 80),
+      now,
+      now,
+    ],
+  });
+
+  return { deviceId, deviceSecret };
+}
+
+export async function findUserByTrustedDevice(params: {
+  deviceId?: string;
+  deviceSecret?: string;
+}): Promise<StandalonePlannerUser | null> {
+  await ensureStandalonePlannerTables();
+  const deviceId = String(params.deviceId || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9._:-]/g, '');
+  if (!deviceId || deviceId.length < 12) return null;
+
+  const rs = await bunnyExecute({
+    sql: `SELECT * FROM lp_trusted_devices_sql WHERE device_id = ? LIMIT 1`,
+    args: [deviceId],
+  });
+  const row = rs.rows[0] as any;
+  if (!row) return null;
+
+  const isAndroidHw = deviceId.startsWith('lp_and_') && deviceId.length >= 32;
+  if (!isAndroidHw) {
+    const secret = String(params.deviceSecret || '').trim();
+    if (!secret || hashPlannerDeviceSecret(secret) !== String(row.device_token_hash || '')) {
+      return null;
+    }
+  }
+
+  const user = await getStandaloneUserById(String(row.user_id || ''));
+  if (!user) return null;
+
+  const now = new Date().toISOString();
+  await bunnyExecute({
+    sql: `UPDATE lp_trusted_devices_sql SET last_login_at = ? WHERE device_id = ?`,
+    args: [now, deviceId],
+  }).catch(() => {});
+
+  return user;
 }
 
 export async function updateStandaloneUserProfile(

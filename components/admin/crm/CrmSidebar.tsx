@@ -25,7 +25,7 @@ interface CrmSidebarProps {
 }
 
 // Sections only super-admins should see.
-const SUPER_ADMIN_KEYS = new Set(['super-admin', 'tenants', 'tenants-plan', 'web-admin', 'archive', 'bank-income', 'leads-hub', 'social-hub']);
+const SUPER_ADMIN_KEYS = new Set(['super-admin', 'life-planner', 'tenants', 'tenants-plan', 'web-admin', 'archive', 'bank-income', 'leads-hub', 'social-hub']);
 
 // Main domain (swaryoga.com) displays the 16 clean, organized functional sections:
 const MAIN_DOMAIN_SECTION_KEYS = [
@@ -38,6 +38,7 @@ const MAIN_DOMAIN_SECTION_KEYS = [
   'communication',       // 7. Communication (Card Grid Hub - QR WA, Meta, Email, Calls, SMS, Telegram)
   'community',           // 8. Community (Kept as it is)
   'planner',             // 9. Planner (Kept as it is)
+  'life-planner',        // 9b. Admin Life Planner (All Users & Analytics)
   'automation',          // 10. Automation & AI
   'broadcast',           // 11. Broadcast (Kept as it is)
   'social-hub',          // 12. Social Media (Card Grid Hub)

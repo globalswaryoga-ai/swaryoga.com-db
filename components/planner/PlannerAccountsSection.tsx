@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlarmClock,
+  ArrowLeft,
   ArrowLeftRight,
   ArrowUpDown,
   Building2,
@@ -44,6 +45,8 @@ import type {
 interface Props {
   token: string;
   openMastersKey?: number;
+  openExpenseKey?: number;
+  expensePrefillDate?: string;
   onShowToast?: (msg: string) => void;
   onCreateEmiReminder?: (payload: {
     title: string;
@@ -79,16 +82,31 @@ function getThisMonthStr(): string {
 export default function PlannerAccountsSection({
   token,
   openMastersKey = 0,
+  openExpenseKey = 0,
+  expensePrefillDate,
   onShowToast,
   onCreateEmiReminder,
 }: Props) {
   const [subTab, setSubTab] = useState<AccSubTab>('overview');
+  const [reportFocus, setReportFocus] = useState<'all' | 'pl' | 'bs'>('all');
 
   useEffect(() => {
     if (openMastersKey > 0) {
       setSubTab('masters');
     }
   }, [openMastersKey]);
+
+  useEffect(() => {
+    if (openExpenseKey > 0) {
+      setSubTab('transactions');
+      setEditingTxnId(null);
+      setTxnType('expense');
+      setTxnAmount('');
+      setTxnDate(expensePrefillDate || getTodayStr());
+      setAddingInlineCat(false);
+      setTxnModalOpen(true);
+    }
+  }, [openExpenseKey, expensePrefillDate]);
   const [currencySymbol, setCurrencySymbol] = useState('₹');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -293,7 +311,9 @@ export default function PlannerAccountsSection({
     if (ok) setTxnModalOpen(false);
   };
 
-  // ── BANK & CATEGORY FORMS STATE ──
+  // ── BANK & CATEGORY FORMS STATE (Button-Triggered Popups) ──
+  const [bankFormOpen, setBankFormOpen] = useState(false);
+  const [catFormOpen, setCatFormOpen] = useState(false);
   const [editingBankId, setEditingBankId] = useState<string | null>(null);
   const [bName, setBName] = useState('');
   const [bLabel, setBLabel] = useState('');
@@ -328,6 +348,7 @@ export default function PlannerAccountsSection({
       setBNumber('');
       setBType('bank');
       setBOpening('0');
+      setBankFormOpen(false);
     }
   };
 
@@ -336,12 +357,14 @@ export default function PlannerAccountsSection({
     setCKind(cat.kind);
     setCName(cat.name);
     setCIcon(cat.icon || '📌');
+    setCatFormOpen(true);
   };
 
   const cancelEditCategory = () => {
     setEditingCatId(null);
     setCName('');
     setCIcon('📌');
+    setCatFormOpen(false);
   };
 
   const handleSaveCategory = async (e: React.FormEvent) => {
@@ -361,6 +384,7 @@ export default function PlannerAccountsSection({
       setEditingCatId(null);
       setCName('');
       setCIcon('📌');
+      setCatFormOpen(false);
     }
   };
 
@@ -728,32 +752,48 @@ export default function PlannerAccountsSection({
   }
 
   return (
-    <div className="space-y-5">
-      {/* Top Sub-Navigation (Compact 1-Line Dropdown on Mobile) + Currency Picker */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        {/* Mobile 1-Line Section + Currency Dropdown Row */}
-        <div className="grid grid-cols-12 gap-2 sm:hidden">
-          <select
-            value={subTab}
-            onChange={(e) => setSubTab(e.target.value as AccSubTab)}
-            aria-label="Accounts section"
-            className="col-span-8 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-teal-900 shadow-xs"
-          >
-            <option value="overview">💼 Overview</option>
-            <option value="transactions">↕️ Income &amp; Expense</option>
-            <option value="masters">🏦 Banks &amp; Categories</option>
-            <option value="holdings">🏠 Investments, Loans &amp; Assets</option>
-            <option value="reports">⚖️ Monthly P&amp;L &amp; Balance Sheet</option>
-          </select>
+    <div className="space-y-4">
+      {/* Unified Header Row: Title/Back + Currency + + Entry Button */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          {subTab !== 'overview' && (
+            <button
+              type="button"
+              onClick={() => setSubTab('overview')}
+              className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+              title="Back to Accounts Dashboard"
+              aria-label="Back to Accounts Dashboard"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+              {subTab === 'overview'
+                ? 'Accounts & P&L'
+                : subTab === 'transactions'
+                ? 'Income & Expense'
+                : subTab === 'masters'
+                ? 'Banks & Categories'
+                : subTab === 'holdings'
+                ? 'Assets & Loans'
+                : 'P&L & Balance Sheet'}
+            </h2>
+            <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+              Net Worth: <strong>{fmt(balanceSheetStats.netWorth)}</strong>
+            </p>
+          </div>
+        </div>
 
+        <div className="flex items-center gap-1.5 shrink-0">
           <select
             value={currencySymbol}
             onChange={(e) => {
               setCurrencySymbol(e.target.value);
               localStorage.setItem('lp_acc_currency', e.target.value);
             }}
+            className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-800 shadow-2xs"
             aria-label="Currency"
-            className="col-span-4 px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-800 shadow-xs"
           >
             {CURRENCY_OPTIONS.map((c) => (
               <option key={c.code} value={c.symbol}>
@@ -761,225 +801,168 @@ export default function PlannerAccountsSection({
               </option>
             ))}
           </select>
-        </div>
 
-        {/* Desktop Sub-Tabs */}
-        <div className="hidden sm:flex flex-wrap gap-1.5">
-          {(
-            [
-              { id: 'overview', label: 'Overview', icon: Wallet },
-              { id: 'transactions', label: 'Income & Expense', icon: ArrowUpDown },
-              { id: 'masters', label: 'Banks & Categories', icon: Building2 },
-              { id: 'holdings', label: 'Investments, Loans & Assets', icon: Home },
-              { id: 'reports', label: 'Monthly P&L & Balance Sheet', icon: Scale },
-            ] as Array<{ id: AccSubTab; label: string; icon: React.ComponentType<{ className?: string }> }>
-          ).map((t) => {
-            const Icon = t.icon;
-            const active = subTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setSubTab(t.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-bold border transition cursor-pointer ${
-                  active
-                    ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            onClick={() => openTxnModal('expense')}
+            className="inline-flex items-center gap-1 px-3 sm:px-3.5 py-2 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shadow-xs cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Entry</span>
+          </button>
         </div>
+      </div>
 
-        <select
-          value={currencySymbol}
-          onChange={(e) => {
-            setCurrencySymbol(e.target.value);
-            localStorage.setItem('lp_acc_currency', e.target.value);
-          }}
-          className="hidden sm:block px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800"
-          aria-label="Currency"
-        >
-          {CURRENCY_OPTIONS.map((c) => (
-            <option key={c.code} value={c.symbol}>
-              {c.label}
-            </option>
-          ))}
-        </select>
+      {/* Desktop Sub-Tabs */}
+      <div className="hidden sm:flex flex-wrap gap-1.5">
+        {(
+          [
+            { id: 'overview', label: 'Overview', icon: Wallet },
+            { id: 'transactions', label: 'Income & Expense', icon: ArrowUpDown },
+            { id: 'masters', label: 'Banks & Categories', icon: Building2 },
+            { id: 'holdings', label: 'Investments, Loans & Assets', icon: Home },
+            { id: 'reports', label: 'Monthly P&L & Balance Sheet', icon: Scale },
+          ] as Array<{ id: AccSubTab; label: string; icon: React.ComponentType<{ className?: string }> }>
+        ).map((t) => {
+          const Icon = t.icon;
+          const active = subTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSubTab(t.id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-bold border transition cursor-pointer ${
+                active
+                  ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* ═════════════════════════════════════════════ */}
-      {/* TAB 1: ACCOUNTS OVERVIEW */}
+      {/* TAB 1: ACCOUNTS OVERVIEW (PASTEL DASHBOARD HUB) */}
       {/* ═════════════════════════════════════════════ */}
       {subTab === 'overview' && (
         <div className="space-y-5">
-          {/* Quick Action Buttons */}
-          <div className="flex flex-wrap gap-2">
+          {/* 6 Pastel Module Cards (Matches Mobile Home Dashboard — 2x3 Mobile, 3x2 Desktop!) */}
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
             <button
               type="button"
-              onClick={() => openTxnModal('income')}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
+              onClick={() => setSubTab('transactions')}
+              className="rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-md cursor-pointer flex flex-col justify-between gap-2.5 bg-gradient-to-br from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 border-rose-500 text-white"
             >
-              <Plus className="w-4 h-4" /> Add Income
+              <div className="flex items-center justify-between gap-2">
+                <ArrowUpDown className="w-5 h-5 !text-white shrink-0" />
+                <span className="px-2 py-0.5 rounded-full bg-white/20 !text-white text-[10px] font-extrabold shrink-0">
+                  + Entry
+                </span>
+              </div>
+              <div>
+                <div className="text-lg sm:text-xl font-black !text-white leading-tight">
+                  {transactions.length} txns
+                </div>
+                <div className="text-xs font-extrabold !text-white mt-0.5">Income &amp; Expense</div>
+                <div className="text-[11px] font-medium !text-rose-100 truncate">
+                  +{fmt(thisMonthStats.income)} / -{fmt(thisMonthStats.expense)}
+                </div>
+              </div>
             </button>
-            <button
-              type="button"
-              onClick={() => openTxnModal('expense')}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-rose-700 hover:bg-rose-800 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> Add Expense
-            </button>
-            <button
-              type="button"
-              onClick={() => openTxnModal('transfer')}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
-            >
-              <ArrowLeftRight className="w-4 h-4" /> Bank Transfer
-            </button>
+
             <button
               type="button"
               onClick={() => setSubTab('masters')}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-white border border-slate-300 hover:border-teal-600 text-slate-800 text-xs sm:text-sm font-bold cursor-pointer"
+              className="rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2.5 bg-[#DCFCE7]/85 hover:bg-[#BBF7D0]/75 border-[#86EFAC]"
             >
-              <Landmark className="w-4 h-4 text-teal-700" /> + Bank / Category
-            </button>
-          </div>
-
-          {/* KPI Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-white rounded-2xl border border-slate-200 p-4">
-              <div className="text-[11px] font-bold text-slate-500">Cash &amp; Bank Balance</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-                {fmt(balanceSheetStats.totalBankCash)}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">{banks.length} account(s)</div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-emerald-200 p-4">
-              <div className="text-[11px] font-bold text-emerald-700">This Month Income</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-emerald-700 mt-1">
-                {fmt(thisMonthStats.income)}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">{thisMonthPrefix}</div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-rose-200 p-4">
-              <div className="text-[11px] font-bold text-rose-700">This Month Expense</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-rose-700 mt-1">
-                {fmt(thisMonthStats.expense)}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">{thisMonthPrefix}</div>
-            </div>
-
-            <div className="bg-gradient-to-br from-[#0f766e] to-[#065f46] rounded-2xl p-4 text-white">
-              <div className="text-[11px] font-bold text-teal-100">Net Worth</div>
-              <div className="text-xl sm:text-2xl font-extrabold mt-1">
-                {fmt(balanceSheetStats.netWorth)}
-              </div>
-              <div className="text-[11px] text-teal-100/90 mt-0.5">
-                Assets {fmt(balanceSheetStats.totalAssets)} − Loans {fmt(balanceSheetStats.totalLiabilities)}
-              </div>
-            </div>
-          </div>
-
-          {/* Bank Accounts Strip */}
-          <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-slate-900">Your Banks &amp; Wallets</h3>
-              <button
-                type="button"
-                onClick={() => setSubTab('masters')}
-                className="text-xs font-bold text-teal-700 hover:underline cursor-pointer"
-              >
-                Manage Banks &amp; Categories →
-              </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {banks.map((b) => (
-                <div
-                  key={b.id}
-                  className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-slate-900 truncate">{b.bankName}</div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      {b.accountLabel || b.accountType}
-                    </div>
-                  </div>
-                  <div className="text-sm font-extrabold text-teal-800 shrink-0">
-                    {fmt(b.closingBalance)}
-                  </div>
+              <Wallet className="w-5 h-5 text-emerald-800" />
+              <div>
+                <div className="text-lg sm:text-xl font-black text-slate-900 leading-tight truncate">
+                  {fmt(balanceSheetStats.totalBankCash)}
                 </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Recent Transactions */}
-          <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-slate-900">Recent Entries</h3>
-              <button
-                type="button"
-                onClick={() => setSubTab('transactions')}
-                className="text-xs font-bold text-teal-700 hover:underline cursor-pointer"
-              >
-                View All ({transactions.length}) →
-              </button>
-            </div>
-            {transactions.length === 0 ? (
-              <p className="text-xs text-slate-500 py-4 text-center">
-                No income or expense entries yet — click <strong>Add Income</strong> or{' '}
-                <strong>Add Expense</strong> above!
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {transactions.slice(0, 6).map((t) => (
-                  <div
-                    key={t.id}
-                    className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-100 bg-slate-50/60"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                            t.txnType === 'income'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : t.txnType === 'expense'
-                              ? 'bg-rose-100 text-rose-800'
-                              : 'bg-blue-100 text-blue-800'
-                          }`}
-                        >
-                          {t.txnType}
-                        </span>
-                        <span className="text-xs font-bold text-slate-900 truncate">
-                          {t.categoryName || t.txnType}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                        {t.date} • {t.bankName || 'Cash'}
-                        {t.txnType === 'transfer' && t.toBankName ? ` → ${t.toBankName}` : ''}
-                        {t.description ? ` • ${t.description}` : ''}
-                      </div>
-                    </div>
-                    <div
-                      className={`text-sm font-extrabold shrink-0 ${
-                        t.txnType === 'income'
-                          ? 'text-emerald-700'
-                          : t.txnType === 'expense'
-                          ? 'text-rose-700'
-                          : 'text-blue-700'
-                      }`}
-                    >
-                      {t.txnType === 'income' ? '+' : t.txnType === 'expense' ? '-' : ''}
-                      {fmt(t.amount)}
-                    </div>
-                  </div>
-                ))}
+                <div className="text-xs font-extrabold text-slate-900 mt-0.5">Net Balance</div>
+                <div className="text-[11px] font-medium text-slate-600 truncate">
+                  {banks.length} bank account{banks.length === 1 ? '' : 's'}
+                </div>
               </div>
-            )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubTab('masters')}
+              className="rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2.5 bg-[#EEF2FF] hover:bg-[#E0E7FF]/80 border-[#C7D2FE]"
+            >
+              <Building2 className="w-5 h-5 text-indigo-700" />
+              <div>
+                <div className="text-lg sm:text-xl font-black text-slate-900 leading-tight">
+                  {banks.length} Banks
+                </div>
+                <div className="text-xs font-extrabold text-slate-900 mt-0.5">Banks &amp; Categories</div>
+                <div className="text-[11px] font-medium text-slate-600 truncate">
+                  {categories.length} categories ready
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubTab('holdings')}
+              className="rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2.5 bg-[#FEF3C7]/80 hover:bg-[#FDE68A]/70 border-[#FDE68A]"
+            >
+              <Home className="w-5 h-5 text-amber-700" />
+              <div>
+                <div className="text-lg sm:text-xl font-black text-slate-900 leading-tight">
+                  {holdings.length} Items
+                </div>
+                <div className="text-xs font-extrabold text-slate-900 mt-0.5">Assets &amp; Loans</div>
+                <div className="text-[11px] font-medium text-slate-600 truncate">
+                  EMI &amp; investments
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setReportFocus('pl');
+                setSubTab('reports');
+              }}
+              className="rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2.5 bg-[#FAF5FF] hover:bg-[#F3E8FF]/80 border-[#E9D5FF]"
+            >
+              <TrendingUp className="w-5 h-5 text-purple-700" />
+              <div>
+                <div className="text-lg sm:text-xl font-black text-slate-900 leading-tight truncate">
+                  {fmt(thisMonthStats.income - thisMonthStats.expense)}
+                </div>
+                <div className="text-xs font-extrabold text-slate-900 mt-0.5">P&amp;L Account</div>
+                <div className="text-[11px] font-medium text-slate-600 truncate">
+                  Monthly Profit &amp; Loss
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setReportFocus('bs');
+                setSubTab('reports');
+              }}
+              className="rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2.5 bg-[#ECFEFF] hover:bg-[#CFFAFE]/75 border-[#A5F3FC]"
+            >
+              <Scale className="w-5 h-5 text-cyan-700" />
+              <div>
+                <div className="text-lg sm:text-xl font-black text-slate-900 leading-tight truncate">
+                  {fmt(balanceSheetStats.netWorth)}
+                </div>
+                <div className="text-xs font-extrabold text-slate-900 mt-0.5">Balance Sheet</div>
+                <div className="text-[11px] font-medium text-slate-600 truncate">
+                  Assets, loans &amp; Net Worth
+                </div>
+              </div>
+            </button>
           </div>
         </div>
       )}
@@ -1129,94 +1112,125 @@ export default function PlannerAccountsSection({
       )}
 
       {/* ═════════════════════════════════════════════ */}
-      {/* TAB 3: BANKS & CUSTOM CATEGORIES */}
+      {/* TAB 3: BANKS & CUSTOM CATEGORIES (BUTTON-TRIGGERED FORMS) */}
       {/* ═════════════════════════════════════════════ */}
       {subTab === 'masters' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {/* Add Bank / Cash / Wallet */}
+          {/* Banks / Cash / Wallet List */}
           <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 space-y-4">
-            <div className="flex items-center gap-2">
-              <Landmark className="w-5 h-5 text-teal-700" />
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                Add Bank Name / Cash / UPI Wallet
-              </h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Landmark className="w-5 h-5 text-teal-700" />
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                  Banks &amp; Wallets ({banks.length})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingBankId(null);
+                  setBName('');
+                  setBLabel('');
+                  setBNumber('');
+                  setBOpening('0');
+                  setBankFormOpen(true);
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Bank
+              </button>
             </div>
 
-            <form onSubmit={handleSaveBank} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input
-                  type="text"
-                  required
-                  value={bName}
-                  onChange={(e) => setBName(e.target.value)}
-                  placeholder="Bank Name (e.g., SBI, HDFC, Cash)"
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
-                />
-                <input
-                  type="text"
-                  value={bLabel}
-                  onChange={(e) => setBLabel(e.target.value)}
-                  placeholder="Account Label (e.g., Savings / Business)"
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <select
-                  value={bType}
-                  onChange={(e) => setBType(e.target.value as AccBankType)}
-                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold"
+            {bankFormOpen && (
+              <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+                <form
+                  onSubmit={handleSaveBank}
+                  className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl border border-teal-200 p-5 shadow-2xl space-y-3"
                 >
-                  <option value="bank">Bank Account</option>
-                  <option value="cash">Cash in Hand</option>
-                  <option value="upi">UPI Wallet</option>
-                  <option value="wallet">Other Wallet</option>
-                </select>
-                <input
-                  type="text"
-                  value={bNumber}
-                  onChange={(e) => setBNumber(e.target.value)}
-                  placeholder="Last 4 digits (optional)"
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
-                />
-                <input
-                  type="number"
-                  step="0.01"
-                  value={bOpening}
-                  onChange={(e) => setBOpening(e.target.value)}
-                  placeholder="Opening Balance"
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
-                />
-              </div>
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-extrabold text-slate-900">
+                      {editingBankId ? 'Edit Bank / Wallet' : 'Add Bank Name / Cash / UPI Wallet'}
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setBankFormOpen(false)}
+                      className="p-1.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
 
-              <div className="flex justify-end gap-2">
-                {editingBankId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingBankId(null);
-                      setBName('');
-                      setBLabel('');
-                      setBNumber('');
-                      setBOpening('0');
-                    }}
-                    className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{editingBankId ? 'Update Bank' : 'Add Bank Name'}</span>
-                </button>
-              </div>
-            </form>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      required
+                      value={bName}
+                      onChange={(e) => setBName(e.target.value)}
+                      placeholder="Bank Name (e.g., SBI, HDFC, Cash)"
+                      className="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={bLabel}
+                      onChange={(e) => setBLabel(e.target.value)}
+                      placeholder="Account Label (e.g., Savings / Business)"
+                      className="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
 
-            <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <select
+                      value={bType}
+                      onChange={(e) => setBType(e.target.value as AccBankType)}
+                      className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold"
+                    >
+                      <option value="bank">Bank Account</option>
+                      <option value="cash">Cash in Hand</option>
+                      <option value="upi">UPI Wallet</option>
+                      <option value="wallet">Other Wallet</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={bNumber}
+                      onChange={(e) => setBNumber(e.target.value)}
+                      placeholder="Last 4 digits"
+                      className="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={bOpening}
+                      onChange={(e) => setBOpening(e.target.value)}
+                      placeholder="Opening Balance"
+                      className="col-span-2 sm:col-span-1 px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingBankId(null);
+                        setBankFormOpen(false);
+                      }}
+                      className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{editingBankId ? 'Update Bank' : 'Add Bank Name'}</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            <div className="space-y-2">
               {banks.map((b) => (
                 <div
                   key={b.id}
@@ -1240,6 +1254,7 @@ export default function PlannerAccountsSection({
                         setBNumber(b.accountNumber);
                         setBType(b.accountType);
                         setBOpening(String(b.openingBalance));
+                        setBankFormOpen(true);
                       }}
                       className="p-1.5 text-slate-400 hover:text-teal-700 cursor-pointer"
                     >
@@ -1258,66 +1273,98 @@ export default function PlannerAccountsSection({
             </div>
           </div>
 
-          {/* Add / Edit Custom Categories (Any Type!) */}
+          {/* Custom Categories List */}
           <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Tag className="w-5 h-5 text-teal-700" />
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                  {editingCatId ? 'Edit Category' : 'Add, Edit & Delete Categories (Any Section)'}
+                  Categories ({categories.length})
                 </h3>
               </div>
-              {editingCatId && (
-                <button
-                  type="button"
-                  onClick={cancelEditCategory}
-                  className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
-                >
-                  Cancel Edit
-                </button>
-              )}
-            </div>
-            <p className="text-xs text-slate-500">
-              Create, rename (edit icon/name/type), or delete any category for Income, Expense, Investment, Loan, or Assets.
-            </p>
-
-            <form onSubmit={handleSaveCategory} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-              <select
-                value={cKind}
-                onChange={(e) => setCKind(e.target.value as AccCategoryKind)}
-                className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
-              >
-                <option value="income">Income Category</option>
-                <option value="expense">Expense Category</option>
-                <option value="investment">Investment Category</option>
-                <option value="loan">Loan Category</option>
-                <option value="asset">Asset Category</option>
-              </select>
-              <input
-                type="text"
-                value={cIcon}
-                onChange={(e) => setCIcon(e.target.value)}
-                placeholder="Icon (e.g. 🏠)"
-                className="px-3 py-2 rounded-xl border border-slate-300 text-xs text-center"
-              />
-              <input
-                type="text"
-                required
-                value={cName}
-                onChange={(e) => setCName(e.target.value)}
-                placeholder="Category name..."
-                className="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
-              />
               <button
-                type="submit"
-                disabled={busy}
-                className="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer"
+                type="button"
+                onClick={() => {
+                  setEditingCatId(null);
+                  setCName('');
+                  setCIcon('📌');
+                  setCatFormOpen(true);
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer"
               >
-                <FolderPlus className="w-3.5 h-3.5" /> {editingCatId ? 'Update' : 'Add'}
+                <Plus className="w-3.5 h-3.5" /> Add Category
               </button>
-            </form>
+            </div>
 
-            <div className="space-y-3 pt-2 border-t border-slate-100 max-h-96 overflow-y-auto">
+            {catFormOpen && (
+              <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+                <form
+                  onSubmit={handleSaveCategory}
+                  className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl border border-teal-200 p-5 shadow-2xl space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-extrabold text-slate-900">
+                      {editingCatId ? 'Edit Category' : 'Add Category (Any Section)'}
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={cancelEditCategory}
+                      className="p-1.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <select
+                      value={cKind}
+                      onChange={(e) => setCKind(e.target.value as AccCategoryKind)}
+                      className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                    >
+                      <option value="income">Income Category</option>
+                      <option value="expense">Expense Category</option>
+                      <option value="investment">Investment Category</option>
+                      <option value="loan">Loan Category</option>
+                      <option value="asset">Asset Category</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={cIcon}
+                      onChange={(e) => setCIcon(e.target.value)}
+                      placeholder="Icon (e.g. 🏠)"
+                      className="px-3 py-2 rounded-xl border border-slate-300 text-xs text-center"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={cName}
+                      onChange={(e) => setCName(e.target.value)}
+                      placeholder="Category name..."
+                      className="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={cancelEditCategory}
+                      className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <FolderPlus className="w-3.5 h-3.5" /> {editingCatId ? 'Update' : 'Add'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            <div className="space-y-3 pt-2 max-h-96 overflow-y-auto">
               {(['income', 'expense', 'investment', 'loan', 'asset'] as AccCategoryKind[]).map((kind) => {
                 const list = categories.filter((c) => c.kind === kind);
                 return (
@@ -1572,16 +1619,42 @@ export default function PlannerAccountsSection({
               />
             </div>
 
-            <button
-              type="button"
-              onClick={downloadStatementHtml}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" /> Download P&amp;L &amp; Balance Sheet
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-bold">
+                {(
+                  [
+                    { k: 'all', l: 'Both' },
+                    { k: 'pl', l: 'P&L' },
+                    { k: 'bs', l: 'Balance Sheet' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.k}
+                    type="button"
+                    onClick={() => setReportFocus(item.k)}
+                    className={`px-2.5 py-1 rounded-lg cursor-pointer transition ${
+                      reportFocus === item.k
+                        ? 'bg-teal-700 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {item.l}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={downloadStatementHtml}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> Download P&amp;L &amp; Balance Sheet
+              </button>
+            </div>
           </div>
 
           {/* 1. MONTHLY PROFIT & LOSS ACCOUNT (TALLY-STYLE) */}
+          {reportFocus !== 'bs' && (
           <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1708,8 +1781,10 @@ export default function PlannerAccountsSection({
               </div>
             </div>
           </div>
+          )}
 
           {/* 2. BALANCE SHEET (TALLY-STYLE) */}
+          {reportFocus !== 'pl' && (
           <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1806,6 +1881,7 @@ export default function PlannerAccountsSection({
               </div>
             </div>
           </div>
+          )}
         </div>
       )}
 

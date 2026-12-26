@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Check,
   CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -18,6 +19,7 @@ import {
   Sparkles,
   Target,
   Trophy,
+  Wallet,
   X,
 } from 'lucide-react';
 import type {
@@ -35,6 +37,7 @@ interface Props {
   onTaskAction: (task: PlannerTask, action: 'complete' | 'reopen') => Promise<void>;
   onOpenTaskCreator: (date: string, mode?: PlannerAlertMode) => void;
   onOpenEventCreator: (date: string) => void;
+  onOpenExpenseCreator?: (date: string) => void;
   onSaveItem: (payload: {
     id?: string;
     itemType: PlannerItemType;
@@ -144,13 +147,13 @@ const LAYERS: LayerStyle[] = [
 const LAYER_MAP = new Map<LayerKey, LayerStyle>(LAYERS.map((l) => [l.key, l]));
 
 const WEEKDAYS = [
-  { label: 'SUN', cls: 'bg-rose-500 text-white' },
-  { label: 'MON', cls: 'bg-sky-500 text-white' },
-  { label: 'TUE', cls: 'bg-amber-500 text-white' },
-  { label: 'WED', cls: 'bg-emerald-500 text-white' },
-  { label: 'THU', cls: 'bg-indigo-500 text-white' },
-  { label: 'FRI', cls: 'bg-violet-500 text-white' },
-  { label: 'SAT', cls: 'bg-pink-600 text-white' },
+  { label: 'SUN', cls: 'bg-[#FFF1F2] text-rose-700 border-[#FECDD3]' },
+  { label: 'MON', cls: 'bg-[#F0F9FF] text-sky-700 border-[#BAE6FD]' },
+  { label: 'TUE', cls: 'bg-[#FFFBEB] text-amber-800 border-[#FDE68A]' },
+  { label: 'WED', cls: 'bg-[#ECFDF5] text-emerald-800 border-[#A7F3D0]' },
+  { label: 'THU', cls: 'bg-[#EEF2FF] text-indigo-700 border-[#C7D2FE]' },
+  { label: 'FRI', cls: 'bg-[#FAF5FF] text-purple-700 border-[#E9D5FF]' },
+  { label: 'SAT', cls: 'bg-[#F0FDFA] text-teal-800 border-[#99F6E4]' },
 ];
 
 const MONTH_NAMES = [
@@ -190,6 +193,7 @@ export default function PlannerMonthCalendar({
   onTaskAction,
   onOpenTaskCreator,
   onOpenEventCreator,
+  onOpenExpenseCreator,
   onSaveItem,
   onSaveTask,
 }: Props) {
@@ -199,13 +203,14 @@ export default function PlannerMonthCalendar({
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const [dateDropdownOpen, setDateDropdownOpen] = useState<boolean>(false);
   const [enabledLayers, setEnabledLayers] = useState<Set<LayerKey>>(
     () => new Set<LayerKey>(['vision', 'action_plan', 'goal', 'task', 'reminder', 'word', 'event'])
   );
   const [mobileLayersExpanded, setMobileLayersExpanded] = useState(false);
 
-  // Quick Goal or Power Word Modal from clicked Calendar Date
-  const [quickKind, setQuickKind] = useState<'goal' | 'word' | null>(null);
+  // Quick Vision / Action Plan / Goal / Power Word Modal from clicked Calendar Date
+  const [quickKind, setQuickKind] = useState<'vision' | 'action_plan' | 'goal' | 'word' | null>(null);
   const [quickTitle, setQuickTitle] = useState('');
   const [quickTime, setQuickTime] = useState('09:00');
   const [quickNotes, setQuickNotes] = useState('');
@@ -293,6 +298,19 @@ export default function PlannerMonthCalendar({
                 subtitle: ms.time ? `Milestone • ${ms.time}` : 'Milestone',
               });
             }
+            for (const sub of ms.items || []) {
+              if (sub.kind === 'goal' && !sub.linkedGoalId) {
+                const sd = String(sub.endDate || sub.startDate || '').slice(0, 10);
+                if (sd) {
+                  addEntry(sd, {
+                    id: `g_${it.id}_${ms.id}_${sub.id}`,
+                    layer: 'goal',
+                    title: sub.title,
+                    subtitle: `${it.title} • ${ms.title}`,
+                  });
+                }
+              }
+            }
           }
         } else {
           const ad = String(it.data?.endDate || it.data?.startDate || it.createdAt || '').slice(0, 10);
@@ -358,6 +376,116 @@ export default function PlannerMonthCalendar({
     return raw.filter((e) => enabledLayers.has(e.layer));
   }, [entriesByDate, selectedDate, enabledLayers]);
 
+  const calendarWeekRows = useMemo(() => {
+    const rows: typeof calendarDays[] = [];
+    for (let i = 0; i < calendarDays.length; i += 7) {
+      rows.push(calendarDays.slice(i, i + 7));
+    }
+    return rows;
+  }, [calendarDays]);
+
+  const handleDateClick = (iso: string) => {
+    setSelectedDate(iso);
+    setDateDropdownOpen(true);
+  };
+
+  const openQuickModal = (kind: 'vision' | 'action_plan' | 'goal' | 'word') => {
+    setDateDropdownOpen(false);
+    setQuickKind(kind);
+    setQuickTitle('');
+    setQuickNotes('');
+  };
+
+  const renderQuickActionGrid = () => (
+    <div className="grid grid-cols-4 gap-1.5">
+      {/* Row 1: Vision, Action, Word, Exp */}
+      <button
+        type="button"
+        onClick={() => openQuickModal('vision')}
+        className="flex flex-col items-center justify-center py-2 px-1 rounded-2xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
+      >
+        <Target className="w-4 h-4 mb-1 text-purple-600" />
+        <span className="truncate">+ Vision</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => openQuickModal('action_plan')}
+        className="flex flex-col items-center justify-center py-2 px-1 rounded-2xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
+      >
+        <Flag className="w-4 h-4 mb-1 text-blue-600" />
+        <span className="truncate">+ Action</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => openQuickModal('word')}
+        className="flex flex-col items-center justify-center py-2 px-1 rounded-2xl bg-fuchsia-50 hover:bg-fuchsia-100 border border-fuchsia-200 text-fuchsia-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
+      >
+        <BookOpen className="w-4 h-4 mb-1 text-fuchsia-600" />
+        <span className="truncate">+ Word</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setDateDropdownOpen(false);
+          onOpenExpenseCreator?.(selectedDate);
+        }}
+        className="flex flex-col items-center justify-center py-2 px-1 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
+      >
+        <Wallet className="w-4 h-4 mb-1 text-emerald-700" />
+        <span className="truncate">+ Exp</span>
+      </button>
+
+      {/* Row 2: Goal, Task, Reminder, Event */}
+      <button
+        type="button"
+        onClick={() => openQuickModal('goal')}
+        className="flex flex-col items-center justify-center py-2 px-1 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
+      >
+        <Trophy className="w-4 h-4 mb-1 text-amber-600" />
+        <span className="truncate">+ Goal</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setDateDropdownOpen(false);
+          onOpenTaskCreator(selectedDate, 'both');
+        }}
+        className="flex flex-col items-center justify-center py-2 px-1 rounded-2xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
+      >
+        <Plus className="w-4 h-4 mb-1 text-teal-700" />
+        <span className="truncate">+ Task</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setDateDropdownOpen(false);
+          onOpenTaskCreator(selectedDate, 'notification');
+        }}
+        className="flex flex-col items-center justify-center py-2 px-1 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
+      >
+        <Bell className="w-4 h-4 mb-1 text-rose-600" />
+        <span className="truncate">+ Reminder</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setDateDropdownOpen(false);
+          onOpenEventCreator(selectedDate);
+        }}
+        className="flex flex-col items-center justify-center py-2 px-1 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
+      >
+        <Sparkles className="w-4 h-4 mb-1 text-indigo-600" />
+        <span className="truncate">+ Event</span>
+      </button>
+    </div>
+  );
+
   const handleQuickItemSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickKind || !quickTitle.trim()) return;
@@ -365,7 +493,30 @@ export default function PlannerMonthCalendar({
     try {
       const cleanTitle = quickTitle.trim();
       const cat = categories[0];
-      if (quickKind === 'goal') {
+      if (quickKind === 'vision') {
+        await onSaveItem({
+          itemType: 'vision',
+          title: cleanTitle,
+          category: 'Personal Goals',
+          data: {
+            startDate: selectedDate,
+            targetDate: selectedDate,
+            notes: quickNotes.trim(),
+          },
+        });
+      } else if (quickKind === 'action_plan') {
+        await onSaveItem({
+          itemType: 'action_plan',
+          title: cleanTitle,
+          category: 'Action Plan',
+          data: {
+            startDate: selectedDate,
+            endDate: selectedDate,
+            notes: quickNotes.trim(),
+            milestones: [],
+          },
+        });
+      } else if (quickKind === 'goal') {
         await onSaveItem({
           itemType: 'goal',
           title: cleanTitle,
@@ -391,9 +542,17 @@ export default function PlannerMonthCalendar({
           },
         });
       }
+      const kindLabel =
+        quickKind === 'vision'
+          ? 'Vision'
+          : quickKind === 'action_plan'
+          ? 'Action Plan'
+          : quickKind === 'goal'
+          ? 'Goal'
+          : 'Power Word';
       await onSaveTask({
         categoryId: cat?.id || '',
-        title: `${quickKind === 'goal' ? 'Goal' : 'Power Word'}: ${cleanTitle}`,
+        title: `${kindLabel}: ${cleanTitle}`,
         notes: quickNotes.trim(),
         priority: 'high',
         dueDate: selectedDate,
@@ -434,6 +593,14 @@ export default function PlannerMonthCalendar({
           <span className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-xl bg-white/15 border border-white/20 text-xs font-bold text-teal-50">
             {monthTotalCount} scheduled this month
           </span>
+          <button
+            type="button"
+            onClick={() => setDateDropdownOpen(true)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-extrabold shadow-xs cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[2.6]" />
+            <span>Add</span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -545,6 +712,51 @@ export default function PlannerMonthCalendar({
             </div>
           )}
 
+          {/* Small 1-Line "My Tools" Quick-Open Bar right below Symbols & Layers */}
+          <button
+            type="button"
+            onClick={() => setDateDropdownOpen(true)}
+            className="w-full px-3 py-2 rounded-xl border border-teal-200 bg-teal-50/70 hover:bg-teal-50 flex items-center justify-between gap-2 text-xs font-extrabold text-teal-900 cursor-pointer transition"
+          >
+            <span className="truncate">🛠️ Quick Add • {selectedDate}</span>
+            <span className="px-2 py-0.5 rounded-lg bg-teal-700 text-white text-[10px] font-extrabold shrink-0">
+              + Add
+            </span>
+          </button>
+
+          {/* Floating 2-Row Quick-Add Popup at Header Side (Opens on Date Click or + Add Button) */}
+          {dateDropdownOpen && (
+            <div
+              onClick={() => setDateDropdownOpen(false)}
+              className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-start justify-center pt-20 sm:pt-24 px-3 sm:px-4"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-3xl bg-white border border-teal-200 shadow-2xl p-4 sm:p-5 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-teal-700">
+                      Calendar Quick Add
+                    </span>
+                    <div className="text-sm font-black text-slate-900">
+                      Add on {selectedDate}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDateDropdownOpen(false)}
+                    className="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                    aria-label="Close Quick Add"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                {renderQuickActionGrid()}
+              </div>
+            </div>
+          )}
+
           {/* Desktop 3D Tactile Symbol Cards */}
           <div className="hidden lg:grid grid-cols-1 gap-2">
             {LAYERS.map((layer) => {
@@ -590,12 +802,12 @@ export default function PlannerMonthCalendar({
 
         {/* Month Grid */}
         <div className="lg:col-span-8 bg-white rounded-3xl border border-slate-200 p-3 sm:p-4 shadow-xs space-y-2.5">
-          {/* Vibrant Weekday Header Pills */}
+          {/* Light Pastel Weekday Header Pills */}
           <div className="grid grid-cols-7 gap-1.5">
             {WEEKDAYS.map((w) => (
               <div
                 key={w.label}
-                className={`py-1.5 rounded-xl text-center text-[10px] sm:text-xs font-extrabold tracking-wide shadow-xs ${w.cls}`}
+                className={`py-2 rounded-xl border text-center text-[10px] sm:text-xs font-extrabold tracking-wider ${w.cls}`}
               >
                 {w.label}
               </div>
@@ -613,7 +825,7 @@ export default function PlannerMonthCalendar({
                 <button
                   key={d.iso}
                   type="button"
-                  onClick={() => setSelectedDate(d.iso)}
+                  onClick={() => handleDateClick(d.iso)}
                   className={`min-h-[62px] sm:min-h-[92px] p-1.5 rounded-2xl border text-left flex flex-col justify-between transition cursor-pointer ${
                     isSelected
                       ? 'bg-gradient-to-br from-[#0f766e] via-[#0d9488] to-[#059669] text-white border-teal-700 shadow-lg ring-2 ring-teal-300/80 scale-[1.02] z-10'
@@ -702,7 +914,7 @@ export default function PlannerMonthCalendar({
         </div>
       </div>
 
-      {/* Selected Date Command Center & Schedule List */}
+      {/* Selected Date Schedule List (kept clean without permanent buttons below calendar) */}
       <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -713,80 +925,19 @@ export default function PlannerMonthCalendar({
               {selectedDate} • {selectedEntries.length} Item{selectedEntries.length === 1 ? '' : 's'}
             </h3>
           </div>
-          <span className="text-[11px] font-semibold text-slate-500">
-            Tap any symbol to add directly on {selectedDate}
-          </span>
-        </div>
-
-        {/* 6 Symbolic Creators */}
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
           <button
             type="button"
-            onClick={() => onOpenTaskCreator(selectedDate, 'both')}
-            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
+            onClick={() => setDateDropdownOpen(true)}
+            className="text-[11px] font-extrabold text-teal-700 hover:underline cursor-pointer"
           >
-            <Plus className="w-4 h-4 mb-1 text-teal-700" />
-            <span>+ Task</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setQuickKind('goal');
-              setQuickTitle('');
-              setQuickNotes('');
-            }}
-            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
-          >
-            <Trophy className="w-4 h-4 mb-1 text-amber-600" />
-            <span>+ Goal</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenTaskCreator(selectedDate, 'notification')}
-            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
-          >
-            <Bell className="w-4 h-4 mb-1 text-rose-600" />
-            <span>+ Reminder</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setQuickKind('word');
-              setQuickTitle('');
-              setQuickNotes('');
-            }}
-            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-fuchsia-50 hover:bg-fuchsia-100 border border-fuchsia-200 text-fuchsia-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
-          >
-            <BookOpen className="w-4 h-4 mb-1 text-fuchsia-600" />
-            <span>+ Word</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenEventCreator(selectedDate)}
-            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
-          >
-            <Sparkles className="w-4 h-4 mb-1 text-indigo-600" />
-            <span>+ Event</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenTaskCreator(selectedDate, 'alarm')}
-            className="flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-900 text-[11px] font-extrabold cursor-pointer active:scale-95 transition"
-          >
-            <AlarmClock className="w-4 h-4 mb-1 text-purple-600" />
-            <span>+ Alarm</span>
+            + Add on {selectedDate}
           </button>
         </div>
 
         {/* Selected Date Entries */}
         {selectedEntries.length === 0 ? (
           <div className="p-5 rounded-2xl border border-dashed border-slate-200 text-center text-xs text-slate-500">
-            No visible items on {selectedDate}. Use any button above to schedule one!
+            No visible items on {selectedDate}. Tap any date or <strong>My Tools</strong> above to add one!
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
@@ -857,8 +1008,26 @@ export default function PlannerMonthCalendar({
           <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
             <div className="px-5 py-4 bg-gradient-to-r from-[#0f766e] to-[#065f46] text-white flex items-center justify-between">
               <h3 className="text-sm font-extrabold flex items-center gap-2">
-                {quickKind === 'goal' ? <Trophy className="w-4 h-4" /> : <BookOpen className="w-4 h-4" />}
-                <span>Add {quickKind === 'goal' ? 'Goal' : 'Power Word'} for {selectedDate}</span>
+                {quickKind === 'vision' ? (
+                  <Target className="w-4 h-4" />
+                ) : quickKind === 'action_plan' ? (
+                  <Flag className="w-4 h-4" />
+                ) : quickKind === 'goal' ? (
+                  <Trophy className="w-4 h-4" />
+                ) : (
+                  <BookOpen className="w-4 h-4" />
+                )}
+                <span>
+                  Add{' '}
+                  {quickKind === 'vision'
+                    ? 'Vision'
+                    : quickKind === 'action_plan'
+                    ? 'Action Plan'
+                    : quickKind === 'goal'
+                    ? 'Goal'
+                    : 'Power Word'}{' '}
+                  for {selectedDate}
+                </span>
               </h3>
               <button
                 type="button"
@@ -871,14 +1040,28 @@ export default function PlannerMonthCalendar({
             <form onSubmit={handleQuickItemSubmit} className="p-5 space-y-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {quickKind === 'goal' ? 'Goal Title *' : 'Commitment / Power Word *'}
+                  {quickKind === 'vision'
+                    ? 'Vision Title *'
+                    : quickKind === 'action_plan'
+                    ? 'Action Plan Title *'
+                    : quickKind === 'goal'
+                    ? 'Goal Title *'
+                    : 'Commitment / Power Word *'}
                 </label>
                 <input
                   type="text"
                   required
                   value={quickTitle}
                   onChange={(e) => setQuickTitle(e.target.value)}
-                  placeholder={quickKind === 'goal' ? 'e.g., Complete weekly target' : 'e.g., Deliver notes on time'}
+                  placeholder={
+                    quickKind === 'vision'
+                      ? 'e.g., Health & Peaceful Life'
+                      : quickKind === 'action_plan'
+                      ? 'e.g., Launch weekly plan'
+                      : quickKind === 'goal'
+                      ? 'e.g., Complete weekly target'
+                      : 'e.g., Deliver notes on time'
+                  }
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                 />
               </div>

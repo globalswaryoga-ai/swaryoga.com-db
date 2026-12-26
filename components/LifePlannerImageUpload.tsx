@@ -2,6 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { Upload, X, AlertCircle } from 'lucide-react';
+import { compressPlannerImage } from '@/lib/plannerImageCompress';
 
 interface LifePlannerImageUploadProps {
   onImageUrlChange: (url: string) => void;
@@ -50,24 +51,21 @@ export default function LifePlannerImageUpload({
     setLoading(true);
 
     try {
-      // Check file size
-      const fileSizeMB = file.size / (1024 * 1024);
-      if (fileSizeMB > maxSizeMB) {
-        setError(`File size must be less than ${maxSizeMB}MB. Your file is ${fileSizeMB.toFixed(2)}MB`);
-        setLoading(false);
-        return;
-      }
+      // Auto-compress large gallery/camera photos before uploading
+      const optimized = await compressPlannerImage(file, {
+        maxDimension: 1280,
+        targetBytes: 240 * 1024,
+      });
 
-      // Check file type
-      if (!file.type.startsWith('image/')) {
-        setError('Please select a valid image file');
-        setLoading(false);
+      const fileSizeMB = optimized.size / (1024 * 1024);
+      if (fileSizeMB > Math.max(maxSizeMB, 15)) {
+        setError(`File size must be less than ${Math.max(maxSizeMB, 15)}MB. Your file is ${fileSizeMB.toFixed(2)}MB`);
         return;
       }
 
       // Create FormData with file
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', optimized);
 
       const token =
         typeof window !== 'undefined'
@@ -75,6 +73,7 @@ export default function LifePlannerImageUpload({
             localStorage.getItem('adminToken') ||
             localStorage.getItem('crm_token') ||
             localStorage.getItem('lifePlannerToken') ||
+            localStorage.getItem('lp_token') ||
             localStorage.getItem('token')
           : null;
       const tenantId = typeof window !== 'undefined' ? localStorage.getItem('tenantId') : null;
@@ -86,15 +85,15 @@ export default function LifePlannerImageUpload({
       const response = await fetch('/api/life-planner/upload-image', {
         method: 'POST',
         headers,
+        credentials: 'include',
         body: formData,
       });
 
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Upload failed');
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.url) {
+        throw new Error(data?.error || `Upload failed (HTTP ${response.status})`);
       }
 
-      const data = await response.json();
       const uploadedUrl = data.url;
 
       setPreview(uploadedUrl);
@@ -105,6 +104,7 @@ export default function LifePlannerImageUpload({
       setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       setLoading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 

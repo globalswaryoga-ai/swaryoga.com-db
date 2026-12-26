@@ -2,11 +2,82 @@ import { createHash } from 'crypto';
 
 // Keep image uploads aligned with the active Bunny Storage zone and Pull Zone.
 // The old swaryoga/swaryoga.b-cdn.net pair is no longer serving this media.
-const BUNNY_STORAGE_ZONE = process.env.BUNNY_STORAGE_ZONE_NAME || process.env.BUNNY_STORAGE_ZONE || 'swaryogadb';
-const BUNNY_STORAGE_API_KEY = process.env.BUNNY_STORAGE_API_KEY || process.env.BUNNY_STORAGE_KEY;
-const BUNNY_CDN_URL = process.env.BUNNY_STORAGE_CDN_HOST
-  ? `https://${process.env.BUNNY_STORAGE_CDN_HOST.replace(/^https?:\/\//, '').replace(/\/$/, '')}`
-  : (process.env.BUNNY_CDN_URL || 'https://swaryogacrm.b-cdn.net');
+function getBunnyUploadConfig() {
+  const zone = process.env.BUNNY_STORAGE_ZONE_NAME || process.env.BUNNY_STORAGE_ZONE || 'swaryogadb';
+  const apiKey = process.env.BUNNY_STORAGE_API_KEY || process.env.BUNNY_STORAGE_KEY || '';
+  const cdnUrl = process.env.BUNNY_STORAGE_CDN_HOST
+    ? `https://${process.env.BUNNY_STORAGE_CDN_HOST.replace(/^https?:\/\//, '').replace(/\/$/, '')}`
+    : (process.env.BUNNY_CDN_URL || 'https://swaryogacrm.b-cdn.net');
+  const region = process.env.BUNNY_STORAGE_REGION || 'de';
+  const hosts: Record<string, string> = {
+    de: 'storage.bunnycdn.com',
+    ny: 'ny.storage.bunnycdn.com',
+    la: 'la.storage.bunnycdn.com',
+    sg: 'sg.storage.bunnycdn.com',
+    syd: 'syd.storage.bunnycdn.com',
+  };
+  return {
+    zone,
+    apiKey,
+    cdnUrl,
+    storageHost: hosts[region] || hosts.de,
+  };
+}
+
+function detectImageTypeFromBuffer(buf: Buffer): { ext: string; mime: string } | null {
+  if (buf.length < 12) return null;
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { ext: '.jpg', mime: 'image/jpeg' };
+  }
+  // PNG: 89 50 4E 47
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return { ext: '.png', mime: 'image/png' };
+  }
+  // GIF: GIF8
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
+    return { ext: '.gif', mime: 'image/gif' };
+  }
+  // WebP: RIFF....WEBP
+  if (
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { ext: '.webp', mime: 'image/webp' };
+  }
+  // HEIC/HEIF/AVIF: ....ftyp
+  if (buf.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const brand = buf.subarray(8, 12).toString('ascii').toLowerCase();
+    if (brand.startsWith('avif')) return { ext: '.avif', mime: 'image/avif' };
+    return { ext: '.heic', mime: 'image/heic' };
+  }
+  return null;
+}
+
+function mimeForExt(ext: string): string {
+  switch (ext) {
+    case '.jpg':
+    case '.jpeg':
+      return 'image/jpeg';
+    case '.png':
+      return 'image/png';
+    case '.webp':
+      return 'image/webp';
+    case '.gif':
+      return 'image/gif';
+    case '.avif':
+      return 'image/avif';
+    case '.heic':
+    case '.heif':
+      return 'image/heic';
+    case '.pdf':
+      return 'application/pdf';
+    case '.mp4':
+      return 'video/mp4';
+    default:
+      return 'application/octet-stream';
+  }
+}
 
 interface UploadResponse {
   success: boolean;
@@ -24,7 +95,8 @@ export async function uploadToBunny(
   folder: string = 'ritucharya'
 ): Promise<UploadResponse> {
   try {
-    if (!BUNNY_STORAGE_API_KEY) {
+    const { zone, apiKey, cdnUrl, storageHost } = getBunnyUploadConfig();
+    if (!apiKey) {
       return { success: false, error: 'Bunny API key not configured' };
     }
 
@@ -36,25 +108,29 @@ export async function uploadToBunny(
       fileBuffer = file;
     }
 
-    // Content-addressed filename: identical image/video bytes reuse one object.
-    // Keep the extension for correct CDN/browser content handling.
-    const extension = fileName.includes('.')
-      ? `.${fileName.split('.').pop()!.toLowerCase()}`
+    const detected = detectImageTypeFromBuffer(fileBuffer);
+    let extension = fileName.includes('.')
+      ? `.${fileName.split('.').pop()!.toLowerCase().replace(/[^a-z0-9]/g, '')}`
       : '';
+    if ((!extension || extension === '.') && detected) {
+      extension = detected.ext;
+    }
+    const contentType = detected?.mime || mimeForExt(extension);
+
     const contentHash = createHash('sha256').update(fileBuffer).digest('hex');
     const uniqueFileName = `${contentHash}${extension}`;
     const filePath = `${folder}/${uniqueFileName}`;
-    const storageUrl = `https://storage.bunnycdn.com/${BUNNY_STORAGE_ZONE}/${filePath}`;
+    const storageUrl = `https://${storageHost}/${zone}/${filePath}`;
 
     // Avoid uploading duplicate content. Range keeps this check lightweight.
     const existing = await fetch(storageUrl, {
       method: 'GET',
-      headers: { AccessKey: BUNNY_STORAGE_API_KEY, Range: 'bytes=0-0' },
-    });
-    if (existing.ok || existing.status === 206) {
+      headers: { AccessKey: apiKey, Range: 'bytes=0-0' },
+    }).catch(() => null);
+    if (existing && (existing.ok || existing.status === 206)) {
       return {
         success: true,
-        url: `${BUNNY_CDN_URL}/${filePath}`,
+        url: `${cdnUrl}/${filePath}`,
         bunnyId: uniqueFileName,
       };
     }
@@ -63,23 +139,20 @@ export async function uploadToBunny(
     const response = await fetch(storageUrl, {
       method: 'PUT',
       headers: {
-        AccessKey: BUNNY_STORAGE_API_KEY,
-        'Content-Type': 'application/octet-stream',
+        AccessKey: apiKey,
+        'Content-Type': contentType,
       },
-      body: fileBuffer,
+      body: new Uint8Array(fileBuffer),
     });
 
     if (!response.ok) {
       const error = await response.text();
-      return { success: false, error: `Upload failed: ${error}` };
+      return { success: false, error: `Upload failed (${response.status}): ${error}` };
     }
-
-    // Construct CDN URL
-    const cdnUrl = `${BUNNY_CDN_URL}/${filePath}`;
 
     return {
       success: true,
-      url: cdnUrl,
+      url: `${cdnUrl}/${filePath}`,
       bunnyId: uniqueFileName,
     };
   } catch (error) {
@@ -126,14 +199,15 @@ export async function uploadPDF(
  */
 export async function deleteFromBunny(filePath: string): Promise<UploadResponse> {
   try {
-    if (!BUNNY_STORAGE_API_KEY) {
+    const { zone, apiKey, storageHost } = getBunnyUploadConfig();
+    if (!apiKey) {
       return { success: false, error: 'Bunny API key not configured' };
     }
 
-    const response = await fetch(`https://storage.bunnycdn.com/${BUNNY_STORAGE_ZONE}/${filePath}`, {
+    const response = await fetch(`https://${storageHost}/${zone}/${filePath}`, {
       method: 'DELETE',
       headers: {
-        AccessKey: BUNNY_STORAGE_API_KEY,
+        AccessKey: apiKey,
       },
     });
 
@@ -206,8 +280,12 @@ export function validatePDFFile(file: File): { valid: boolean; error?: string } 
 }
 
 export const BunnyConfig = {
-  storageZone: BUNNY_STORAGE_ZONE,
-  cdnUrl: BUNNY_CDN_URL,
+  get storageZone() {
+    return getBunnyUploadConfig().zone;
+  },
+  get cdnUrl() {
+    return getBunnyUploadConfig().cdnUrl;
+  },
   folders: {
     images: 'ritucharya/images',
     videos: 'ritucharya/videos',

@@ -18,6 +18,8 @@ const VALID_TYPES = new Set<PlannerItemType>([
   'diamond_person',
   'event',
   'day_plan',
+  'journal',
+  'clock_preset',
 ]);
 
 export async function GET(req: NextRequest) {
