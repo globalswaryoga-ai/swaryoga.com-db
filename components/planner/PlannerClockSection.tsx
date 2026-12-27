@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   Clock,
+  Edit3,
   Flag,
   Hourglass,
   Loader2,
@@ -40,6 +41,41 @@ import {
 type ClockMode = 'pranayama' | 'meditation' | 'timer' | 'stopwatch';
 type BreathPhase = 'inhale' | 'hold_in' | 'exhale' | 'hold_out';
 type HoldTickMode = 'both' | 'inner_only' | 'outer_only' | 'off';
+
+const DEFAULT_PRANAYAMA_RATIOS = [
+  {
+    title: '2:8:4:8',
+    inhaleSec: 2,
+    holdInSec: 8,
+    exhaleSec: 4,
+    holdOutSec: 8,
+    targetRounds: 12,
+  },
+  {
+    title: '3:10:6:10',
+    inhaleSec: 3,
+    holdInSec: 10,
+    exhaleSec: 6,
+    holdOutSec: 10,
+    targetRounds: 12,
+  },
+  {
+    title: '4:12:8:12',
+    inhaleSec: 4,
+    holdInSec: 12,
+    exhaleSec: 8,
+    holdOutSec: 12,
+    targetRounds: 12,
+  },
+  {
+    title: '4:16:8:16',
+    inhaleSec: 4,
+    holdInSec: 16,
+    exhaleSec: 8,
+    holdOutSec: 16,
+    targetRounds: 12,
+  },
+] as const;
 
 function gcd(a: number, b: number): number {
   let x = Math.abs(Math.round(a));
@@ -213,15 +249,16 @@ export default function PlannerClockSection({
   }, [releaseWakeLock]);
 
   // ── 1. PRANAYAMA PACER STATE ──
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('anulom_vilom');
-  const [inhaleSec, setInhaleSec] = useState(4);
-  const [holdInSec, setHoldInSec] = useState(4);
-  const [exhaleSec, setExhaleSec] = useState(8);
-  const [holdOutSec, setHoldOutSec] = useState(0);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('default_1');
+  const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
+  const [inhaleSec, setInhaleSec] = useState(2);
+  const [holdInSec, setHoldInSec] = useState(8);
+  const [exhaleSec, setExhaleSec] = useState(4);
+  const [holdOutSec, setHoldOutSec] = useState(8);
   const [targetRounds, setTargetRounds] = useState(12);
   const [pranaRunning, setPranaRunning] = useState(false);
   const [pranaPhase, setPranaPhase] = useState<BreathPhase>('inhale');
-  const [pranaPhaseLeft, setPranaPhaseLeft] = useState(4);
+  const [pranaPhaseLeft, setPranaPhaseLeft] = useState(2);
   const [pranaRound, setPranaRound] = useState(1);
   const [pranaElapsedSec, setPranaElapsedSec] = useState(0);
   const [pranaFinished, setPranaFinished] = useState(false);
@@ -265,8 +302,85 @@ export default function PlannerClockSection({
     [items]
   );
 
-  const handleSavePranayamaPreset = async () => {
-    const cleanIn = Math.max(1, inhaleSec || 4);
+  const hasAutoSeededDefaultsRef = useRef(false);
+  const [resettingDefaults, setResettingDefaults] = useState(false);
+
+  // Seed the 4 standard default Pranayama ratios once if user has no saved presets yet
+  useEffect(() => {
+    if (!onSaveItem || hasAutoSeededDefaultsRef.current) return;
+    if (savedCloudPresets.length > 0) {
+      hasAutoSeededDefaultsRef.current = true;
+      return;
+    }
+    const seededKey = `lp_prana_defaults_v2_${userId}`;
+    try {
+      if (localStorage.getItem(seededKey) === 'done') {
+        hasAutoSeededDefaultsRef.current = true;
+        return;
+      }
+    } catch {}
+    hasAutoSeededDefaultsRef.current = true;
+    (async () => {
+      try {
+        for (const def of DEFAULT_PRANAYAMA_RATIOS) {
+          await onSaveItem({
+            itemType: 'clock_preset',
+            title: def.title,
+            category: 'Pranayama Ratio',
+            data: {
+              inhaleSec: def.inhaleSec,
+              holdInSec: def.holdInSec,
+              exhaleSec: def.exhaleSec,
+              holdOutSec: def.holdOutSec,
+              targetRounds: def.targetRounds,
+              inhaleSound: 'bansuri_flute',
+              exhaleSound: 'water_stream',
+              holdTickMode: 'both',
+              ratio: def.title,
+            },
+          });
+        }
+        try {
+          localStorage.setItem(seededKey, 'done');
+        } catch {}
+      } catch {}
+    })();
+  }, [onSaveItem, savedCloudPresets.length, userId]);
+
+  const handleResetDefaultRatios = async () => {
+    if (!onSaveItem || resettingDefaults) return;
+    setResettingDefaults(true);
+    try {
+      if (onDeleteItem) {
+        for (const existing of savedCloudPresets) {
+          await onDeleteItem(existing.id);
+        }
+      }
+      for (const def of DEFAULT_PRANAYAMA_RATIOS) {
+        await onSaveItem({
+          itemType: 'clock_preset',
+          title: def.title,
+          category: 'Pranayama Ratio',
+          data: {
+            inhaleSec: def.inhaleSec,
+            holdInSec: def.holdInSec,
+            exhaleSec: def.exhaleSec,
+            holdOutSec: def.holdOutSec,
+            targetRounds: def.targetRounds,
+            inhaleSound,
+            exhaleSound,
+            holdTickMode,
+            ratio: def.title,
+          },
+        });
+      }
+    } finally {
+      setResettingDefaults(false);
+    }
+  };
+
+  const handleSavePranayamaPreset = async (saveAsNew = false) => {
+    const cleanIn = Math.max(1, inhaleSec || 2);
     const cleanHoldIn = Math.max(0, holdInSec || 0);
     const cleanEx = Math.max(1, exhaleSec || 4);
     const cleanHoldOut = Math.max(0, holdOutSec || 0);
@@ -292,12 +406,11 @@ export default function PlannerClockSection({
     setSavingPrana(true);
     try {
       if (onSaveItem) {
-        const title =
-          presetNameInput.trim() ||
-          `Pranayama ${cleanIn}-${cleanHoldIn}-${cleanEx}-${cleanHoldOut}`;
-        const editingExisting = savedCloudPresets.find((p) => p.id === selectedPresetId);
+        const defaultLabel = `${cleanIn}:${cleanHoldIn}:${cleanEx}:${cleanHoldOut}`;
+        const title = presetNameInput.trim() || defaultLabel;
+        const targetId = !saveAsNew ? editingPresetId || undefined : undefined;
         const saved = await onSaveItem({
-          id: editingExisting?.id,
+          id: targetId,
           itemType: 'clock_preset',
           title,
           category: 'Pranayama Ratio',
@@ -310,14 +423,14 @@ export default function PlannerClockSection({
             inhaleSound,
             exhaleSound,
             holdTickMode,
-            ratio: pranaRatioText,
+            ratio: `${cleanIn}:${cleanHoldIn}:${cleanEx}:${cleanHoldOut}`,
           },
         });
         if (saved?.id) {
           setSelectedPresetId(saved.id);
+          setEditingPresetId(saved.id);
         }
       }
-      setPresetNameInput('');
       setSavedPranaNotice(true);
       setTimeout(() => setSavedPranaNotice(false), 3000);
     } finally {
@@ -363,25 +476,6 @@ export default function PlannerClockSection({
       exhaleSec / d
     )} : ${Math.round(holdOutSec / d)}`;
   }, [inhaleSec, holdInSec, exhaleSec, holdOutSec]);
-
-  const applyBreathRatio = (rIn: number, rHoldIn: number, rEx: number, rHoldOut: number) => {
-    const unit = Math.max(1, inhaleSec || 4);
-    const nextIn = Math.max(1, Math.min(60, Math.round(rIn * unit)));
-    const nextHoldIn = Math.max(0, Math.min(120, Math.round(rHoldIn * unit)));
-    const nextEx = Math.max(1, Math.min(90, Math.round(rEx * unit)));
-    const nextHoldOut = Math.max(0, Math.min(120, Math.round(rHoldOut * unit)));
-    setSelectedPresetId('custom');
-    setPranaRunning(false);
-    setPranaFinished(false);
-    setInhaleSec(nextIn);
-    setHoldInSec(nextHoldIn);
-    setExhaleSec(nextEx);
-    setHoldOutSec(nextHoldOut);
-    setPranaPhase('inhale');
-    setPranaPhaseLeft(nextIn);
-    setPranaRound(1);
-    setPranaElapsedSec(0);
-  };
 
   const resetPranayama = () => {
     stopBreathSound();
@@ -865,7 +959,11 @@ export default function PlannerClockSection({
 
               <button
                 type="button"
-                onClick={() => setRatioModalOpen(true)}
+                onClick={() => {
+                  setEditingPresetId(null);
+                  setPresetNameInput('');
+                  setRatioModalOpen(true);
+                }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-[#EEF2FF] hover:bg-[#E0E7FF] border border-[#C7D2FE] text-indigo-900 text-xs sm:text-sm font-extrabold shadow-2xs cursor-pointer"
               >
                 <Settings className="w-4 h-4 text-indigo-700" />
@@ -884,46 +982,70 @@ export default function PlannerClockSection({
             </div>
           </div>
 
-          {/* Saved Custom Pranayama Ratios — 4 small pastel cards right below */}
-          {savedCloudPresets.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider px-1">
-                My Saved Ratios ({savedCloudPresets.length})
+          {/* 4 Default Editable Pranayama Ratios (or user's saved ratios) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
+                My Saved Ratios ({savedCloudPresets.length > 0 ? savedCloudPresets.length : DEFAULT_PRANAYAMA_RATIOS.length})
               </div>
-              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-                {savedCloudPresets.map((sp, spIdx) => {
-                  const d = sp.data || {};
-                  const active = selectedPresetId === sp.id;
-                  const compactSeq = `${d.inhaleSec || 4}-${d.holdInSec || 0}-${d.exhaleSec || 8}-${d.holdOutSec || 0}`;
-                  const journalPalettes = [
-                    'bg-[#EFF6FF] hover:bg-[#DBEAFE]/70 border-[#BFDBFE] text-blue-950',
-                    'bg-[#FEF3C7]/75 hover:bg-[#FDE68A]/70 border-[#FDE68A] text-amber-950',
-                    'bg-[#ECFDF5] hover:bg-[#D1FAE5]/70 border-[#A7F3D0] text-emerald-950',
-                    'bg-[#FAF5FF] hover:bg-[#F3E8FF]/80 border-[#E9D5FF] text-purple-950',
-                  ];
-                  const pal = journalPalettes[spIdx % journalPalettes.length];
-                  return (
-                    <button
-                      key={sp.id}
-                      type="button"
-                      onClick={() => setInspectingPreset(sp)}
-                      className={`p-2 sm:p-2.5 rounded-2xl border text-center transition cursor-pointer min-w-0 shadow-2xs ${pal} ${
-                        active ? 'ring-2 ring-teal-600' : ''
-                      }`}
-                      title={`Click to view ${sp.title}`}
-                    >
-                      <div className="text-[11px] sm:text-xs font-extrabold truncate">
-                        {compactSeq}
-                      </div>
-                      <div className="text-[9px] sm:text-[10px] font-semibold opacity-75 truncate mt-0.5">
-                        {d.targetRounds || 12}R • {sp.title.replace(/^Pranayama\s+/i, '')}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              {onSaveItem && (
+                <button
+                  type="button"
+                  disabled={resettingDefaults}
+                  onClick={handleResetDefaultRatios}
+                  className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer disabled:opacity-50"
+                  title="Restore 4 default ratios: 2:8:4:8, 3:10:6:10, 4:12:8:12, 4:16:8:16"
+                >
+                  {resettingDefaults ? 'Restoring...' : 'Reset 4 Defaults'}
+                </button>
+              )}
             </div>
-          )}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
+              {(savedCloudPresets.length > 0
+                ? savedCloudPresets
+                : DEFAULT_PRANAYAMA_RATIOS.map((d, idx) => ({
+                    id: `virtual_${idx}`,
+                    userId,
+                    itemType: 'clock_preset' as const,
+                    title: d.title,
+                    category: 'Pranayama Ratio',
+                    data: d,
+                    sortOrder: idx,
+                    createdAt: '',
+                    updatedAt: '',
+                  }))
+              ).map((sp, spIdx) => {
+                const d = sp.data || {};
+                const active = selectedPresetId === sp.id;
+                const compactSeq = `${d.inhaleSec || 2}:${d.holdInSec ?? 8}:${d.exhaleSec || 4}:${d.holdOutSec ?? 8}`;
+                const journalPalettes = [
+                  'bg-[#EFF6FF] hover:bg-[#DBEAFE]/70 border-[#BFDBFE] text-blue-950',
+                  'bg-[#FEF3C7]/75 hover:bg-[#FDE68A]/70 border-[#FDE68A] text-amber-950',
+                  'bg-[#ECFDF5] hover:bg-[#D1FAE5]/70 border-[#A7F3D0] text-emerald-950',
+                  'bg-[#FAF5FF] hover:bg-[#F3E8FF]/80 border-[#E9D5FF] text-purple-950',
+                ];
+                const pal = journalPalettes[spIdx % journalPalettes.length];
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => setInspectingPreset(sp)}
+                    className={`p-2 sm:p-2.5 rounded-2xl border text-center transition cursor-pointer min-w-0 shadow-2xs ${pal} ${
+                      active ? 'ring-2 ring-teal-600' : ''
+                    }`}
+                    title={`Click to use or edit ${sp.title}`}
+                  >
+                    <div className="text-xs sm:text-sm font-black truncate">
+                      {compactSeq}
+                    </div>
+                    <div className="text-[10px] font-semibold opacity-75 truncate mt-0.5">
+                      {d.targetRounds || 12}R • {sp.title}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Ratio & Breath Sounds Setup Popup Modal (Opens Only via Button!) */}
           {ratioModalOpen && (
@@ -962,23 +1084,33 @@ export default function PlannerClockSection({
                   </button>
                 </div>
 
-                {/* Quick Breath Ratios */}
+                {/* Quick Default Breath Ratios (Directly Editable Seconds) */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-extrabold text-slate-500 uppercase">Quick Ratios</span>
+                  <span className="text-[11px] font-extrabold text-slate-500 uppercase">Default Ratios</span>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {[
-                      { label: '1:1:2', r: [1, 1, 2, 0] as const },
-                      { label: '1:4:2', r: [1, 4, 2, 0] as const },
-                      { label: '1:4:2:4', r: [1, 4, 2, 4] as const },
-                      { label: '1:1:1:1', r: [1, 1, 1, 1] as const },
-                    ].map((item) => (
+                    {DEFAULT_PRANAYAMA_RATIOS.map((def) => (
                       <button
-                        key={item.label}
+                        key={def.title}
                         type="button"
-                        onClick={() => applyBreathRatio(item.r[0], item.r[1], item.r[2], item.r[3])}
+                        onClick={() => {
+                          setPranaRunning(false);
+                          setPranaFinished(false);
+                          setInhaleSec(def.inhaleSec);
+                          setHoldInSec(def.holdInSec);
+                          setExhaleSec(def.exhaleSec);
+                          setHoldOutSec(def.holdOutSec);
+                          setTargetRounds(def.targetRounds);
+                          setPranaPhase('inhale');
+                          setPranaPhaseLeft(def.inhaleSec);
+                          setPranaRound(1);
+                          setPranaElapsedSec(0);
+                          if (!presetNameInput.trim()) {
+                            setPresetNameInput(def.title);
+                          }
+                        }}
                         className="px-2.5 py-1 rounded-xl border border-teal-200 bg-teal-50/80 hover:bg-teal-100 text-teal-900 text-[11px] font-extrabold cursor-pointer"
                       >
-                        {item.label}
+                        {def.title}
                       </button>
                     ))}
                   </div>
@@ -1141,14 +1273,14 @@ export default function PlannerClockSection({
                   </div>
                 </div>
 
-                {/* 1-Line Preset Save + Done Bar */}
-                <div className="pt-1 flex items-center gap-1.5 sm:gap-2">
+                {/* 1-Line Preset Save + Update + Done Bar */}
+                <div className="pt-1 flex flex-wrap items-center gap-1.5 sm:gap-2">
                   <input
                     type="text"
                     value={presetNameInput}
                     onChange={(e) => setPresetNameInput(e.target.value)}
-                    placeholder="Preset name..."
-                    className="flex-1 min-w-0 px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
+                    placeholder="Preset name (e.g. 2:8:4:8)..."
+                    className="flex-1 min-w-[120px] px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
                   />
                   {savedPranaNotice && (
                     <span className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 text-[11px] font-extrabold shrink-0">
@@ -1158,12 +1290,22 @@ export default function PlannerClockSection({
                   <button
                     type="button"
                     disabled={savingPrana}
-                    onClick={handleSavePranayamaPreset}
+                    onClick={() => handleSavePranayamaPreset(false)}
                     className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60 shrink-0"
                   >
                     {savingPrana ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                    <span>Save</span>
+                    <span>{editingPresetId ? 'Update' : 'Save'}</span>
                   </button>
+                  {editingPresetId && (
+                    <button
+                      type="button"
+                      disabled={savingPrana}
+                      onClick={() => handleSavePranayamaPreset(true)}
+                      className="px-2.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-xs font-bold cursor-pointer disabled:opacity-60 shrink-0"
+                    >
+                      Save New
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1241,8 +1383,8 @@ export default function PlannerClockSection({
                       <div>💨 Exhale Sound: <strong className="text-slate-900">{exLabel}</strong></div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      {onDeleteItem && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      {onDeleteItem && !String(inspectingPreset.id).startsWith('virtual_') && (
                         <button
                           type="button"
                           onClick={async () => {
@@ -1255,13 +1397,22 @@ export default function PlannerClockSection({
                           <Trash2 className="w-3.5 h-3.5" /> Delete
                         </button>
                       )}
-                      <div className="flex items-center gap-2 ml-auto">
+                      <div className="flex items-center gap-1.5 ml-auto">
                         <button
                           type="button"
-                          onClick={() => setInspectingPreset(null)}
-                          className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold cursor-pointer"
+                          onClick={() => {
+                            const target = inspectingPreset;
+                            applySavedCloudPreset(target);
+                            setEditingPresetId(
+                              String(target.id).startsWith('virtual_') ? null : target.id
+                            );
+                            setPresetNameInput(target.title || '');
+                            setInspectingPreset(null);
+                            setRatioModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 font-bold cursor-pointer"
                         >
-                          Close
+                          <Edit3 className="w-3.5 h-3.5" /> Edit
                         </button>
                         <button
                           type="button"
