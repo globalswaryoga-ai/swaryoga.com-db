@@ -273,6 +273,18 @@ function addDaysToYmd(dateStr: string, offsetDays: number): string {
   ).padStart(2, '0')}`;
 }
 
+function countHabitDays(startStr: string, endStr?: string): number {
+  if (!startStr || !endStr) return 30;
+  const [sy, sm, sd] = startStr.split('-').map(Number);
+  const [ey, em, ed] = endStr.split('-').map(Number);
+  if (!sy || !sm || !sd || !ey || !em || !ed) return 30;
+  const startDt = new Date(sy, sm - 1, sd);
+  const endDt = new Date(ey, em - 1, ed);
+  const diff = Math.round((endDt.getTime() - startDt.getTime()) / (24 * 60 * 60 * 1000)) + 1;
+  if (!Number.isFinite(diff) || diff < 1) return 1;
+  return Math.min(366, diff);
+}
+
 function formatShortDayMonth(dateStr: string): string {
   const [y, m, d] = String(dateStr || '').split('-').map(Number);
   if (!y || !m || !d) return '';
@@ -306,6 +318,7 @@ interface JournalDraftState {
   habitFeelings: string;
   habitActionPlan: string;
   habitTrackStartDate: string;
+  habitTrackEndDate: string;
   habitCompletedDates: Record<string, boolean>;
 }
 
@@ -581,7 +594,10 @@ export default function PlannerJournalSection({
               habitEffects: d.habitEffects.trim(),
               habitFeelings: d.habitFeelings.trim(),
               habitActionPlan: d.habitActionPlan.trim(),
-              habitTrackStartDate: d.habitTrackStartDate || d.date || getTodayStr(),
+              habitTrackStartDate: d.date || d.habitTrackStartDate || getTodayStr(),
+              habitTrackEndDate:
+                d.habitTrackEndDate ||
+                addDaysToYmd(d.date || d.habitTrackStartDate || getTodayStr(), 29),
               habitCompletedDates: d.habitCompletedDates || {},
             }
           : {}),
@@ -611,6 +627,7 @@ export default function PlannerJournalSection({
       habitFeelings: d.habitFeelings,
       habitActionPlan: d.habitActionPlan,
       habitTrackStartDate: d.habitTrackStartDate,
+      habitTrackEndDate: d.habitTrackEndDate,
       habitCompletedDates: d.habitCompletedDates,
     });
 
@@ -621,10 +638,11 @@ export default function PlannerJournalSection({
     setAutoSaveStatus('idle');
     setAutoSaveTimeLabel('');
 
+    const startD = presetDate || getTodayStr();
     const fallback: JournalDraftState = {
       section,
       title: '',
-      date: presetDate || getTodayStr(),
+      date: startD,
       time: getNowTimeStr(),
       description: '',
       richHtml: '',
@@ -640,7 +658,8 @@ export default function PlannerJournalSection({
       habitEffects: '',
       habitFeelings: '',
       habitActionPlan: '',
-      habitTrackStartDate: presetDate || getTodayStr(),
+      habitTrackStartDate: startD,
+      habitTrackEndDate: addDaysToYmd(startD, 29),
       habitCompletedDates: {},
     };
 
@@ -700,6 +719,10 @@ export default function PlannerJournalSection({
       habitFeelings: String(it.data?.habitFeelings || ''),
       habitActionPlan: String(it.data?.habitActionPlan || ''),
       habitTrackStartDate: String(it.data?.habitTrackStartDate || getEntryDate(it) || getTodayStr()),
+      habitTrackEndDate: String(
+        it.data?.habitTrackEndDate ||
+          addDaysToYmd(String(it.data?.habitTrackStartDate || getEntryDate(it) || getTodayStr()), 29)
+      ),
       habitCompletedDates:
         it.data?.habitCompletedDates && typeof it.data.habitCompletedDates === 'object'
           ? { ...(it.data.habitCompletedDates as Record<string, boolean>) }
@@ -909,6 +932,9 @@ export default function PlannerJournalSection({
 
   const startNextHabit30Days = async (it: PlannerItem) => {
     const todayStr = getTodayStr();
+    const prevStart = String(it.data?.habitTrackStartDate || getEntryDate(it) || todayStr);
+    const totalDays = countHabitDays(prevStart, it.data?.habitTrackEndDate);
+    const nextEnd = addDaysToYmd(todayStr, totalDays - 1);
     const saved = await onSaveItem({
       id: it.id,
       itemType: 'journal',
@@ -917,6 +943,7 @@ export default function PlannerJournalSection({
       data: {
         ...(it.data || {}),
         habitTrackStartDate: todayStr,
+        habitTrackEndDate: nextEnd,
       },
     });
     if (saved && readingItem?.id === it.id) {
@@ -927,12 +954,14 @@ export default function PlannerJournalSection({
   const renderHabit30DayTracker = (it: PlannerItem) => {
     const todayStr = getTodayStr();
     const startDate = String(it.data?.habitTrackStartDate || getEntryDate(it) || todayStr);
+    const endDate = String(it.data?.habitTrackEndDate || addDaysToYmd(startDate, 29));
+    const totalDays = countHabitDays(startDate, endDate);
     const completedMap =
       it.data?.habitCompletedDates && typeof it.data.habitCompletedDates === 'object'
         ? (it.data.habitCompletedDates as Record<string, boolean>)
         : {};
 
-    const days = Array.from({ length: 30 }, (_, idx) => {
+    const days = Array.from({ length: totalDays }, (_, idx) => {
       const dateStr = addDaysToYmd(startDate, idx);
       const isDone = Boolean(completedMap[dateStr]);
       const isToday = dateStr === todayStr;
@@ -943,7 +972,7 @@ export default function PlannerJournalSection({
     const doneCount = days.filter((d) => d.isDone).length;
     const missedCount = days.filter((d) => !d.isDone && d.isPast).length;
     const todayBox = days.find((d) => d.isToday);
-    const cycleEnded = days[29].dateStr < todayStr;
+    const cycleEnded = days[days.length - 1].dateStr < todayStr;
 
     return (
       <div
@@ -954,9 +983,9 @@ export default function PlannerJournalSection({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="text-xs font-extrabold flex flex-wrap items-center gap-1.5">
-              <span>30-Day Habit Tracker</span>
+              <span>{totalDays}-Day Habit Tracker</span>
               <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-extrabold">
-                {doneCount}/30 Done
+                {doneCount}/{totalDays} Done
               </span>
               {missedCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-extrabold">
@@ -966,7 +995,7 @@ export default function PlannerJournalSection({
             </div>
             <div className={`text-[10px] font-medium ${subText}`}>
               {getEntryTime(it) ? `Time: ${getEntryTime(it)} • ` : ''}
-              Start: {formatReadableDate(startDate)} • Today open for 24h
+              {formatReadableDate(startDate)} → {formatReadableDate(endDate)} • Today open for 24h
             </div>
           </div>
 
@@ -992,7 +1021,7 @@ export default function PlannerJournalSection({
                 onClick={() => startNextHabit30Days(it)}
                 className="px-2.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold cursor-pointer"
               >
-                Start Next 30 Days
+                Start Next {totalDays} Days
               </button>
             )}
           </div>
@@ -2033,11 +2062,29 @@ export default function PlannerJournalSection({
               {/* Date, Time & Optional Idea Status */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-xs font-bold mb-1">Date</label>
+                  <label className="block text-xs font-bold mb-1">
+                    {draft.section === 'habits' ? 'Start Date' : 'Date'}
+                  </label>
                   <input
                     type="date"
                     value={draft.date}
-                    onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+                    onChange={(e) => {
+                      const nextDate = e.target.value;
+                      setDraft((prev) => {
+                        if (!prev) return prev;
+                        const needEndShift =
+                          prev.section === 'habits' &&
+                          (!prev.habitTrackEndDate || prev.habitTrackEndDate < nextDate);
+                        return {
+                          ...prev,
+                          date: nextDate,
+                          habitTrackStartDate: nextDate,
+                          ...(needEndShift
+                            ? { habitTrackEndDate: addDaysToYmd(nextDate, 29) }
+                            : {}),
+                        };
+                      });
+                    }}
                     className={`w-full px-3 py-2 rounded-xl border text-xs sm:text-sm ${inputCls}`}
                   />
                 </div>
@@ -2164,6 +2211,134 @@ export default function PlannerJournalSection({
                       className={`w-full px-3.5 py-2 rounded-xl border text-xs sm:text-sm ${inputCls}`}
                     />
                   </div>
+
+                  {/* Month Tracker (Custom End Date, Default 30 Days) inside Add/Edit Modal */}
+                  {(() => {
+                    const todayStr = getTodayStr();
+                    const trackStart = draft.date || draft.habitTrackStartDate || todayStr;
+                    const trackEnd = draft.habitTrackEndDate || addDaysToYmd(trackStart, 29);
+                    const totalDays = countHabitDays(trackStart, trackEnd);
+                    const trackDays = Array.from({ length: totalDays }, (_, idx) => {
+                      const dStr = addDaysToYmd(trackStart, idx);
+                      const isDone = Boolean(draft.habitCompletedDates?.[dStr]);
+                      const isToday = dStr === todayStr;
+                      const isPast = dStr < todayStr;
+                      return { dayNum: idx + 1, dateStr: dStr, isDone, isToday, isPast };
+                    });
+                    const todayDone = Boolean(draft.habitCompletedDates?.[todayStr]);
+
+                    const toggleDraftToday = () => {
+                      setDraft((prev) => {
+                        if (!prev) return prev;
+                        const nextMap = { ...(prev.habitCompletedDates || {}) };
+                        if (nextMap[todayStr]) {
+                          delete nextMap[todayStr];
+                        } else {
+                          nextMap[todayStr] = true;
+                        }
+                        return {
+                          ...prev,
+                          habitTrackStartDate: trackStart,
+                          habitTrackEndDate: trackEnd,
+                          habitCompletedDates: nextMap,
+                        };
+                      });
+                    };
+
+                    return (
+                      <div
+                        className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                          darkMode ? 'bg-slate-900/75 border-slate-700' : 'bg-slate-50/90 border-slate-200'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-xs font-extrabold flex items-center gap-1.5">
+                              <span>📅 Month Tracker ({totalDays} Days)</span>
+                              <span className="px-2 py-0.5 rounded-full bg-teal-100 text-teal-900 text-[10px] font-extrabold">
+                                Daily • 24h Window
+                              </span>
+                            </div>
+                            <div className={`text-[10px] font-medium mt-0.5 ${subText}`}>
+                              Starts {formatReadableDate(trackStart)} • Track automatically added to habit card
+                            </div>
+                          </div>
+
+                          {trackDays.some((d) => d.isToday) && (
+                            <button
+                              type="button"
+                              onClick={toggleDraftToday}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border transition cursor-pointer ${
+                                todayDone
+                                  ? 'bg-emerald-600 border-emerald-700 text-white'
+                                  : 'bg-yellow-100 hover:bg-yellow-200 border-yellow-400 text-amber-950'
+                              }`}
+                            >
+                              <Check className="w-3.5 h-3.5 stroke-[3]" />
+                              <span>{todayDone ? 'Today Done' : 'Check Today'}</span>
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                          <div>
+                            <label className="block text-[11px] font-bold mb-1">
+                              Month Tracker End Date
+                            </label>
+                            <input
+                              type="date"
+                              min={trackStart}
+                              value={trackEnd}
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  habitTrackStartDate: trackStart,
+                                  habitTrackEndDate: e.target.value || addDaysToYmd(trackStart, 29),
+                                })
+                              }
+                              className={`w-full px-3 py-1.5 rounded-xl border text-xs font-semibold ${inputCls}`}
+                            />
+                          </div>
+                          <div className={`text-[11px] ${subText} sm:pt-4`}>
+                            <strong>{totalDays}-day cycle:</strong> {formatReadableDate(trackStart)} →{' '}
+                            {formatReadableDate(trackEnd)}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 overflow-x-auto flex-nowrap py-1 px-0.5 scroll-smooth [scrollbar-width:thin]">
+                          {trackDays.map((day) => {
+                            const boxStyle = day.isDone
+                              ? 'bg-emerald-500 border-emerald-600 text-white'
+                              : day.isPast
+                              ? 'bg-rose-500 border-rose-600 text-white cursor-not-allowed'
+                              : day.isToday
+                              ? 'bg-yellow-100 border-yellow-400 text-amber-950 ring-2 ring-amber-400 hover:bg-yellow-200 cursor-pointer'
+                              : darkMode
+                              ? 'bg-yellow-950/60 border-yellow-500/60 text-yellow-100 cursor-not-allowed'
+                              : 'bg-[#FEF9C3]/80 border-[#FDE047] text-amber-900 cursor-not-allowed';
+
+                            return (
+                              <button
+                                key={day.dateStr}
+                                type="button"
+                                disabled={!day.isToday}
+                                onClick={() => day.isToday && toggleDraftToday()}
+                                className={`w-11 h-10 shrink-0 rounded-xl border flex flex-col items-center justify-center leading-none transition select-none ${boxStyle}`}
+                              >
+                                <div className="flex items-center gap-0.5 text-[10px] font-black">
+                                  {day.isDone && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                                  <span>{day.dayNum}</span>
+                                </div>
+                                <span className="text-[8px] font-semibold opacity-90 mt-0.5">
+                                  {day.isToday ? 'Today' : formatShortDayMonth(day.dateStr)}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 

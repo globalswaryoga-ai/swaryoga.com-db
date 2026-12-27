@@ -26,6 +26,7 @@ export interface PlannerJournalData {
   habitFeelings?: string;
   habitActionPlan?: string;
   habitTrackStartDate?: string;
+  habitTrackEndDate?: string;
   habitCompletedDates?: Record<string, boolean>;
   richHtml?: string;
 }
