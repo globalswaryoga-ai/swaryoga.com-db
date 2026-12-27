@@ -6,8 +6,12 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowUpDown,
+  Bell,
   Building2,
   Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
   Download,
   Edit3,
   FolderPlus,
@@ -16,6 +20,7 @@ import {
   Loader2,
   PieChart,
   Plus,
+  Repeat,
   Scale,
   Tag,
   Trash2,
@@ -29,12 +34,14 @@ import {
   getReportPeriodRange,
   type ReportPeriodKey,
 } from '@/lib/accountingReportPeriod';
+import { usePlannerLang } from './plannerTranslations';
 import type {
   AccBankType,
   AccCategoryKind,
   AccHoldingDirection,
   AccHoldingType,
   AccPaymentMode,
+  AccTxnRepeatType,
   AccTxnType,
   PlannerAccBank,
   PlannerAccCategory,
@@ -79,6 +86,76 @@ function getThisMonthStr(): string {
   return getTodayStr().slice(0, 7);
 }
 
+function parseYmd(dateStr: string): Date | null {
+  const [y, m, d] = String(dateStr || '').split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+}
+
+function toYmd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function addDaysYmd(dateStr: string, days: number): string {
+  const dt = parseYmd(dateStr);
+  if (!dt) return dateStr;
+  dt.setDate(dt.getDate() + days);
+  return toYmd(dt);
+}
+
+function diffDaysYmd(fromStr: string, toStr: string): number {
+  const a = parseYmd(fromStr);
+  const b = parseYmd(toStr);
+  if (!a || !b) return 0;
+  return Math.round((b.getTime() - a.getTime()) / (24 * 60 * 60 * 1000));
+}
+
+function advanceRepeatDate(
+  startDateStr: string,
+  stepIndex: number,
+  repeatType: AccTxnRepeatType,
+  customDays: number
+): string {
+  const base = parseYmd(startDateStr);
+  if (!base || stepIndex <= 0) return startDateStr;
+
+  if (repeatType === 'daily') {
+    return toYmd(new Date(base.getFullYear(), base.getMonth(), base.getDate() + stepIndex));
+  }
+  if (repeatType === 'weekly') {
+    return toYmd(new Date(base.getFullYear(), base.getMonth(), base.getDate() + stepIndex * 7));
+  }
+  if (repeatType === 'custom') {
+    const step = Math.max(1, Number(customDays) || 1);
+    return toYmd(new Date(base.getFullYear(), base.getMonth(), base.getDate() + stepIndex * step));
+  }
+  if (repeatType === 'monthly') {
+    const targetMonthIndex = base.getMonth() + stepIndex;
+    const targetYear = base.getFullYear() + Math.floor(targetMonthIndex / 12);
+    const normMonth = ((targetMonthIndex % 12) + 12) % 12;
+    const lastDay = new Date(targetYear, normMonth + 1, 0).getDate();
+    return toYmd(new Date(targetYear, normMonth, Math.min(base.getDate(), lastDay)));
+  }
+  if (repeatType === 'yearly') {
+    const targetYear = base.getFullYear() + stepIndex;
+    const targetMonth = base.getMonth();
+    const lastDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+    return toYmd(new Date(targetYear, targetMonth, Math.min(base.getDate(), lastDay)));
+  }
+  return startDateStr;
+}
+
+const REPEAT_OPTIONS: Array<{ value: AccTxnRepeatType; label: string }> = [
+  { value: 'once', label: 'Once (No Repeat)' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'yearly', label: 'Yearly' },
+  { value: 'custom', label: 'Custom Days' },
+];
+
 export default function PlannerAccountsSection({
   token,
   openMastersKey = 0,
@@ -87,6 +164,7 @@ export default function PlannerAccountsSection({
   onShowToast,
   onCreateEmiReminder,
 }: Props) {
+  const { t } = usePlannerLang();
   const [subTab, setSubTab] = useState<AccSubTab>('overview');
   const [reportFocus, setReportFocus] = useState<'all' | 'pl' | 'bs'>('all');
 
@@ -103,6 +181,10 @@ export default function PlannerAccountsSection({
       setTxnType('expense');
       setTxnAmount('');
       setTxnDate(expensePrefillDate || getTodayStr());
+      setTxnRepeatType('once');
+      setTxnRepeatIntervalDays('7');
+      setTxnRepeatEndDate('');
+      setTxnPaidDates([]);
       setAddingInlineCat(false);
       setTxnModalOpen(true);
     }
@@ -223,6 +305,11 @@ export default function PlannerAccountsSection({
   const [txnMode, setTxnMode] = useState<AccPaymentMode>('bank');
   const [txnParty, setTxnParty] = useState('');
   const [txnDesc, setTxnDesc] = useState('');
+  const [txnRepeatType, setTxnRepeatType] = useState<AccTxnRepeatType>('once');
+  const [txnRepeatIntervalDays, setTxnRepeatIntervalDays] = useState('7');
+  const [txnRepeatEndDate, setTxnRepeatEndDate] = useState('');
+  const [txnPaidDates, setTxnPaidDates] = useState<string[]>([]);
+  const [remindersOpen, setRemindersOpen] = useState(false);
 
   // Filters
   const [txnFilterMonth, setTxnFilterMonth] = useState<string>(getThisMonthStr());
@@ -242,6 +329,10 @@ export default function PlannerAccountsSection({
       setTxnMode(existing.paymentMode || 'bank');
       setTxnParty(existing.partyName || '');
       setTxnDesc(existing.description || '');
+      setTxnRepeatType((existing.repeatType || 'once') as AccTxnRepeatType);
+      setTxnRepeatIntervalDays(String(existing.repeatIntervalDays || 7));
+      setTxnRepeatEndDate(existing.repeatEndDate || '');
+      setTxnPaidDates(Array.isArray(existing.paidDates) ? existing.paidDates : []);
     } else {
       setEditingTxnId(null);
       setTxnType(type);
@@ -255,6 +346,10 @@ export default function PlannerAccountsSection({
       setTxnMode(banks[0]?.accountType === 'cash' ? 'cash' : 'bank');
       setTxnParty('');
       setTxnDesc('');
+      setTxnRepeatType('once');
+      setTxnRepeatIntervalDays('7');
+      setTxnRepeatEndDate('');
+      setTxnPaidDates([]);
     }
     setAddingInlineCat(false);
     setTxnModalOpen(true);
@@ -305,6 +400,10 @@ export default function PlannerAccountsSection({
         paymentMode: txnMode,
         partyName: txnParty.trim(),
         description: txnDesc.trim(),
+        repeatType: txnType === 'expense' ? txnRepeatType : 'once',
+        repeatIntervalDays: txnRepeatType === 'custom' ? Math.max(1, Number(txnRepeatIntervalDays || 1)) : 1,
+        repeatEndDate: txnType === 'expense' && txnRepeatType !== 'once' ? txnRepeatEndDate.trim() : '',
+        paidDates: txnPaidDates,
       },
       editingTxnId ? 'Entry updated' : 'Entry saved'
     );
@@ -500,6 +599,158 @@ export default function PlannerAccountsSection({
   const [reportPeriod, setReportPeriod] = useState<ReportPeriodKey>('monthly');
   const [reportMonth, setReportMonth] = useState<string>(getThisMonthStr());
   const [reportYear, setReportYear] = useState<number>(new Date().getFullYear());
+
+  const upcoming15DayDues = useMemo(() => {
+    const today = getTodayStr();
+    const horizon = addDaysYmd(today, 15);
+    const items: Array<{
+      key: string;
+      kind: 'expense' | 'loan';
+      dueDate: string;
+      daysLeft: number;
+      title: string;
+      subtitle: string;
+      repeatLabel: string;
+      amount: number;
+      sourceTxn?: PlannerAccTransaction;
+      sourceHolding?: PlannerAccHolding;
+    }> = [];
+
+    for (const t of transactions) {
+      if (t.txnType !== 'expense') continue;
+      const rType: AccTxnRepeatType = (t.repeatType || 'once') as AccTxnRepeatType;
+      if (rType === 'once') continue;
+      if (!t.date) continue;
+
+      const intervalDays = Math.max(1, Number(t.repeatIntervalDays || 1));
+      const endDate = (t.repeatEndDate || '').trim();
+      const paidSet = new Set(Array.isArray(t.paidDates) ? t.paidDates : []);
+      const repeatLabel =
+        rType === 'custom'
+          ? `Every ${intervalDays}d`
+          : rType.charAt(0).toUpperCase() + rType.slice(1);
+
+      for (let step = 0; step < 600; step++) {
+        const occDate = advanceRepeatDate(t.date, step, rType, intervalDays);
+        if (endDate && occDate > endDate) break;
+        if (occDate > horizon) break;
+        // step 0 is the anchor entry already saved unless scheduled strictly in the future
+        if (step === 0 && occDate <= today) continue;
+        if (occDate < today) continue;
+        if (paidSet.has(occDate)) continue;
+
+        items.push({
+          key: `exp_${t.id}_${occDate}`,
+          kind: 'expense',
+          dueDate: occDate,
+          daysLeft: diffDaysYmd(today, occDate),
+          title: t.categoryName || t.description || 'Repeating Expense',
+          subtitle: [t.partyName, t.bankName || 'Cash', t.description].filter(Boolean).join(' • '),
+          repeatLabel,
+          amount: Number(t.amount || 0),
+          sourceTxn: t,
+        });
+      }
+    }
+
+    for (const h of holdings) {
+      if (h.holdingType !== 'loan' || h.status !== 'active' || !h.dueDate) continue;
+      if (h.dueDate < today || h.dueDate > horizon) continue;
+      const amt = Number(h.emiAmount || h.currentValue || h.amount || 0);
+      if (!(amt > 0)) continue;
+      items.push({
+        key: `loan_${h.id}_${h.dueDate}`,
+        kind: 'loan',
+        dueDate: h.dueDate,
+        daysLeft: diffDaysYmd(today, h.dueDate),
+        title: `${h.name} (Loan EMI)`,
+        subtitle: [h.categoryName, h.bankName].filter(Boolean).join(' • '),
+        repeatLabel: h.direction === 'asset' ? 'Receivable' : 'EMI Due',
+        amount: amt,
+        sourceHolding: h,
+      });
+    }
+
+    items.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    return items;
+  }, [transactions, holdings]);
+
+  const upcoming15DayTotal = useMemo(
+    () => upcoming15DayDues.reduce((sum, item) => sum + item.amount, 0),
+    [upcoming15DayDues]
+  );
+
+  const handleMarkReminderPaid = async (item: (typeof upcoming15DayDues)[number]) => {
+    if (item.kind === 'expense' && item.sourceTxn) {
+      const t = item.sourceTxn;
+      const paidOk = await saveEntity({
+        entity: 'transaction',
+        txnType: 'expense',
+        amount: t.amount,
+        date: item.dueDate,
+        categoryId: t.categoryId,
+        categoryName: t.categoryName,
+        bankId: t.bankId,
+        bankName: t.bankName,
+        paymentMode: t.paymentMode,
+        partyName: t.partyName,
+        description: t.description ? `${t.description} (Auto Reminder Paid)` : 'Repeating Expense Paid',
+        repeatType: 'once',
+      });
+      if (paidOk) {
+        const nextPaid = Array.from(new Set([...(t.paidDates || []), item.dueDate]));
+        await saveEntity(
+          {
+            entity: 'transaction',
+            id: t.id,
+            txnType: t.txnType,
+            amount: t.amount,
+            date: t.date,
+            categoryId: t.categoryId,
+            categoryName: t.categoryName,
+            bankId: t.bankId,
+            bankName: t.bankName,
+            paymentMode: t.paymentMode,
+            partyName: t.partyName,
+            description: t.description,
+            repeatType: t.repeatType || 'once',
+            repeatIntervalDays: t.repeatIntervalDays || 1,
+            repeatEndDate: t.repeatEndDate || '',
+            paidDates: nextPaid,
+          },
+          `Paid & recorded (${item.dueDate})`
+        );
+      }
+      return;
+    }
+
+    if (item.kind === 'loan' && item.sourceHolding) {
+      const h = item.sourceHolding;
+      const nextDueDate = advanceRepeatDate(h.dueDate, 1, 'monthly', 30);
+      await saveEntity(
+        {
+          entity: 'holding',
+          id: h.id,
+          holdingType: h.holdingType,
+          direction: h.direction,
+          name: h.name,
+          categoryName: h.categoryName,
+          amount: h.amount,
+          currentValue: Math.max(0, Number(h.currentValue ?? h.amount) - item.amount),
+          interestRate: h.interestRate,
+          emiAmount: h.emiAmount,
+          paidAmount: Number(h.paidAmount || 0) + item.amount,
+          startDate: h.startDate,
+          dueDate: nextDueDate,
+          bankId: h.bankId,
+          bankName: h.bankName,
+          status: h.status,
+          notes: h.notes,
+        },
+        `EMI marked paid · next due ${nextDueDate}`
+      );
+    }
+  };
 
   // Core Calculations
   const thisMonthPrefix = getThisMonthStr();
@@ -770,9 +1021,9 @@ export default function PlannerAccountsSection({
           <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
               {subTab === 'overview'
-                ? 'Accounts & P&L'
+                ? t('acc.title')
                 : subTab === 'transactions'
-                ? 'Income & Expense'
+                ? t('acc.incomeExpense')
                 : subTab === 'masters'
                 ? 'Banks & Categories'
                 : subTab === 'holdings'
@@ -811,6 +1062,112 @@ export default function PlannerAccountsSection({
             <span>Entry</span>
           </button>
         </div>
+      </div>
+
+      {/* Header Reminder Payments Row (Next 15 Days Only — Expand & Minimize) */}
+      <div className="rounded-2xl border border-amber-200 bg-amber-50/75 overflow-hidden shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setRemindersOpen((v) => !v)}
+          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-amber-100/50 transition cursor-pointer"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-7 h-7 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 flex items-center justify-center shrink-0">
+              <Bell className="w-3.5 h-3.5" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-extrabold text-slate-900 flex flex-wrap items-center gap-1.5">
+                <span>{t('acc.reminders15')}</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                    upcoming15DayDues.length > 0
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}
+                >
+                  {upcoming15DayDues.length} due
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-600 truncate">
+                {upcoming15DayDues.length > 0
+                  ? `Total due in 15 days: ${fmt(upcoming15DayTotal)} • Tap to ${remindersOpen ? 'minimize' : 'open'}`
+                  : 'No repeating bills or EMIs due in the next 15 days'}
+              </div>
+            </div>
+          </div>
+
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-[11px] font-extrabold text-amber-900 shrink-0">
+            <span>{remindersOpen ? 'Minimize' : 'Open'}</span>
+            {remindersOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </span>
+        </button>
+
+        {remindersOpen && (
+          <div className="border-t border-amber-200/80 bg-white px-3.5 py-3 space-y-2">
+            {upcoming15DayDues.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 py-1">
+                <p className="text-xs text-slate-500">
+                  Add a repeating expense (Daily, Weekly, Monthly, Yearly, or Custom) to see the next 15 days of dues here.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openTxnModal('expense')}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" /> Add Repeating Expense
+                </button>
+              </div>
+            ) : (
+              upcoming15DayDues.map((d) => (
+                <div
+                  key={d.key}
+                  className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          d.daysLeft === 0
+                            ? 'bg-rose-600 text-white'
+                            : d.daysLeft <= 3
+                            ? 'bg-amber-200 text-amber-950'
+                            : 'bg-sky-100 text-sky-900'
+                        }`}
+                      >
+                        {d.daysLeft === 0 ? 'Due Today' : `In ${d.daysLeft} day${d.daysLeft > 1 ? 's' : ''}`}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-100 text-violet-900 text-[10px] font-bold">
+                        <Repeat className="w-2.5 h-2.5" /> {d.repeatLabel}
+                      </span>
+                      <span className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                        {d.title}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      Due: <strong className="text-slate-700">{d.dueDate}</strong>
+                      {d.subtitle ? ` • ${d.subtitle}` : ''}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs sm:text-sm font-black text-rose-700">
+                      {fmt(d.amount)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleMarkReminderPaid(d)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                      title="Mark this payment as paid"
+                    >
+                      <Check className="w-3 h-3" /> Paid
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
       </div>
 
       {/* Desktop Sub-Tabs */}
@@ -1058,6 +1415,15 @@ export default function PlannerAccountsSection({
                     <span className="text-sm font-extrabold text-slate-900">
                       {t.categoryName || 'General'}
                     </span>
+                    {t.txnType === 'expense' && t.repeatType && t.repeatType !== 'once' && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-100 text-violet-900 text-[10px] font-bold">
+                        <Repeat className="w-2.5 h-2.5" />
+                        {t.repeatType === 'custom'
+                          ? `Every ${t.repeatIntervalDays || 1}d`
+                          : t.repeatType}
+                        {t.repeatEndDate ? ` → ${t.repeatEndDate}` : ''}
+                      </span>
+                    )}
                     {t.partyName && (
                       <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold">
                         {t.partyName}
@@ -2070,6 +2436,64 @@ export default function PlannerAccountsSection({
                 className="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
               />
             </div>
+
+            {txnType === 'expense' && (
+              <div className="rounded-2xl border border-violet-200 bg-violet-50/70 p-3 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-violet-900">
+                  <Repeat className="w-3.5 h-3.5" />
+                  <span>Repeat Schedule &amp; Payment Reminder</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Repeat Frequency
+                    </label>
+                    <select
+                      value={txnRepeatType}
+                      onChange={(e) => setTxnRepeatType(e.target.value as AccTxnRepeatType)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                    >
+                      {REPEAT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {txnRepeatType !== 'once' && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        End Date (Optional)
+                      </label>
+                      <input
+                        type="date"
+                        min={txnDate || undefined}
+                        value={txnRepeatEndDate}
+                        onChange={(e) => setTxnRepeatEndDate(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {txnRepeatType === 'custom' && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Repeat Every N Days
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={txnRepeatIntervalDays}
+                      onChange={(e) => setTxnRepeatIntervalDays(e.target.value)}
+                      className="w-full sm:w-40 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="flex justify-end gap-2">
               <button

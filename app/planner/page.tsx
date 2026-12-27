@@ -16,6 +16,7 @@ import {
   Flag,
   FolderPlus,
   Gem,
+  Globe,
   Home,
   Loader2,
   LogOut,
@@ -68,6 +69,11 @@ import {
   getPlannerDeviceCreds,
   savePlannerDeviceCreds,
 } from '@/lib/plannerDeviceAuth';
+import {
+  PlannerLanguageProvider,
+  PLANNER_LANGUAGES,
+  usePlannerLang,
+} from '@/components/planner/plannerTranslations';
 import type {
   PlannerAlertMode,
   PlannerCategory,
@@ -93,7 +99,8 @@ type ActiveTab =
   | 'settings';
 type TaskViewFilter = 'all' | 'due_today' | 'next_week' | 'pending' | 'overdue' | 'completed' | 'repeating';
 
-export default function StandaloneLifePlannerApp() {
+function StandaloneLifePlannerApp() {
+  const { lang, setLang, t, currentLanguage } = usePlannerLang();
   const [booting, setBooting] = useState(true);
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<PlannerUser | null>(null);
@@ -139,6 +146,7 @@ export default function StandaloneLifePlannerApp() {
   const [accExpenseDate, setAccExpenseDate] = useState<string | undefined>(undefined);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [alarmModalOpen, setAlarmModalOpen] = useState(false);
+  const [languageModalOpen, setLanguageModalOpen] = useState(false);
 
   const navigateTo = useCallback(
     (
@@ -892,7 +900,8 @@ export default function StandaloneLifePlannerApp() {
     let vision = 0;
     let goal = 0;
     let event = 0;
-    let wordsPeople = 0;
+    let words = 0;
+    let diamondPeople = 0;
     let clockPresets = 0;
     for (const it of items) {
       if (it.itemType === 'day_plan') dayPlan += 1;
@@ -900,10 +909,11 @@ export default function StandaloneLifePlannerApp() {
       else if (it.itemType === 'vision') vision += 1;
       else if (it.itemType === 'goal') goal += 1;
       else if (it.itemType === 'event') event += 1;
-      else if (it.itemType === 'word' || it.itemType === 'diamond_person') wordsPeople += 1;
+      else if (it.itemType === 'word') words += 1;
+      else if (it.itemType === 'diamond_person') diamondPeople += 1;
       else if (it.itemType === 'clock_preset') clockPresets += 1;
     }
-    return { dayPlan, journal, vision, goal, event, wordsPeople, clockPresets };
+    return { dayPlan, journal, vision, goal, event, words, diamondPeople, clockPresets };
   }, [items]);
 
   const dailyWord = useMemo(() => {
@@ -1275,26 +1285,44 @@ export default function StandaloneLifePlannerApp() {
         >
           {(
             [
-              { id: 'today', label: 'Home (Today & Due)', icon: Home },
-              { id: 'day_plan', label: 'Day Plan (4 Blocks)', icon: Sunrise },
-              { id: 'journal', label: 'My Journal', icon: NotebookPen },
-              { id: 'clock', label: 'Pranayama & Clock', icon: Timer },
-              { id: 'tasks', label: 'Tasks & Reminders', icon: Bell },
-              { id: 'calendar', label: 'Month Calendar', icon: CalendarDays },
-              { id: 'events', label: 'Events & Meetings', icon: Calendar },
-              { id: 'vision_plan', label: 'Vision, Plan & Goals', icon: Target },
-              { id: 'words_diamond', label: 'Words & Diamond People', icon: Gem },
-              { id: 'accounts', label: 'Accounts & Balance Sheet', icon: Wallet },
-              { id: 'settings', label: 'Settings & Alerts', icon: Settings },
-            ] as Array<{ id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }>
+              { key: 'today', id: 'today' as ActiveTab, label: t('nav.home'), icon: Home },
+              { key: 'day_plan', id: 'day_plan' as ActiveTab, label: t('nav.dayPlan'), icon: Sunrise },
+              { key: 'journal', id: 'journal' as ActiveTab, label: t('nav.journal'), icon: NotebookPen },
+              { key: 'clock', id: 'clock' as ActiveTab, label: t('nav.clock'), icon: Timer },
+              { key: 'tasks', id: 'tasks' as ActiveTab, label: t('nav.tasks'), icon: Bell },
+              { key: 'calendar', id: 'calendar' as ActiveTab, label: t('nav.calendar'), icon: CalendarDays },
+              { key: 'events', id: 'events' as ActiveTab, label: t('nav.events'), icon: Calendar },
+              { key: 'vision_plan', id: 'vision_plan' as ActiveTab, label: t('nav.visionPlan'), icon: Target },
+              {
+                key: 'my_words',
+                id: 'words_diamond' as ActiveTab,
+                wordsSub: 'word' as const,
+                label: t('nav.myWords'),
+                icon: BookOpen,
+              },
+              {
+                key: 'my_diamond_people',
+                id: 'words_diamond' as ActiveTab,
+                wordsSub: 'diamond_person' as const,
+                label: t('nav.myDiamondPeople'),
+                icon: Gem,
+              },
+              { key: 'accounts', id: 'accounts' as ActiveTab, label: t('nav.accounts'), icon: Wallet },
+              { key: 'settings', id: 'settings' as ActiveTab, label: t('nav.settings'), icon: Settings },
+            ]
           ).map((nav) => {
             const Icon = nav.icon;
-            const active = activeTab === nav.id;
+            const active =
+              nav.id === 'words_diamond'
+                ? activeTab === 'words_diamond' && wordsSubView === nav.wordsSub
+                : activeTab === nav.id;
             return (
               <button
-                key={nav.id}
+                key={nav.key}
                 type="button"
-                onClick={() => navigateTo(nav.id)}
+                onClick={() =>
+                  navigateTo(nav.id, nav.wordsSub ? { wordsSub: nav.wordsSub } : undefined)
+                }
                 style={{ color: active ? '#ffffff' : '#e2e8f0' }}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
                   active ? 'bg-teal-600 shadow-md' : 'hover:bg-slate-800/80'
@@ -1466,7 +1494,7 @@ export default function StandaloneLifePlannerApp() {
             }`}
           >
             <Target className="w-3.5 h-3.5 text-purple-600 mb-0.5" />
-            <span className="truncate leading-none">Vision</span>
+            <span className="truncate leading-none">{t('mob.vision')}</span>
           </button>
 
           <button
@@ -1492,7 +1520,7 @@ export default function StandaloneLifePlannerApp() {
             }`}
           >
             <Trophy className="w-3.5 h-3.5 text-amber-600 mb-0.5" />
-            <span className="truncate leading-none">Goal</span>
+            <span className="truncate leading-none">{t('mob.goals')}</span>
           </button>
 
           <button
@@ -1521,7 +1549,7 @@ export default function StandaloneLifePlannerApp() {
             }`}
           >
             <Timer className="w-3.5 h-3.5 text-cyan-700 mb-0.5" />
-            <span className="truncate leading-none">Clock</span>
+            <span className="truncate leading-none">{t('mob.clock')}</span>
           </button>
 
           <button
@@ -1534,7 +1562,7 @@ export default function StandaloneLifePlannerApp() {
             }`}
           >
             <NotebookPen className="w-3.5 h-3.5 text-violet-700 mb-0.5" />
-            <span className="truncate leading-none">Journal</span>
+            <span className="truncate leading-none">{t('mob.journal')}</span>
           </button>
 
           <button
@@ -1555,26 +1583,28 @@ export default function StandaloneLifePlannerApp() {
           <div>
             <h1 className="text-xl font-extrabold text-slate-900 leading-tight">
               {activeTab === 'today'
-                ? 'Home — Today & Upcoming Alarms'
+                ? t('hdr.today')
                 : activeTab === 'day_plan'
-                ? 'Day Plan — Morning, Working, Evening & Night'
+                ? t('hdr.dayPlan')
                 : activeTab === 'journal'
-                ? 'My Journal — Thoughts, Ideas, Habits & Notebook'
+                ? t('hdr.journal')
                 : activeTab === 'clock'
-                ? 'Clock — Pranayama, Meditation, Timer & Stopwatch'
+                ? t('hdr.clock')
                 : activeTab === 'tasks'
-                ? 'Tasks & Reminders'
+                ? t('hdr.tasks')
                 : activeTab === 'calendar'
-                ? 'Month Calendar & Quick Planner'
+                ? t('hdr.calendar')
                 : activeTab === 'events'
-                ? 'Events, Meetings & Birthdays'
+                ? t('hdr.events')
                 : activeTab === 'vision_plan'
-                ? 'Vision, Action Plan & Goals'
+                ? t('hdr.visionPlan')
                 : activeTab === 'words_diamond'
-                ? 'Words & Diamond People'
+                ? wordsSubView === 'diamond_person'
+                  ? t('hdr.myDiamondPeople')
+                  : t('hdr.myWords')
                 : activeTab === 'accounts'
-                ? 'Accounts, P&L & Balance Sheet'
-                : 'Settings & Notifications'}
+                ? t('hdr.accounts')
+                : t('hdr.settings')}
             </h1>
             <p className="text-[11px] !text-slate-500">
               Signed in as {user.name || user.email} • WhatsApp: +{user.phone}
@@ -1592,7 +1622,7 @@ export default function StandaloneLifePlannerApp() {
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold cursor-pointer"
               >
-                <Bell className="w-3.5 h-3.5" /> Enable Alerts
+                <Bell className="w-3.5 h-3.5" /> {t('btn.enableAlerts')}
               </button>
             )}
 
@@ -1602,7 +1632,7 @@ export default function StandaloneLifePlannerApp() {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0f766e] hover:bg-[#065f46] text-white text-sm font-extrabold shadow-sm cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[3]" />
-              <span>Add Task</span>
+              <span>{t('btn.addTask')}</span>
             </button>
           </div>
         </header>
@@ -1759,8 +1789,8 @@ export default function StandaloneLifePlannerApp() {
             const homeCards = [
               {
                 key: 'tasks_today',
-                title: "Today's Tasks",
-                subtitle: 'Alarms, pending & due',
+                title: t('home.alertsTitle'),
+                subtitle: t('home.alertsSub'),
                 webDesc: 'Manage today’s alarms, overdue reminders, and repeating routines.',
                 badge: `${todayAndOverdueTasks.length} due`,
                 icon: CheckCircle2,
@@ -1775,8 +1805,8 @@ export default function StandaloneLifePlannerApp() {
               },
               {
                 key: 'day_plan',
-                title: 'Day Plan',
-                subtitle: 'Morning to Night',
+                title: t('home.dayPlanTitle'),
+                subtitle: t('home.dayPlanSub'),
                 webDesc: 'Organize Morning (4–10 AM), Working (10–5 PM), Evening & Night blocks.',
                 badge: `${dashboardCounts.dayPlan} ${dashboardCounts.dayPlan === 1 ? 'block' : 'blocks'}`,
                 icon: Sunrise,
@@ -1787,13 +1817,13 @@ export default function StandaloneLifePlannerApp() {
               },
               {
                 key: 'clock',
-                title: 'Sadhana Clock',
-                subtitle: 'Breath, meditation & timer',
+                title: t('home.clockTitle'),
+                subtitle: t('home.clockSub'),
                 webDesc: 'Pranayama ratio pacer with 10 sounds, Meditation, Timer & Stopwatch.',
                 badge:
                   dashboardCounts.clockPresets > 0
                     ? `${dashboardCounts.clockPresets} saved`
-                    : 'Pranayama',
+                    : t('clock.pranayama'),
                 icon: Timer,
                 cardCls: 'bg-[#EFF6FF] hover:bg-[#DBEAFE]/70 border-[#BFDBFE]',
                 iconCls: 'text-blue-600',
@@ -1802,8 +1832,8 @@ export default function StandaloneLifePlannerApp() {
               },
               {
                 key: 'journal',
-                title: 'My Journal',
-                subtitle: 'Thoughts, ideas & habits',
+                title: t('home.journalTitle'),
+                subtitle: t('home.journalSub'),
                 webDesc: 'Record personal thoughts, ideas, good & new habits, and rich notebook notes.',
                 badge: `${dashboardCounts.journal} ${dashboardCounts.journal === 1 ? 'entry' : 'entries'}`,
                 icon: NotebookPen,
@@ -1814,8 +1844,8 @@ export default function StandaloneLifePlannerApp() {
               },
               {
                 key: 'calendar',
-                title: 'Month Calendar',
-                subtitle: 'Schedule & next week',
+                title: t('home.calendarTitle'),
+                subtitle: t('home.calendarSub'),
                 webDesc: 'Tap any calendar date to view or schedule tasks, events, and expenses.',
                 badge: `${nextWeekTasks.length} week`,
                 icon: CalendarDays,
@@ -1826,8 +1856,8 @@ export default function StandaloneLifePlannerApp() {
               },
               {
                 key: 'events',
-                title: 'Events & Meets',
-                subtitle: 'Birthdays & meetings',
+                title: t('home.eventsTitle'),
+                subtitle: t('home.eventsSub'),
                 webDesc: 'Keep meetings, birthdays, and special events with times and images.',
                 badge: `${dashboardCounts.event} ${dashboardCounts.event === 1 ? 'event' : 'events'}`,
                 icon: Calendar,
@@ -1837,21 +1867,33 @@ export default function StandaloneLifePlannerApp() {
                 onClick: () => navigateTo('events'),
               },
               {
-                key: 'words_diamond',
-                title: 'Words & Diamond',
-                subtitle: 'VIP contacts & values',
-                webDesc: 'Stay aligned with daily Power Words and nurture your Diamond People.',
-                badge: `${dashboardCounts.wordsPeople} saved`,
-                icon: Gem,
+                key: 'my_words',
+                title: t('home.wordsTitle'),
+                subtitle: t('home.wordsSub'),
+                webDesc: 'Stay aligned with your daily Power Words, promises, and personal vows.',
+                badge: `${dashboardCounts.words} ${dashboardCounts.words === 1 ? 'word' : 'words'}`,
+                icon: BookOpen,
                 cardCls: 'bg-[#FFF1F2] hover:bg-[#FFE4E6]/80 border-[#FECDD3]',
                 iconCls: 'text-rose-600',
                 badgeCls: 'bg-rose-100 text-rose-900 border-rose-200',
                 onClick: () => navigateTo('words_diamond', { wordsSub: 'word' }),
               },
               {
+                key: 'my_diamond_people',
+                title: t('home.diamondTitle'),
+                subtitle: t('home.diamondSub'),
+                webDesc: 'Nurture your inner circle, mentors, family, and VIP connections.',
+                badge: `${dashboardCounts.diamondPeople} VIP`,
+                icon: Gem,
+                cardCls: 'bg-[#FFF7ED] hover:bg-[#FFEDD5]/80 border-[#FED7AA]',
+                iconCls: 'text-orange-600',
+                badgeCls: 'bg-orange-100 text-orange-900 border-orange-200',
+                onClick: () => navigateTo('words_diamond', { wordsSub: 'diamond_person' }),
+              },
+              {
                 key: 'accounts',
-                title: 'Accounts & P&L',
-                subtitle: 'Income & balance sheet',
+                title: t('home.accountsTitle'),
+                subtitle: t('home.accountsSub'),
                 webDesc: 'Track bank balances, income, expenses, budgets, and net worth statements.',
                 badge: 'Finance',
                 icon: Wallet,
@@ -2115,23 +2157,23 @@ export default function StandaloneLifePlannerApp() {
               {taskHubOpen && (
                 <>
                   <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex items-center gap-1.5 overflow-x-auto flex-nowrap min-w-0 flex-1 pb-0.5 sm:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                       {(
                         [
-                          { k: 'due_today', l: `Due Today (${todayAndOverdueTasks.length})` },
-                          { k: 'next_week', l: `Next Week (${nextWeekTasks.length})` },
-                          { k: 'pending', l: 'Pending' },
-                          { k: 'overdue', l: `Overdue (${overduePendingTasks.length})` },
-                          { k: 'repeating', l: 'Repeating' },
-                          { k: 'completed', l: 'Completed' },
-                          { k: 'all', l: 'All' },
+                          { k: 'due_today', l: `${t('filter.dueToday')} (${todayAndOverdueTasks.length})` },
+                          { k: 'next_week', l: `${t('filter.nextWeek')} (${nextWeekTasks.length})` },
+                          { k: 'pending', l: t('filter.pending') },
+                          { k: 'overdue', l: `${t('filter.overdue')} (${overduePendingTasks.length})` },
+                          { k: 'repeating', l: t('filter.repeating') },
+                          { k: 'completed', l: t('filter.completed') },
+                          { k: 'all', l: t('filter.all') },
                         ] as Array<{ k: TaskViewFilter; l: string }>
                       ).map((f) => (
                         <button
                           key={f.k}
                           type="button"
                           onClick={() => setTaskFilter(f.k)}
-                          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap transition ${
                             taskFilter === f.k ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                           }`}
                         >
@@ -2140,7 +2182,7 @@ export default function StandaloneLifePlannerApp() {
                       ))}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <select
                         value={selectedMonth}
                         onChange={(e) => setSelectedMonth(e.target.value)}
@@ -2312,17 +2354,17 @@ export default function StandaloneLifePlannerApp() {
             <div className="space-y-4 max-w-3xl">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900">Settings</h2>
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900">{t('set.title')}</h2>
                   <p className="text-[11px] sm:text-xs text-slate-500">
-                    Tap any card to update your profile, categories, alerts, or sync.
+                    {t('set.subtitle')}
                   </p>
                 </div>
                 <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold shrink-0">
-                  ✓ Auto-Update Active
+                  ✓ {t('set.autoUpdateActive')}
                 </span>
               </div>
 
-              {/* 6 Pastel Dashboard Cards (2x3 Mobile, 3x2 Desktop) */}
+              {/* Pastel Dashboard Cards (Profile, Language, Categories, Alarm, Update, Import, Sign Out) */}
               <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
                 <button
                   type="button"
@@ -2331,9 +2373,28 @@ export default function StandaloneLifePlannerApp() {
                 >
                   <User className="w-6 h-6 text-teal-700" />
                   <div className="min-w-0">
-                    <h3 className="text-sm font-extrabold text-slate-900 truncate">Profile &amp; WhatsApp</h3>
+                    <h3 className="text-sm font-extrabold text-slate-900 truncate">{t('set.profile')}</h3>
                     <p className="text-[11px] font-medium text-slate-600 truncate mt-0.5">
                       {user.name || 'Name, phone & alerts'}
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setLanguageModalOpen(true)}
+                  className="rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-3 bg-[#ECFEFF] hover:bg-[#CFFAFE]/75 border-[#A5F3FC]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Globe className="w-6 h-6 text-cyan-700" />
+                    <span className="px-2 py-0.5 rounded-full bg-white/90 border border-cyan-200 text-[10px] font-extrabold text-cyan-900 uppercase">
+                      {currentLanguage.code}
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-extrabold text-slate-900 truncate">{t('set.language')}</h3>
+                    <p className="text-[11px] font-semibold text-cyan-900 truncate mt-0.5">
+                      {currentLanguage.nativeName} ({currentLanguage.englishName})
                     </p>
                   </div>
                 </button>
@@ -2345,9 +2406,9 @@ export default function StandaloneLifePlannerApp() {
                 >
                   <Tag className="w-6 h-6 text-amber-600" />
                   <div className="min-w-0">
-                    <h3 className="text-sm font-extrabold text-slate-900 truncate">Categories</h3>
+                    <h3 className="text-sm font-extrabold text-slate-900 truncate">{t('set.categories')}</h3>
                     <p className="text-[11px] font-medium text-slate-600 truncate mt-0.5">
-                      Add, Edit &amp; Delete all
+                      {t('set.categoriesSub')}
                     </p>
                   </div>
                 </button>
@@ -2359,9 +2420,9 @@ export default function StandaloneLifePlannerApp() {
                 >
                   <Volume2 className="w-6 h-6 text-sky-700" />
                   <div className="min-w-0">
-                    <h3 className="text-sm font-extrabold text-slate-900 truncate">Alarm &amp; Sounds</h3>
+                    <h3 className="text-sm font-extrabold text-slate-900 truncate">{t('set.alarm')}</h3>
                     <p className="text-[11px] font-medium text-slate-600 truncate mt-0.5">
-                      Test bell &amp; exact alarm
+                      {t('set.alarmSub')}
                     </p>
                   </div>
                 </button>
@@ -2375,10 +2436,10 @@ export default function StandaloneLifePlannerApp() {
                   <RefreshCw className={`w-6 h-6 text-indigo-700 ${checkingUpdate ? 'animate-spin' : ''}`} />
                   <div className="min-w-0">
                     <h3 className="text-sm font-extrabold text-slate-900 truncate">
-                      {checkingUpdate ? 'Updating...' : 'Auto-Update'}
+                      {checkingUpdate ? t('set.updating') : t('set.autoUpdate')}
                     </h3>
                     <p className="text-[11px] font-medium text-slate-600 truncate mt-0.5">
-                      Check &amp; sync app
+                      {t('set.autoUpdateSub')}
                     </p>
                   </div>
                 </button>
@@ -2390,9 +2451,9 @@ export default function StandaloneLifePlannerApp() {
                 >
                   <Download className="w-6 h-6 text-purple-700" />
                   <div className="min-w-0">
-                    <h3 className="text-sm font-extrabold text-slate-900 truncate">Import Data</h3>
+                    <h3 className="text-sm font-extrabold text-slate-900 truncate">{t('set.import')}</h3>
                     <p className="text-[11px] font-medium text-slate-600 truncate mt-0.5">
-                      Load Swar Yoga backup
+                      {t('set.importSub')}
                     </p>
                   </div>
                 </button>
@@ -2400,17 +2461,89 @@ export default function StandaloneLifePlannerApp() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-3 bg-[#FFF1F2] hover:bg-[#FFE4E6]/80 border-[#FECDD3]"
+                  className="rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-3 bg-[#FFF1F2] hover:bg-[#FFE4E6]/80 border-[#FECDD3] col-span-2 lg:col-span-3"
                 >
-                  <LogOut className="w-6 h-6 text-rose-600" />
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-extrabold text-rose-900 truncate">Sign Out</h3>
-                    <p className="text-[11px] font-medium text-rose-700 truncate mt-0.5">
-                      Lock this device
-                    </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <LogOut className="w-5 h-5 text-rose-600 shrink-0" />
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-extrabold text-rose-900 truncate">{t('set.signOut')}</h3>
+                        <p className="text-[11px] font-medium text-rose-700 truncate">{t('set.signOutSub')}</p>
+                      </div>
+                    </div>
                   </div>
                 </button>
               </div>
+
+              {/* Language Selector Modal (11 Major Languages — English Default) */}
+              {languageModalOpen && (
+                <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+                  <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl border border-cyan-200 p-5 shadow-2xl space-y-4 max-h-[88vh] flex flex-col">
+                    <div className="flex items-center justify-between gap-2 shrink-0">
+                      <div>
+                        <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                          <Globe className="w-4 h-4 text-cyan-700" /> {t('set.languageChoose')}
+                        </h3>
+                        <p className="text-[11px] text-slate-500 mt-0.5">{t('set.languageHint')}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setLanguageModalOpen(false)}
+                        className="p-1.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer shrink-0"
+                        aria-label="Close Language Selector"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 overflow-y-auto pr-1">
+                      {PLANNER_LANGUAGES.map((opt) => {
+                        const isSelected = lang === opt.code;
+                        return (
+                          <button
+                            key={opt.code}
+                            type="button"
+                            onClick={() => {
+                              setLang(opt.code);
+                              setLanguageModalOpen(false);
+                              showToast(`Language set to ${opt.nativeName} (${opt.englishName})`);
+                            }}
+                            className={`p-3 rounded-2xl border text-left transition flex items-center justify-between gap-2 cursor-pointer ${
+                              isSelected
+                                ? 'bg-cyan-50 border-cyan-500 ring-2 ring-cyan-500/30'
+                                : 'bg-slate-50/70 hover:bg-slate-100 border-slate-200'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-sm font-extrabold text-slate-900 truncate">
+                                {opt.nativeName}
+                              </div>
+                              <div className="text-[11px] font-medium text-slate-600 truncate">
+                                {opt.englishName} • {opt.region}
+                              </div>
+                            </div>
+                            {isSelected && (
+                              <span className="w-6 h-6 rounded-full bg-cyan-600 text-white flex items-center justify-center shrink-0">
+                                <Check className="w-3.5 h-3.5 stroke-[3]" />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex justify-end pt-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setLanguageModalOpen(false)}
+                        className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold cursor-pointer"
+                      >
+                        {t('set.done')}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Profile & WhatsApp Popup Modal */}
               {profileModalOpen && (
@@ -2779,7 +2912,7 @@ export default function StandaloneLifePlannerApp() {
               },
               {
                 key: 'events',
-                label: 'Event',
+                label: t('mob.event'),
                 icon: Calendar,
                 active: activeTab === 'events',
                 pill: 'bg-[#4338CA] text-white',
@@ -2789,7 +2922,7 @@ export default function StandaloneLifePlannerApp() {
               },
               {
                 key: 'word',
-                label: 'Word',
+                label: t('mob.word'),
                 icon: BookOpen,
                 active: activeTab === 'words_diamond' && wordsSubView === 'word',
                 pill: 'bg-[#BE123C] text-white',
@@ -2799,7 +2932,7 @@ export default function StandaloneLifePlannerApp() {
               },
               {
                 key: 'diamond',
-                label: 'Diamond',
+                label: t('mob.diamond'),
                 icon: Gem,
                 active: activeTab === 'words_diamond' && wordsSubView === 'diamond_person',
                 pill: 'bg-[#C2410C] text-white',
@@ -2809,7 +2942,7 @@ export default function StandaloneLifePlannerApp() {
               },
               {
                 key: 'accounts',
-                label: 'Accounts',
+                label: t('mob.accounts'),
                 icon: Wallet,
                 active: activeTab === 'accounts',
                 pill: 'bg-[#15803D] text-white',
@@ -2819,7 +2952,7 @@ export default function StandaloneLifePlannerApp() {
               },
               {
                 key: 'settings',
-                label: 'Setting',
+                label: t('mob.setting'),
                 icon: Settings,
                 active: activeTab === 'settings',
                 pill: 'bg-[#6D28D9] text-white',
@@ -2945,5 +3078,13 @@ export default function StandaloneLifePlannerApp() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function StandaloneLifePlannerPage() {
+  return (
+    <PlannerLanguageProvider>
+      <StandaloneLifePlannerApp />
+    </PlannerLanguageProvider>
   );
 }

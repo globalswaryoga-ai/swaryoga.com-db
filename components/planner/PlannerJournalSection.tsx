@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { compressPlannerImage } from '@/lib/plannerImageCompress';
 import NotebookRichEditor, { sanitizeJournalHtml, stripHtmlToText } from './NotebookRichEditor';
+import { usePlannerLang } from './plannerTranslations';
 import type {
   PlannerItem,
   PlannerItemType,
@@ -263,6 +264,21 @@ function formatReadableDate(dateStr: string): string {
   return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+function addDaysToYmd(dateStr: string, offsetDays: number): string {
+  const [y, m, d] = String(dateStr || '').split('-').map(Number);
+  const base = y && m && d ? new Date(y, m - 1, d) : new Date();
+  base.setDate(base.getDate() + offsetDays);
+  return `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(
+    base.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function formatShortDayMonth(dateStr: string): string {
+  const [y, m, d] = String(dateStr || '').split('-').map(Number);
+  if (!y || !m || !d) return '';
+  return `${d}/${m}`;
+}
+
 function clampImageScale(val: unknown): number {
   const n = Number(val);
   if (!Number.isFinite(n) || n <= 0) return 100;
@@ -289,6 +305,8 @@ interface JournalDraftState {
   habitEffects: string;
   habitFeelings: string;
   habitActionPlan: string;
+  habitTrackStartDate: string;
+  habitCompletedDates: Record<string, boolean>;
 }
 
 export default function PlannerJournalSection({
@@ -301,6 +319,7 @@ export default function PlannerJournalSection({
   onSaveItem,
   onDeleteItem,
 }: Props) {
+  const { t } = usePlannerLang();
   const [viewMode, setViewMode] = useState<JournalViewMode>(initialSection || 'hub');
   const [habitTab, setHabitTab] = useState<PlannerJournalHabitKind>('good');
   const [darkMode, setDarkMode] = useState<boolean>(false);
@@ -562,6 +581,8 @@ export default function PlannerJournalSection({
               habitEffects: d.habitEffects.trim(),
               habitFeelings: d.habitFeelings.trim(),
               habitActionPlan: d.habitActionPlan.trim(),
+              habitTrackStartDate: d.habitTrackStartDate || d.date || getTodayStr(),
+              habitCompletedDates: d.habitCompletedDates || {},
             }
           : {}),
         ...(d.section === 'notebook' ? { richHtml: cleanHtml } : {}),
@@ -589,6 +610,8 @@ export default function PlannerJournalSection({
       habitEffects: d.habitEffects,
       habitFeelings: d.habitFeelings,
       habitActionPlan: d.habitActionPlan,
+      habitTrackStartDate: d.habitTrackStartDate,
+      habitCompletedDates: d.habitCompletedDates,
     });
 
   // Open new entry composer (with automatic local draft restore)
@@ -617,6 +640,8 @@ export default function PlannerJournalSection({
       habitEffects: '',
       habitFeelings: '',
       habitActionPlan: '',
+      habitTrackStartDate: presetDate || getTodayStr(),
+      habitCompletedDates: {},
     };
 
     try {
@@ -674,6 +699,11 @@ export default function PlannerJournalSection({
       habitEffects: String(it.data?.habitEffects || ''),
       habitFeelings: String(it.data?.habitFeelings || ''),
       habitActionPlan: String(it.data?.habitActionPlan || ''),
+      habitTrackStartDate: String(it.data?.habitTrackStartDate || getEntryDate(it) || getTodayStr()),
+      habitCompletedDates:
+        it.data?.habitCompletedDates && typeof it.data.habitCompletedDates === 'object'
+          ? { ...(it.data.habitCompletedDates as Record<string, boolean>) }
+          : {},
     };
     lastSavedSignatureRef.current = draftSignature(loaded);
     setUploadError('');
@@ -833,7 +863,7 @@ export default function PlannerJournalSection({
     field: 'completed' | 'pinned' | 'favourite'
   ) => {
     const nextVal = !Boolean(it.data?.[field]);
-    await onSaveItem({
+    const saved = await onSaveItem({
       id: it.id,
       itemType: 'journal',
       title: it.title,
@@ -843,6 +873,192 @@ export default function PlannerJournalSection({
         [field]: nextVal,
       },
     });
+    if (saved && readingItem?.id === it.id) {
+      setReadingItem(saved);
+    }
+  };
+
+  const toggleHabitTodayCheck = async (it: PlannerItem, targetDate: string) => {
+    const todayStr = getTodayStr();
+    if (targetDate !== todayStr) return; // Strictly open for today's 24-hour window only
+    const prevMap =
+      it.data?.habitCompletedDates && typeof it.data.habitCompletedDates === 'object'
+        ? { ...(it.data.habitCompletedDates as Record<string, boolean>) }
+        : {};
+    const nextDone = !Boolean(prevMap[todayStr]);
+    if (nextDone) {
+      prevMap[todayStr] = true;
+    } else {
+      delete prevMap[todayStr];
+    }
+    const saved = await onSaveItem({
+      id: it.id,
+      itemType: 'journal',
+      title: it.title,
+      category: it.category,
+      data: {
+        ...(it.data || {}),
+        habitTrackStartDate: it.data?.habitTrackStartDate || getEntryDate(it) || todayStr,
+        habitCompletedDates: prevMap,
+      },
+    });
+    if (saved && readingItem?.id === it.id) {
+      setReadingItem(saved);
+    }
+  };
+
+  const startNextHabit30Days = async (it: PlannerItem) => {
+    const todayStr = getTodayStr();
+    const saved = await onSaveItem({
+      id: it.id,
+      itemType: 'journal',
+      title: it.title,
+      category: it.category,
+      data: {
+        ...(it.data || {}),
+        habitTrackStartDate: todayStr,
+      },
+    });
+    if (saved && readingItem?.id === it.id) {
+      setReadingItem(saved);
+    }
+  };
+
+  const renderHabit30DayTracker = (it: PlannerItem) => {
+    const todayStr = getTodayStr();
+    const startDate = String(it.data?.habitTrackStartDate || getEntryDate(it) || todayStr);
+    const completedMap =
+      it.data?.habitCompletedDates && typeof it.data.habitCompletedDates === 'object'
+        ? (it.data.habitCompletedDates as Record<string, boolean>)
+        : {};
+
+    const days = Array.from({ length: 30 }, (_, idx) => {
+      const dateStr = addDaysToYmd(startDate, idx);
+      const isDone = Boolean(completedMap[dateStr]);
+      const isToday = dateStr === todayStr;
+      const isPast = dateStr < todayStr;
+      return { dayNum: idx + 1, dateStr, isDone, isToday, isPast };
+    });
+
+    const doneCount = days.filter((d) => d.isDone).length;
+    const missedCount = days.filter((d) => !d.isDone && d.isPast).length;
+    const todayBox = days.find((d) => d.isToday);
+    const cycleEnded = days[29].dateStr < todayStr;
+
+    return (
+      <div
+        className={`rounded-2xl border p-3 space-y-2.5 min-w-0 w-full ${
+          darkMode ? 'bg-slate-900/75 border-slate-700' : 'bg-white/95 border-slate-200'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold flex flex-wrap items-center gap-1.5">
+              <span>30-Day Habit Tracker</span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-extrabold">
+                {doneCount}/30 Done
+              </span>
+              {missedCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-extrabold">
+                  {missedCount} Missed
+                </span>
+              )}
+            </div>
+            <div className={`text-[10px] font-medium ${subText}`}>
+              {getEntryTime(it) ? `Time: ${getEntryTime(it)} • ` : ''}
+              Start: {formatReadableDate(startDate)} • Today open for 24h
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {todayBox && (
+              <button
+                type="button"
+                onClick={() => toggleHabitTodayCheck(it, todayStr)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border transition cursor-pointer ${
+                  todayBox.isDone
+                    ? 'bg-emerald-600 border-emerald-700 text-white'
+                    : 'bg-yellow-100 hover:bg-yellow-200 border-yellow-400 text-amber-950 ring-1 ring-yellow-400'
+                }`}
+                title="Today window is open for 24 hours — click to mark today's habit done"
+              >
+                <Check className="w-3.5 h-3.5 stroke-[3]" />
+                <span>{todayBox.isDone ? 'Today Done' : 'Check Today'}</span>
+              </button>
+            )}
+            {cycleEnded && (
+              <button
+                type="button"
+                onClick={() => startNextHabit30Days(it)}
+                className="px-2.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold cursor-pointer"
+              >
+                Start Next 30 Days
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto flex-nowrap py-1 px-0.5 scroll-smooth [scrollbar-width:thin]">
+          {days.map((day) => {
+            const boxStyle = day.isDone
+              ? 'bg-emerald-500 border-emerald-600 text-white'
+              : day.isPast
+              ? 'bg-rose-500 border-rose-600 text-white cursor-not-allowed'
+              : day.isToday
+              ? 'bg-yellow-100 border-yellow-400 text-amber-950 ring-2 ring-amber-400 hover:bg-yellow-200 cursor-pointer'
+              : darkMode
+              ? 'bg-yellow-950/60 border-yellow-500/60 text-yellow-100 cursor-not-allowed'
+              : 'bg-[#FEF9C3]/80 border-[#FDE047] text-amber-900 cursor-not-allowed';
+
+            const tooltip = day.isDone
+              ? `Day ${day.dayNum} (${day.dateStr}): Completed`
+              : day.isPast
+              ? `Day ${day.dayNum} (${day.dateStr}): Pending / Missed (24h window closed)`
+              : day.isToday
+              ? `Day ${day.dayNum} (${day.dateStr}): Today — open for 24h, click to mark done`
+              : `Day ${day.dayNum} (${day.dateStr}): Yet to complete`;
+
+            return (
+              <button
+                key={day.dateStr}
+                type="button"
+                disabled={!day.isToday}
+                onClick={() => day.isToday && toggleHabitTodayCheck(it, day.dateStr)}
+                title={tooltip}
+                className={`w-12 h-11 shrink-0 rounded-xl border flex flex-col items-center justify-center leading-none transition select-none ${boxStyle}`}
+              >
+                <div className="flex items-center gap-0.5 text-[10px] font-black">
+                  {day.isDone ? (
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  ) : day.isToday ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
+                  ) : null}
+                  <span>{day.dayNum}</span>
+                </div>
+                <span className="text-[8px] font-semibold opacity-90 mt-0.5">
+                  {day.isToday ? 'Today' : formatShortDayMonth(day.dateStr)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className={`flex flex-wrap items-center gap-3 text-[10px] font-semibold ${subText}`}>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 border border-emerald-600 inline-block" />
+            Done (Green)
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-sm bg-rose-500 border border-rose-600 inline-block" />
+            Pending / Missed (Red)
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#FEF9C3] border border-[#FDE047] inline-block" />
+            Yet to Complete (Light Yellow • Today 24h open)
+          </span>
+        </div>
+      </div>
+    );
   };
 
   const confirmDelete = async () => {
@@ -980,9 +1196,11 @@ export default function PlannerJournalSection({
     return (
       <div
         key={it.id}
-        className={`rounded-2xl border p-4 transition shadow-2xs space-y-3 ${
-          darkMode ? entryTheme.cardDark : entryTheme.cardLight
-        } ${isChecked ? 'ring-2 ring-emerald-400/70' : ''}`}
+        className={`rounded-2xl border p-4 transition shadow-2xs space-y-3 min-w-0 ${
+          sec === 'habits' ? 'lg:col-span-2' : ''
+        } ${darkMode ? entryTheme.cardDark : entryTheme.cardLight} ${
+          isChecked ? 'ring-2 ring-emerald-400/70' : ''
+        }`}
       >
         {/* Upper Side Images (fixed 16:9 card box, adjustable zoom <= 100%) */}
         {renderImageGrid(topImages, it.title, scaleMap)}
@@ -1190,6 +1408,9 @@ export default function PlannerJournalSection({
           </div>
         </div>
 
+        {/* 30-Day Habit Tracker with Today 24h Check Window (Every habit in Good & My New Habits) */}
+        {sec === 'habits' && renderHabit30DayTracker(it)}
+
         {/* Bottom Images */}
         {bottomImages.length > 0 && (
           <div className="pt-1">{renderImageGrid(bottomImages, it.title, scaleMap)}</div>
@@ -1197,6 +1418,15 @@ export default function PlannerJournalSection({
       </div>
     );
   };
+
+  const sectionTitle = (key: JournalSectionKey) =>
+    key === 'thoughts'
+      ? t('journal.thoughts')
+      : key === 'ideas'
+      ? t('journal.ideas')
+      : key === 'habits'
+      ? t('journal.habits')
+      : t('journal.notebook');
 
   return (
     <div className={`rounded-3xl border p-4 sm:p-6 shadow-xs space-y-5 transition-colors ${shellBg}`}>
@@ -1230,7 +1460,7 @@ export default function PlannerJournalSection({
                   <currentSectionMeta.icon
                     className={`w-6 h-6 shrink-0 ${activeTheme?.iconColor || 'text-teal-600'}`}
                   />
-                  <span className="truncate">{currentSectionMeta.title}</span>
+                  <span className="truncate">{sectionTitle(currentSectionMeta.key)}</span>
                 </>
               ) : viewMode === 'calendar' ? (
                 <>
@@ -1238,7 +1468,7 @@ export default function PlannerJournalSection({
                   <span>Journal Calendar</span>
                 </>
               ) : (
-                <span>My Journal</span>
+                <span>{t('journal.title')}</span>
               )}
             </h1>
             <p className={`text-xs sm:text-sm mt-0.5 ${subText}`}>
@@ -1335,16 +1565,16 @@ export default function PlannerJournalSection({
                 </div>
                 <div>
                   <h2 className="text-lg sm:text-xl font-extrabold tracking-tight">
-                    {meta.title}
+                    {sectionTitle(meta.key)}
                   </h2>
                   <p className={`text-xs sm:text-sm mt-1 ${subText}`}>{meta.subtitle}</p>
                   {key === 'habits' && (counts.habitsGood > 0 || counts.habitsBad > 0) && (
                     <div className="flex flex-wrap gap-1.5 mt-2 text-[10px] font-bold">
                       <span className="px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-700 dark:text-emerald-300">
-                        Good: {counts.habitsGood}
+                        {t('journal.goodHabits')}: {counts.habitsGood}
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-rose-600/15 text-rose-700 dark:text-rose-300">
-                        Bad: {counts.habitsBad}
+                        {t('journal.newHabits')}: {counts.habitsBad}
                       </span>
                     </div>
                   )}
@@ -1370,7 +1600,7 @@ export default function PlannerJournalSection({
             }`}
           >
             <Sprout className="w-4 h-4" />
-            <span>Good Habits ({counts.habitsGood})</span>
+            <span>{t('journal.goodHabits')} ({counts.habitsGood})</span>
           </button>
 
           <button
@@ -1385,7 +1615,7 @@ export default function PlannerJournalSection({
             }`}
           >
             <Heart className="w-4 h-4" />
-            <span>My New Habits ({counts.habitsBad})</span>
+            <span>{t('journal.newHabits')} ({counts.habitsBad})</span>
           </button>
         </div>
       )}
@@ -1649,7 +1879,15 @@ export default function PlannerJournalSection({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">{filteredEntries.map(renderEntryCard)}</div>
+            <div
+              className={
+                viewMode === 'habits'
+                  ? 'grid grid-cols-1 gap-3.5'
+                  : 'grid grid-cols-1 lg:grid-cols-2 gap-3.5'
+              }
+            >
+              {filteredEntries.map(renderEntryCard)}
+            </div>
           )}
 
           {/* Floating Add (+) Button inside Section */}
@@ -2332,6 +2570,7 @@ export default function PlannerJournalSection({
                       <strong>Personal Feelings:</strong> {readingItem.data.habitFeelings}
                     </div>
                   )}
+                  {renderHabit30DayTracker(readingItem)}
                 </div>
               )}
 

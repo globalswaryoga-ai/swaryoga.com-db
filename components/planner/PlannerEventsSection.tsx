@@ -11,15 +11,19 @@ import {
   CheckSquare,
   Clock,
   Edit3,
+  Eye,
+  FileSpreadsheet,
   ImagePlus,
   Loader2,
   Plus,
   Search,
   Sparkles,
+  Table2,
   Trash2,
   X,
 } from 'lucide-react';
 import { compressPlannerImage } from '@/lib/plannerImageCompress';
+import EventA4ToolsModal from './EventA4ToolsModal';
 import type {
   PlannerCategory,
   PlannerCategorySection,
@@ -81,7 +85,14 @@ export default function PlannerEventsSection({
   onSaveTask,
   onOpenCategoryManager,
 }: Props) {
-  const events = useMemo(() => items.filter((i) => i.itemType === 'event'), [items]);
+  const events = useMemo(
+    () => items.filter((i) => i.itemType === 'event' && i.data?.subtype !== 'tool_sheet'),
+    [items]
+  );
+  const toolSheets = useMemo(
+    () => items.filter((i) => i.itemType === 'event' && i.data?.subtype === 'tool_sheet'),
+    [items]
+  );
   const eventCategoryChoices = useMemo(
     () => categories.filter((c) => c.section === 'event').map((c) => c.name),
     [categories]
@@ -90,8 +101,19 @@ export default function PlannerEventsSection({
   // Dashboard & Filters
   const [eventHubOpen, setEventHubOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterSubtype, setFilterSubtype] = useState<PlannerEventSubtype | 'all'>('all');
+  const [filterSubtype, setFilterSubtype] = useState<PlannerEventSubtype | 'all' | 'tool_sheet'>('all');
   const [filterMonth, setFilterMonth] = useState<(typeof MONTHS)[number] | 'all'>('all');
+
+  // Event Tools (A4 Table & List Sheet) State
+  const [toolModalOpen, setToolModalOpen] = useState(false);
+  const [activeToolSheet, setActiveToolSheet] = useState<PlannerItem | null>(null);
+  const [toolModalMode, setToolModalMode] = useState<'edit' | 'preview'>('edit');
+
+  const openToolEditor = (sheet?: PlannerItem | null, mode: 'edit' | 'preview' = 'edit') => {
+    setActiveToolSheet(sheet || null);
+    setToolModalMode(mode);
+    setToolModalOpen(true);
+  };
 
   // Modal Form State (faithful to legacy Life Planner EventModal)
   const [modalOpen, setModalOpen] = useState(false);
@@ -127,7 +149,10 @@ export default function PlannerEventsSection({
   const openNewModal = (dateOverride?: string) => {
     const d = dateOverride || prefillDate || getTodayStr();
     setEditingId(null);
-    const defaultSubtype: PlannerEventSubtype = filterSubtype !== 'all' ? filterSubtype : 'event';
+    const defaultSubtype: PlannerEventSubtype =
+      filterSubtype === 'meeting' || filterSubtype === 'birthday' || filterSubtype === 'event'
+        ? filterSubtype
+        : 'event';
     setSubtype(defaultSubtype);
     setEvCategory(eventCategoryChoices[0] || SUBTYPE_META[defaultSubtype].label);
     setTitle('');
@@ -330,7 +355,9 @@ export default function PlannerEventsSection({
   }, [events, searchTerm, filterSubtype, filterMonth]);
 
   const eventViewTitle =
-    filterSubtype === 'meeting'
+    filterSubtype === 'tool_sheet'
+      ? 'Event Tools — A4 Lists & Tables'
+      : filterSubtype === 'meeting'
       ? 'Meetings'
       : filterSubtype === 'birthday'
       ? 'Birthdays'
@@ -340,7 +367,7 @@ export default function PlannerEventsSection({
 
   return (
     <div className="space-y-4">
-      {/* Header with Optional Back Arrow + + Add Event Button */}
+      {/* Header with Optional Back Arrow + + Tools + + Add Event Button */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {eventHubOpen && (
@@ -362,26 +389,42 @@ export default function PlannerEventsSection({
               {eventHubOpen ? eventViewTitle : 'Events & Meets'}
             </h2>
             <p className="text-[11px] sm:text-xs text-slate-500 truncate">
-              {eventHubOpen
+              {filterSubtype === 'tool_sheet'
+                ? `${toolSheets.length} A4 list${toolSheets.length === 1 ? '' : 's'} & table sheet${toolSheets.length === 1 ? '' : 's'}`
+                : eventHubOpen
                 ? `${filteredEvents.length} event${filteredEvents.length === 1 ? '' : 's'} shown`
-                : 'Tap any card to open & manage events'}
+                : 'Tap any card to open & manage events or A4 sheets'}
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => openNewModal()}
-          className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold shadow-xs cursor-pointer shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Add Event</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setFilterSubtype('tool_sheet');
+              setEventHubOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-xs font-extrabold shadow-2xs cursor-pointer"
+          >
+            <Table2 className="w-3.5 h-3.5 text-indigo-700" />
+            <span>Add Tools</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openNewModal()}
+            className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold shadow-xs cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Event</span>
+          </button>
+        </div>
       </div>
 
-      {/* 4 Pastel Dashboard Cards (Shown ONLY on Dashboard; click any card to go inside) */}
+      {/* 5 Pastel Dashboard Cards (Shown ONLY on Dashboard; click any card to go inside) */}
       {!eventHubOpen && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
           {[
             {
               key: 'all' as const,
@@ -423,6 +466,16 @@ export default function PlannerEventsSection({
               iconCls: 'text-amber-600',
               badgeCls: 'bg-amber-100 text-amber-900 border-amber-200',
             },
+            {
+              key: 'tool_sheet' as const,
+              label: 'Event Tools (A4 Lists)',
+              sub: 'Name, mobile, email & Excel table',
+              count: toolSheets.length,
+              icon: Table2,
+              cardCls: 'bg-[#EEF2FF] hover:bg-[#E0E7FF]/85 border-[#C7D2FE] col-span-2 lg:col-span-2',
+              iconCls: 'text-indigo-700',
+              badgeCls: 'bg-indigo-100 text-indigo-900 border-indigo-200',
+            },
           ].map((card) => {
             const CIcon = card.icon;
             return (
@@ -451,8 +504,124 @@ export default function PlannerEventsSection({
         </div>
       )}
 
-      {/* Filters & Event List (Shown ONLY After Clicking a Dashboard Card) */}
-      {eventHubOpen && (
+      {/* EVENT TOOLS VIEW: Saved A4 Lists & Custom Excel Tables */}
+      {eventHubOpen && filterSubtype === 'tool_sheet' && (
+        <div className="space-y-4">
+          <div className="bg-gradient-to-r from-[#EEF2FF] via-white to-[#F0FDFA] rounded-3xl border border-indigo-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
+                <FileSpreadsheet className="w-4 h-4" /> A4 Report &amp; Table Builder
+              </div>
+              <h3 className="text-sm sm:text-base font-black text-slate-900">
+                Create Name Lists with Mobile, Email, Remark &amp; Custom Columns
+              </h3>
+              <p className="text-xs text-slate-600">
+                Set Heading 1, Heading 2, add rows &amp; columns freely, and download clean A4 PDF or Excel (.csv).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openToolEditor(null, 'edit')}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold shadow-xs cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create New A4 List</span>
+            </button>
+          </div>
+
+          {toolSheets.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-dashed border-indigo-300 p-8 text-center space-y-2.5">
+              <Table2 className="w-9 h-9 text-indigo-600 mx-auto" />
+              <p className="text-sm font-extrabold text-slate-900">No A4 Event Lists created yet</p>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Click &ldquo;Create New A4 List&rdquo; to build a custom table with Heading 1, Heading 2, Name, Mobile, Email, Remark or your own columns.
+              </p>
+              <button
+                type="button"
+                onClick={() => openToolEditor(null, 'edit')}
+                className="px-4 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold cursor-pointer"
+              >
+                + Create First A4 List
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {toolSheets.map((sheet) => {
+                const d = sheet.data || {};
+                const cols = Array.isArray(d.columns) ? d.columns : ['Name', 'Mobile', 'Email', 'Remark'];
+                const rowsArr = Array.isArray(d.rows) ? d.rows : [];
+                const filledCount = rowsArr.filter(
+                  (r: any) => Array.isArray(r) && r.some((cell: any) => String(cell || '').trim() !== '')
+                ).length;
+
+                return (
+                  <div
+                    key={sheet.id}
+                    className="bg-white rounded-3xl border border-indigo-200 p-4 shadow-2xs flex flex-col justify-between gap-3 hover:border-indigo-400 transition"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 text-[10px] font-extrabold uppercase">
+                          A4 {d.orientation === 'landscape' ? 'Landscape' : 'Portrait'}
+                        </span>
+                        <span className="text-[11px] font-bold text-slate-500">
+                          {filledCount} rows • {cols.length} cols
+                        </span>
+                      </div>
+                      <h4 className="text-base font-extrabold text-slate-900 truncate">
+                        {d.heading1 || sheet.title}
+                      </h4>
+                      {d.heading2 && (
+                        <p className="text-xs text-slate-600 truncate">{d.heading2}</p>
+                      )}
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {cols.map((col: string, i: number) => (
+                          <span
+                            key={i}
+                            className="px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700"
+                          >
+                            {col}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openToolEditor(sheet, 'preview')}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-extrabold cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> A4 / PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openToolEditor(sheet, 'edit')}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 text-xs font-extrabold cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" /> Edit Rows
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteItem(sheet.id)}
+                        className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        title="Delete A4 List"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Filters & Event List (Shown ONLY After Clicking a Regular Event Dashboard Card) */}
+      {eventHubOpen && filterSubtype !== 'tool_sheet' && (
       <>
       <div className="bg-white rounded-2xl border border-slate-200 p-3.5 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
         <div className="relative">
@@ -918,6 +1087,15 @@ export default function PlannerEventsSection({
             </form>
           </div>
         </div>
+      )}
+      {/* EVENT TOOLS: A4 LIST & TABLE MODAL */}
+      {toolModalOpen && (
+        <EventA4ToolsModal
+          initialSheet={activeToolSheet}
+          initialMode={toolModalMode}
+          onClose={() => setToolModalOpen(false)}
+          onSaveItem={onSaveItem}
+        />
       )}
     </div>
   );

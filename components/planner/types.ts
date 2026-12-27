@@ -25,6 +25,8 @@ export interface PlannerJournalData {
   habitEffects?: string;
   habitFeelings?: string;
   habitActionPlan?: string;
+  habitTrackStartDate?: string;
+  habitCompletedDates?: Record<string, boolean>;
   richHtml?: string;
 }
 export type PlannerDaySlot = 'morning' | 'working' | 'evening' | 'night';

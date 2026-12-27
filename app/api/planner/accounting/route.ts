@@ -11,6 +11,7 @@ import {
   type AccHoldingDirection,
   type AccHoldingType,
   type AccPaymentMode,
+  type AccTxnRepeatType,
   type AccTxnType,
 } from '@/lib/bunnyPlannerAccountingRepo';
 import { getAuthedPlannerUser } from '@/lib/plannerAuth';
@@ -99,6 +100,10 @@ async function handleSave(req: NextRequest) {
         paymentMode: (body?.paymentMode || 'bank') as AccPaymentMode,
         partyName: body?.partyName,
         description: body?.description,
+        repeatType: (body?.repeatType || 'once') as AccTxnRepeatType,
+        repeatIntervalDays: body?.repeatIntervalDays,
+        repeatEndDate: body?.repeatEndDate,
+        paidDates: Array.isArray(body?.paidDates) ? body.paidDates : undefined,
       });
     } else if (entity === 'holding') {
       const holdingType = String(body?.holdingType || 'asset') as AccHoldingType;

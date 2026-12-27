@@ -5,6 +5,7 @@ import { bunnyBatch, bunnyExecute } from '@/lib/bunnyDatabase';
 export type AccBankType = 'bank' | 'cash' | 'wallet' | 'upi';
 export type AccCategoryKind = 'income' | 'expense' | 'investment' | 'loan' | 'asset';
 export type AccTxnType = 'income' | 'expense' | 'transfer';
+export type AccTxnRepeatType = 'once' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
 export type AccPaymentMode = 'bank' | 'cash' | 'upi' | 'card' | 'online';
 export type AccHoldingType = 'investment' | 'loan' | 'asset';
 export type AccHoldingDirection = 'asset' | 'liability';
@@ -48,6 +49,10 @@ export interface PlannerAccTransaction {
   paymentMode: AccPaymentMode;
   partyName: string;
   description: string;
+  repeatType?: AccTxnRepeatType;
+  repeatIntervalDays?: number;
+  repeatEndDate?: string;
+  paidDates?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -154,6 +159,10 @@ export async function ensureAccountingTables(): Promise<void> {
         payment_mode TEXT NOT NULL DEFAULT 'bank',
         party_name TEXT NOT NULL DEFAULT '',
         description TEXT NOT NULL DEFAULT '',
+        repeat_type TEXT NOT NULL DEFAULT 'once',
+        repeat_interval_days INTEGER NOT NULL DEFAULT 1,
+        repeat_end_date TEXT NOT NULL DEFAULT '',
+        paid_dates_json TEXT NOT NULL DEFAULT '[]',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )`,
@@ -189,6 +198,20 @@ export async function ensureAccountingTables(): Promise<void> {
     ];
 
     await bunnyBatch(stmts);
+
+    const migrationCols = [
+      `ALTER TABLE lp_acc_txns_sql ADD COLUMN repeat_type TEXT NOT NULL DEFAULT 'once'`,
+      `ALTER TABLE lp_acc_txns_sql ADD COLUMN repeat_interval_days INTEGER NOT NULL DEFAULT 1`,
+      `ALTER TABLE lp_acc_txns_sql ADD COLUMN repeat_end_date TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE lp_acc_txns_sql ADD COLUMN paid_dates_json TEXT NOT NULL DEFAULT '[]'`,
+    ];
+    for (const sql of migrationCols) {
+      try {
+        await bunnyExecute({ sql, args: [] });
+      } catch {
+        // Column already exists on upgraded databases
+      }
+    }
   })().catch((err) => {
     schemaReadyPromise = null;
     throw err;
@@ -285,24 +308,37 @@ export async function getAccountingSnapshot(userId: string): Promise<{
     }),
   ]);
 
-  const transactions: PlannerAccTransaction[] = (txnsRes.rows || []).map((r: any) => ({
-    id: String(r.id),
-    userId: String(r.user_id),
-    txnType: (r.txn_type || 'expense') as AccTxnType,
-    amount: Number(r.amount || 0),
-    date: String(r.date || ''),
-    categoryId: String(r.category_id || ''),
-    categoryName: String(r.category_name || ''),
-    bankId: String(r.bank_id || ''),
-    bankName: String(r.bank_name || ''),
-    toBankId: String(r.to_bank_id || ''),
-    toBankName: String(r.to_bank_name || ''),
-    paymentMode: (r.payment_mode || 'bank') as AccPaymentMode,
-    partyName: String(r.party_name || ''),
-    description: String(r.description || ''),
-    createdAt: String(r.created_at || ''),
-    updatedAt: String(r.updated_at || ''),
-  }));
+  const transactions: PlannerAccTransaction[] = (txnsRes.rows || []).map((r: any) => {
+    let parsedPaidDates: string[] = [];
+    if (r.paid_dates_json) {
+      try {
+        const parsed = JSON.parse(String(r.paid_dates_json));
+        if (Array.isArray(parsed)) parsedPaidDates = parsed.map(String);
+      } catch {}
+    }
+    return {
+      id: String(r.id),
+      userId: String(r.user_id),
+      txnType: (r.txn_type || 'expense') as AccTxnType,
+      amount: Number(r.amount || 0),
+      date: String(r.date || ''),
+      categoryId: String(r.category_id || ''),
+      categoryName: String(r.category_name || ''),
+      bankId: String(r.bank_id || ''),
+      bankName: String(r.bank_name || ''),
+      toBankId: String(r.to_bank_id || ''),
+      toBankName: String(r.to_bank_name || ''),
+      paymentMode: (r.payment_mode || 'bank') as AccPaymentMode,
+      partyName: String(r.party_name || ''),
+      description: String(r.description || ''),
+      repeatType: (r.repeat_type || 'once') as AccTxnRepeatType,
+      repeatIntervalDays: Math.max(1, Number(r.repeat_interval_days || 1)),
+      repeatEndDate: String(r.repeat_end_date || ''),
+      paidDates: parsedPaidDates,
+      createdAt: String(r.created_at || ''),
+      updatedAt: String(r.updated_at || ''),
+    };
+  });
 
   // Compute live closing balances from opening balance + transactions
   const deltaByBank = new Map<string, number>();
@@ -479,16 +515,24 @@ export async function saveAccTransaction(
     paymentMode?: AccPaymentMode;
     partyName?: string;
     description?: string;
+    repeatType?: AccTxnRepeatType;
+    repeatIntervalDays?: number;
+    repeatEndDate?: string;
+    paidDates?: string[];
   }
 ): Promise<string> {
   await ensureAccountingTables();
   const now = new Date().toISOString();
   const id = input.id?.trim() || `lptxn_${crypto.randomUUID()}`;
+  const repeatType: AccTxnRepeatType = input.txnType === 'expense' ? input.repeatType || 'once' : 'once';
+  const repeatIntervalDays = Math.max(1, Number(input.repeatIntervalDays || 1));
+  const repeatEndDate = input.txnType === 'expense' && repeatType !== 'once' ? (input.repeatEndDate || '').trim() : '';
+  const paidDatesJson = JSON.stringify(Array.isArray(input.paidDates) ? input.paidDates : []);
 
   if (input.id?.trim()) {
     await bunnyExecute({
       sql: `UPDATE lp_acc_txns_sql
-            SET txn_type = ?, amount = ?, date = ?, category_id = ?, category_name = ?, bank_id = ?, bank_name = ?, to_bank_id = ?, to_bank_name = ?, payment_mode = ?, party_name = ?, description = ?, updated_at = ?
+            SET txn_type = ?, amount = ?, date = ?, category_id = ?, category_name = ?, bank_id = ?, bank_name = ?, to_bank_id = ?, to_bank_name = ?, payment_mode = ?, party_name = ?, description = ?, repeat_type = ?, repeat_interval_days = ?, repeat_end_date = ?, paid_dates_json = ?, updated_at = ?
             WHERE id = ? AND user_id = ?`,
       args: [
         input.txnType,
@@ -503,6 +547,10 @@ export async function saveAccTransaction(
         input.paymentMode || 'bank',
         (input.partyName || '').trim(),
         (input.description || '').trim(),
+        repeatType,
+        repeatIntervalDays,
+        repeatEndDate,
+        paidDatesJson,
         now,
         id,
         userId,
@@ -510,8 +558,8 @@ export async function saveAccTransaction(
     });
   } else {
     await bunnyExecute({
-      sql: `INSERT INTO lp_acc_txns_sql (id, user_id, txn_type, amount, date, category_id, category_name, bank_id, bank_name, to_bank_id, to_bank_name, payment_mode, party_name, description, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO lp_acc_txns_sql (id, user_id, txn_type, amount, date, category_id, category_name, bank_id, bank_name, to_bank_id, to_bank_name, payment_mode, party_name, description, repeat_type, repeat_interval_days, repeat_end_date, paid_dates_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         userId,
@@ -527,6 +575,10 @@ export async function saveAccTransaction(
         input.paymentMode || 'bank',
         (input.partyName || '').trim(),
         (input.description || '').trim(),
+        repeatType,
+        repeatIntervalDays,
+        repeatEndDate,
+        paidDatesJson,
         now,
         now,
       ],
