@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { compressPlannerImage } from '@/lib/plannerImageCompress';
+import { usePlannerLang } from './plannerTranslations';
 import type {
   PlannerCategory,
   PlannerCategorySection,
@@ -105,6 +106,7 @@ export default function PowerWordsAndDiamondPeople({
   onDeleteTask,
   onOpenCategoryManager,
 }: Props) {
+  const { t } = usePlannerLang();
   const [tab, setTab] = useState<'word' | 'diamond_person'>(initialTab);
   const [wordHubOpen, setWordHubOpen] = useState<boolean>(false);
 
@@ -472,11 +474,11 @@ export default function PowerWordsAndDiamondPeople({
                 ? selectedDpCat && selectedDpCat !== '__ALL__'
                   ? selectedDpCat
                   : selectedDpCat === '__ALL__'
-                  ? `All Diamond People (${diamondPeople.length})`
-                  : 'Diamond People'
+                  ? `${t('hdr.myDiamondPeople')} (${diamondPeople.length})`
+                  : t('hdr.myDiamondPeople')
                 : wordHubOpen
-                ? 'Power Words & Commitments'
-                : 'Power Words'}
+                ? t('hdr.myWords')
+                : t('hdr.myWords')}
             </h2>
             <p className="text-[11px] sm:text-xs text-slate-500 truncate">
               {tab === 'diamond_person'
@@ -501,7 +503,7 @@ export default function PowerWordsAndDiamondPeople({
               className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-xs cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Word</span>
+              <span>{t('vis.addWord')}</span>
             </button>
           )}
           {tab === 'diamond_person' && (
@@ -517,7 +519,7 @@ export default function PowerWordsAndDiamondPeople({
               className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-xs cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Person</span>
+              <span>{t('vis.addPerson')}</span>
             </button>
           )}
         </div>

@@ -17,19 +17,24 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { PlannerItem, PlannerItemType } from './types';
+import type { PlannerEventSubtype, PlannerItem, PlannerItemType } from './types';
+import { usePlannerLang } from './plannerTranslations';
 
 export type A4Orientation = 'portrait' | 'landscape';
 export type A4AccentKey = 'teal' | 'indigo' | 'rose' | 'amber' | 'slate';
 
 export interface EventToolSheetData {
   subtype: 'tool_sheet';
+  eventType?: PlannerEventSubtype;
+  linkedEventId?: string;
+  linkedEventTitle?: string;
   heading1: string;
   heading2: string;
   orientation: A4Orientation;
   showSrNo: boolean;
   accent: A4AccentKey;
   columns: string[];
+  columnWidths?: number[];
   rows: string[][];
   updatedAt?: string;
 }
@@ -37,6 +42,7 @@ export interface EventToolSheetData {
 interface Props {
   initialSheet?: PlannerItem | null;
   initialMode?: 'edit' | 'preview';
+  events?: PlannerItem[];
   onClose: () => void;
   onSaveItem: (payload: {
     id?: string;
@@ -138,12 +144,20 @@ function csvEscapeCell(val: string): string {
 export default function EventA4ToolsModal({
   initialSheet,
   initialMode = 'edit',
+  events = [],
   onClose,
   onSaveItem,
 }: Props) {
+  const { t } = usePlannerLang();
   const existingData = (initialSheet?.data || {}) as Partial<EventToolSheetData>;
 
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>(initialMode);
+  const [eventType, setEventType] = useState<PlannerEventSubtype>(
+    existingData.eventType === 'meeting' || existingData.eventType === 'birthday'
+      ? existingData.eventType
+      : 'event'
+  );
+  const [linkedEventId, setLinkedEventId] = useState<string>(existingData.linkedEventId || '');
   const [heading1, setHeading1] = useState<string>(
     existingData.heading1 || initialSheet?.title || 'Event Guest & Contact List'
   );
@@ -164,6 +178,17 @@ export default function EventA4ToolsModal({
       : ['Name', 'Mobile', 'Email', 'Remark'];
 
   const [columns, setColumns] = useState<string[]>(initialCols);
+  const [columnWidths, setColumnWidths] = useState<number[]>(() =>
+    initialCols.map((c, idx) => {
+      const savedW = Array.isArray(existingData.columnWidths) ? Number(existingData.columnWidths[idx]) : 0;
+      if (Number.isFinite(savedW) && savedW >= 70) return Math.min(540, Math.round(savedW));
+      const lc = c.toLowerCase();
+      if (lc.includes('mobile') || lc.includes('phone')) return 135;
+      if (lc.includes('email')) return 195;
+      if (lc.includes('remark') || lc.includes('note')) return 220;
+      return 175;
+    })
+  );
   const [rows, setRows] = useState<string[][]>(() => {
     if (Array.isArray(existingData.rows) && existingData.rows.length > 0) {
       return existingData.rows.map((r) =>
@@ -184,6 +209,56 @@ export default function EventA4ToolsModal({
 
   const theme = ACCENT_THEMES[accent];
 
+  const matchingEvents = useMemo(() => {
+    const sorted = [...events].sort((a, b) =>
+      String(a.data?.startDate || '').localeCompare(String(b.data?.startDate || ''))
+    );
+    return sorted;
+  }, [events]);
+
+  const linkedEvent = useMemo(
+    () => matchingEvents.find((ev) => ev.id === linkedEventId) || null,
+    [matchingEvents, linkedEventId]
+  );
+
+  const totalTablePx = useMemo(
+    () => (showSrNo ? 48 : 0) + columnWidths.reduce((s, w) => s + w, 0) + 52,
+    [showSrNo, columnWidths]
+  );
+
+  const totalColWidthSum = useMemo(
+    () => Math.max(1, columnWidths.reduce((s, w) => s + w, 0)),
+    [columnWidths]
+  );
+
+  const startResizeColumn = (colIdx: number, startClientX: number) => {
+    const startW = columnWidths[colIdx] || 160;
+    const onMove = (clientX: number) => {
+      const nextW = Math.max(70, Math.min(540, Math.round(startW + (clientX - startClientX))));
+      setColumnWidths((prev) => prev.map((w, i) => (i === colIdx ? nextW : w)));
+    };
+    const handleMouseMove = (ev: MouseEvent) => onMove(ev.clientX);
+    const handleTouchMove = (ev: TouchEvent) => {
+      if (ev.touches[0]) onMove(ev.touches[0].clientX);
+    };
+    const cleanup = () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', cleanup);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', cleanup);
+    };
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', cleanup);
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', cleanup);
+  };
+
+  const adjustColumnWidth = (colIdx: number, delta: number) => {
+    setColumnWidths((prev) =>
+      prev.map((w, i) => (i === colIdx ? Math.max(70, Math.min(540, w + delta)) : w))
+    );
+  };
+
   const nonEmptyRowsCount = useMemo(
     () => rows.filter((r) => r.some((cell) => cell.trim() !== '')).length,
     [rows]
@@ -196,12 +271,14 @@ export default function EventA4ToolsModal({
   const handleAddColumn = () => {
     const nextNum = columns.length + 1;
     setColumns((prev) => [...prev, `Column ${nextNum}`]);
+    setColumnWidths((prev) => [...prev, 160]);
     setRows((prev) => prev.map((r) => [...r, '']));
   };
 
   const handleRemoveColumn = (colIdx: number) => {
     if (columns.length <= 1) return;
     setColumns((prev) => prev.filter((_, idx) => idx !== colIdx));
+    setColumnWidths((prev) => prev.filter((_, idx) => idx !== colIdx));
     setRows((prev) => prev.map((r) => r.filter((_, idx) => idx !== colIdx)));
   };
 
@@ -226,6 +303,15 @@ export default function EventA4ToolsModal({
 
   const applyPreset = (preset: (typeof COLUMN_PRESETS)[number]) => {
     setColumns([...preset.cols]);
+    setColumnWidths(
+      preset.cols.map((c) => {
+        const lc = c.toLowerCase();
+        if (lc.includes('mobile') || lc.includes('phone')) return 135;
+        if (lc.includes('email')) return 195;
+        if (lc.includes('remark') || lc.includes('note')) return 220;
+        return 170;
+      })
+    );
     setRows((prev) =>
       prev.map((r) => preset.cols.map((_, idx) => String(r[idx] ?? '')))
     );
@@ -233,6 +319,21 @@ export default function EventA4ToolsModal({
       setHeading1(preset.h1);
       setHeading2(preset.h2);
     }
+  };
+
+  const handleSelectLinkedEvent = (evId: string) => {
+    setLinkedEventId(evId);
+    const chosen = matchingEvents.find((e) => e.id === evId);
+    if (!chosen) return;
+    const st = (chosen.data?.subtype as PlannerEventSubtype) || 'event';
+    setEventType(st);
+    setHeading1(chosen.title);
+    const parts = [
+      st === 'meeting' ? 'Meeting' : st === 'birthday' ? 'Birthday' : 'Event',
+      chosen.data?.startDate ? String(chosen.data.startDate) : '',
+      chosen.data?.startTime ? String(chosen.data.startTime) : '',
+    ].filter(Boolean);
+    setHeading2(parts.join(' • '));
   };
 
   const handleSave = async () => {
@@ -247,12 +348,16 @@ export default function EventA4ToolsModal({
         category: 'Event Tools',
         data: {
           subtype: 'tool_sheet',
+          eventType,
+          linkedEventId: linkedEventId || undefined,
+          linkedEventTitle: linkedEvent?.title || undefined,
           heading1: cleanH1,
           heading2: heading2.trim(),
           orientation,
           showSrNo,
           accent,
           columns: columns.map((c, idx) => c.trim() || `Column ${idx + 1}`),
+          columnWidths,
           rows: normalizedRows,
           updatedAt: new Date().toISOString(),
         },
@@ -386,7 +491,7 @@ export default function EventA4ToolsModal({
               }`}
             >
               <Settings2 className="w-3.5 h-3.5" />
-              <span>Edit Sheet</span>
+              <span>{t('ev.editSheet')}</span>
             </button>
             <button
               type="button"
@@ -396,7 +501,7 @@ export default function EventA4ToolsModal({
               }`}
             >
               <Eye className="w-3.5 h-3.5" />
-              <span>A4 Preview</span>
+              <span>{t('ev.a4Preview')}</span>
             </button>
           </div>
 
@@ -413,7 +518,7 @@ export default function EventA4ToolsModal({
             ) : (
               <Save className="w-3.5 h-3.5" />
             )}
-            <span>{savedNotice ? 'Saved!' : 'Save'}</span>
+            <span>{savedNotice ? t('common.done') : t('common.save')}</span>
           </button>
 
           <button
@@ -427,7 +532,7 @@ export default function EventA4ToolsModal({
             ) : (
               <Download className="w-3.5 h-3.5" />
             )}
-            <span className="hidden sm:inline">Download A4 PDF</span>
+            <span className="hidden sm:inline">{t('ev.downloadPdf')}</span>
             <span className="sm:hidden">PDF</span>
           </button>
 
@@ -435,10 +540,10 @@ export default function EventA4ToolsModal({
             type="button"
             onClick={handleDownloadCsv}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
-            title="Download Excel (.csv)"
+            title={t('ev.downloadCsv')}
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Excel CSV</span>
+            <span className="hidden sm:inline">{t('ev.downloadCsv')}</span>
           </button>
 
           <button
@@ -448,10 +553,10 @@ export default function EventA4ToolsModal({
               setTimeout(() => window.print(), 120);
             }}
             className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
-            title="Print A4 Sheet"
+            title={t('ev.print')}
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>Print</span>
+            <span>{t('ev.print')}</span>
           </button>
 
           <button
@@ -510,10 +615,64 @@ export default function EventA4ToolsModal({
                 </div>
               </div>
 
+              {/* Select Type (Event / Meeting / Birthday) & Link Existing Item */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                <div>
+                  <label className="block text-[11px] font-extrabold text-slate-700 mb-1.5">
+                    Select Type (Event / Meeting / Birthday)
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'event', label: 'Event' },
+                        { id: 'meeting', label: 'Meeting' },
+                        { id: 'birthday', label: 'Birthday' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setEventType(opt.id)}
+                        className={`py-2 px-2.5 rounded-xl border text-xs font-extrabold cursor-pointer transition ${
+                          eventType === opt.id
+                            ? 'bg-teal-700 text-white border-teal-700 shadow-2xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-extrabold text-slate-700 mb-1.5">
+                    Link to Saved Event / Meeting / Birthday (Optional)
+                  </label>
+                  <select
+                    value={linkedEventId}
+                    onChange={(e) => handleSelectLinkedEvent(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800"
+                  >
+                    <option value="">-- Custom / Standalone Sheet --</option>
+                    {matchingEvents.map((ev) => {
+                      const st = String(ev.data?.subtype || 'event');
+                      const tag = st === 'meeting' ? 'Meeting' : st === 'birthday' ? 'Birthday' : 'Event';
+                      return (
+                        <option key={ev.id} value={ev.id}>
+                          [{tag}] {ev.title}
+                          {ev.data?.startDate ? ` (${ev.data.startDate})` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-extrabold text-slate-700 mb-1">
-                    Heading 1 (Main Report Title) *
+                    {t('ev.heading1')}
                   </label>
                   <input
                     type="text"
@@ -526,7 +685,7 @@ export default function EventA4ToolsModal({
 
                 <div>
                   <label className="block text-xs font-extrabold text-slate-700 mb-1">
-                    Heading 2 (Sub-Heading / Date / Venue)
+                    {t('ev.heading2')}
                   </label>
                   <input
                     type="text"
@@ -612,41 +771,90 @@ export default function EventA4ToolsModal({
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full border-collapse min-w-[600px]">
+                <table
+                  className="border-collapse table-fixed"
+                  style={{ width: `${Math.max(580, totalTablePx)}px` }}
+                >
                   <thead>
                     <tr className={theme.thead}>
                       {showSrNo && (
-                        <th className="w-12 px-2 py-2.5 text-center text-[11px] font-extrabold border-r border-white/20">
+                        <th
+                          style={{ width: '48px' }}
+                          className="px-2 py-2.5 text-center text-[11px] font-extrabold border-r border-white/20"
+                        >
                           Sr.
                         </th>
                       )}
-                      {columns.map((colName, cIdx) => (
-                        <th
-                          key={cIdx}
-                          className="p-1.5 border-r border-white/20 text-left min-w-[130px]"
-                        >
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="text"
-                              value={colName}
-                              onChange={(e) => handleRenameColumn(cIdx, e.target.value)}
-                              placeholder={`Column ${cIdx + 1}`}
-                              className="w-full px-2 py-1 rounded-lg bg-white/15 focus:bg-white focus:text-slate-900 text-white placeholder-white/70 text-xs font-extrabold outline-none"
-                            />
-                            {columns.length > 1 && (
+                      {columns.map((colName, cIdx) => {
+                        const colW = columnWidths[cIdx] || 170;
+                        return (
+                          <th
+                            key={cIdx}
+                            style={{ width: `${colW}px` }}
+                            className="relative p-1.5 pr-3 border-r border-white/20 text-left align-top select-none"
+                          >
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                value={colName}
+                                onChange={(e) => handleRenameColumn(cIdx, e.target.value)}
+                                placeholder={`Column ${cIdx + 1}`}
+                                className="w-full min-w-0 px-2 py-1 rounded-lg bg-white/15 focus:bg-white focus:text-slate-900 text-white placeholder-white/70 text-xs font-extrabold outline-none"
+                              />
+                              {columns.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveColumn(cIdx)}
+                                  className="p-1 rounded-lg hover:bg-white/20 text-white/80 hover:text-white cursor-pointer shrink-0"
+                                  title="Remove column"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Quick Width Controls (- / +) for Mobile & Touch + Width Display */}
+                            <div className="flex items-center justify-between gap-1 mt-1 px-0.5 text-[10px] text-white/85">
                               <button
                                 type="button"
-                                onClick={() => handleRemoveColumn(cIdx)}
-                                className="p-1 rounded-lg hover:bg-white/20 text-white/80 hover:text-white cursor-pointer shrink-0"
-                                title="Remove column"
+                                onClick={() => adjustColumnWidth(cIdx, -25)}
+                                className="px-1.5 py-0.2 rounded bg-white/15 hover:bg-white/30 font-extrabold cursor-pointer"
+                                title="Narrow column"
                               >
-                                <X className="w-3 h-3" />
+                                −
                               </button>
-                            )}
-                          </div>
-                        </th>
-                      ))}
-                      <th className="w-12 px-2 py-2.5 text-center text-[11px] font-extrabold">
+                              <span className="font-mono text-[9px] opacity-85">{colW}px</span>
+                              <button
+                                type="button"
+                                onClick={() => adjustColumnWidth(cIdx, 25)}
+                                className="px-1.5 py-0.2 rounded bg-white/15 hover:bg-white/30 font-extrabold cursor-pointer"
+                                title="Widen column"
+                              >
+                                +
+                              </button>
+                            </div>
+
+                            {/* Drag-to-Resize Column Handle on Right Border */}
+                            <div
+                              role="separator"
+                              aria-orientation="vertical"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                startResizeColumn(cIdx, e.clientX);
+                              }}
+                              onTouchStart={(e) => {
+                                if (e.touches[0]) startResizeColumn(cIdx, e.touches[0].clientX);
+                              }}
+                              title="Drag left or right to resize column width"
+                              className="absolute top-0 right-0 bottom-0 w-2.5 cursor-col-resize hover:bg-amber-300/75 active:bg-amber-400 transition"
+                            />
+                          </th>
+                        );
+                      })}
+                      <th
+                        style={{ width: '52px' }}
+                        className="px-2 py-2.5 text-center text-[11px] font-extrabold"
+                      >
                         Del
                       </th>
                     </tr>
@@ -688,7 +896,7 @@ export default function EventA4ToolsModal({
 
               <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[11px] text-slate-500">
-                  Tip: Click any column name in the header to rename it, then click <strong>A4 Preview</strong> or <strong>Download A4 PDF</strong>.
+                  Tip: Drag any column edge (or use − / +) to resize width, then click <strong>A4 Preview</strong> or <strong>Download A4 PDF</strong>.
                 </p>
                 <button
                   type="button"
@@ -715,6 +923,13 @@ export default function EventA4ToolsModal({
                 <div className={`rounded-2xl p-5 sm:p-6 ${theme.headerBg} shadow-xs`}>
                   <div className="flex items-start justify-between gap-4">
                     <div className="space-y-1 min-w-0">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-white/80">
+                        {eventType === 'meeting'
+                          ? 'Meeting Sheet'
+                          : eventType === 'birthday'
+                          ? 'Birthday List'
+                          : 'Event Sheet'}
+                      </div>
                       <h1 className="text-xl sm:text-2xl font-black tracking-tight break-words">
                         {heading1.trim() || 'Event List Report'}
                       </h1>
@@ -733,24 +948,31 @@ export default function EventA4ToolsModal({
                   </div>
                 </div>
 
-                {/* Clean A4 Data Table */}
+                {/* Clean A4 Data Table (Respects Resized Column Proportions) */}
                 <div className={`rounded-xl border ${theme.border} overflow-hidden`}>
-                  <table className="w-full border-collapse text-left">
+                  <table className="w-full border-collapse text-left table-fixed">
                     <thead>
                       <tr className={theme.thead}>
                         {showSrNo && (
-                          <th className="w-12 px-3 py-2.5 text-center text-xs font-extrabold border-r border-white/25">
+                          <th
+                            style={{ width: '44px' }}
+                            className="px-2 py-2.5 text-center text-xs font-extrabold border-r border-white/25"
+                          >
                             Sr.
                           </th>
                         )}
-                        {columns.map((colName, cIdx) => (
-                          <th
-                            key={cIdx}
-                            className="px-3 py-2.5 text-xs font-extrabold border-r last:border-r-0 border-white/25"
-                          >
-                            {colName.trim() || `Column ${cIdx + 1}`}
-                          </th>
-                        ))}
+                        {columns.map((colName, cIdx) => {
+                          const wPct = ((columnWidths[cIdx] || 170) / totalColWidthSum) * 100;
+                          return (
+                            <th
+                              key={cIdx}
+                              style={{ width: `${wPct.toFixed(2)}%` }}
+                              className="px-3 py-2.5 text-xs font-extrabold border-r last:border-r-0 border-white/25 break-words"
+                            >
+                              {colName.trim() || `Column ${cIdx + 1}`}
+                            </th>
+                          );
+                        })}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">

@@ -1,6 +1,11 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  DEEP_EN_DICT,
+  DEEP_FORM_DICTIONARIES,
+  type DeepTransKey,
+} from './plannerDeepTranslations';
 
 export type PlannerLangCode =
   | 'en'
@@ -159,6 +164,7 @@ const EN_DICT = {
   'clock.meditation': 'Meditation',
   'clock.timer': 'Timer',
   'clock.stopwatch': 'Stopwatch',
+  ...DEEP_EN_DICT,
 } as const;
 
 export type PlannerTransKey = keyof typeof EN_DICT;
@@ -1345,7 +1351,12 @@ const DICTIONARIES: Record<PlannerLangCode, Partial<Record<PlannerTransKey, stri
 };
 
 export function translatePlannerKey(lang: PlannerLangCode, key: PlannerTransKey): string {
-  return DICTIONARIES[lang]?.[key] || EN_DICT[key] || key;
+  return (
+    DICTIONARIES[lang]?.[key] ||
+    DEEP_FORM_DICTIONARIES[lang]?.[key as DeepTransKey] ||
+    EN_DICT[key] ||
+    key
+  );
 }
 
 interface PlannerLanguageContextValue {

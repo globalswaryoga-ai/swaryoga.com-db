@@ -27,7 +27,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { compressPlannerImage } from '@/lib/plannerImageCompress';
+import { computeVisionRollups } from '@/lib/plannerHorizonSync';
 import VisionA4PreviewModal from './VisionA4PreviewModal';
+import { usePlannerLang } from './plannerTranslations';
 import type {
   PlannerActionMilestone,
   PlannerAlertMode,
@@ -101,6 +103,7 @@ export default function VisionBoardAndActionPlan({
   onDeleteTask,
   onOpenCategoryManager,
 }: Props) {
+  const { t } = usePlannerLang();
   const [subView, setSubView] = useState<SubView>(initialSubView);
 
   useEffect(() => {
@@ -130,6 +133,24 @@ export default function VisionBoardAndActionPlan({
   const visions = useMemo(() => items.filter((i) => i.itemType === 'vision'), [items]);
   const actionPlans = useMemo(() => items.filter((i) => i.itemType === 'action_plan'), [items]);
   const standaloneGoals = useMemo(() => items.filter((i) => i.itemType === 'goal'), [items]);
+  const habits = useMemo(
+    () => items.filter((i) => i.itemType === 'journal' && i.data?.section === 'habits'),
+    [items]
+  );
+
+  const visionRollups = useMemo(
+    () =>
+      computeVisionRollups(
+        visions,
+        actionPlans,
+        standaloneGoals,
+        habits,
+        tasks,
+        categories,
+        getTodayStr()
+      ),
+    [visions, actionPlans, standaloneGoals, habits, tasks, categories]
+  );
 
   type UnifiedGoalEntry = {
     key: string;
@@ -1036,29 +1057,15 @@ export default function VisionBoardAndActionPlan({
   }, [actionPlans, filterVisionId]);
 
   return (
-    <div className="space-y-6">
-      {/* Mobile Compact 1-Line Dropdown */}
-      <div className="sm:hidden">
-        <select
-          value={subView}
-          onChange={(e) => setSubView(e.target.value as SubView)}
-          aria-label="Vision section"
-          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-teal-900 shadow-xs"
-        >
-          <option value="vision">🎯 My Vision Board ({visions.length})</option>
-          <option value="action_plan">🚩 Action Plans &amp; Milestones ({actionPlans.length})</option>
-          <option value="goal">🏆 Quick Goals ({allGoalsList.length})</option>
-        </select>
-      </div>
-
-      {/* Desktop Sub-Tabs */}
-      <div className="hidden sm:flex flex-wrap gap-2">
+    <div className="space-y-4">
+      {/* Unified Single-Row View Switcher (Mobile + Desktop) Inside Vision */}
+      <div className="flex items-center gap-1.5 overflow-x-auto flex-nowrap pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {(
           [
-            { id: 'vision', label: 'My Vision Board', icon: Target, count: visions.length },
-            { id: 'action_plan', label: 'Action Plans & Milestones', icon: Flag, count: actionPlans.length },
-            { id: 'goal', label: 'Quick Goals', icon: Trophy, count: allGoalsList.length },
-          ] as Array<{ id: SubView; label: string; icon: React.ComponentType<{ className?: string }>; count: number }>
+            { id: 'vision', label: 'My Vision Board', shortLabel: 'Vision', icon: Target, count: visions.length, activeCls: 'bg-purple-700 text-white border-purple-700 shadow-sm' },
+            { id: 'action_plan', label: 'Action Plans', shortLabel: 'Action Plan', icon: Flag, count: actionPlans.length, activeCls: 'bg-blue-700 text-white border-blue-700 shadow-sm' },
+            { id: 'goal', label: 'Quick Goals', shortLabel: 'Goals', icon: Trophy, count: allGoalsList.length, activeCls: 'bg-amber-600 text-white border-amber-600 shadow-sm' },
+          ] as Array<{ id: SubView; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }>; count: number; activeCls: string }>
         ).map((tab) => {
           const Icon = tab.icon;
           const active = subView === tab.id;
@@ -1067,16 +1074,17 @@ export default function VisionBoardAndActionPlan({
               key={tab.id}
               type="button"
               onClick={() => setSubView(tab.id)}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer shrink-0 whitespace-nowrap ${
                 active
-                  ? 'bg-teal-700 text-white border-teal-700 shadow-md'
+                  ? tab.activeCls
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
             >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
+              <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span className="sm:hidden">{tab.shortLabel}</span>
+              <span className="hidden sm:inline">{tab.label}</span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[11px] ${
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
                   active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
                 }`}
               >
@@ -1086,6 +1094,8 @@ export default function VisionBoardAndActionPlan({
           );
         })}
       </div>
+
+      {/* Quick Action Bar removed — each tab has its own Add button inside */}
 
       {/* ═════════════════════════════════════════════ */}
       {/* TAB 1: VISION BOARD (CATEGORIES HUB -> FILTERED VISIONS) */}
@@ -1165,7 +1175,7 @@ export default function VisionBoardAndActionPlan({
                 className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>Add Vision</span>
+                <span>{t('vis.addVision')}</span>
               </button>
             </div>
           </div>
@@ -1307,7 +1317,7 @@ export default function VisionBoardAndActionPlan({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Start Date</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">{t('common.startDate')}</label>
                   <input
                     type="date"
                     value={vStartDate}
@@ -1451,6 +1461,7 @@ export default function VisionBoardAndActionPlan({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredVisions.map((v) => {
               const prog = getVisionProgress(v.id);
+              const rollup = visionRollups.get(v.id);
               return (
                 <div
                   key={v.id}
@@ -1509,7 +1520,7 @@ export default function VisionBoardAndActionPlan({
                         <p className="text-xs text-slate-600 leading-relaxed">{v.data.notes}</p>
                       )}
 
-                      {/* Vision Progress across linked Action Plans & Milestones */}
+                      {/* Vision Progress across linked Action Plans, Milestones, Goals, Habits & Tasks */}
                       <div className="space-y-1.5 pt-1">
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
                           <span>
@@ -1525,6 +1536,15 @@ export default function VisionBoardAndActionPlan({
                             style={{ width: `${prog.pct}%` }}
                           />
                         </div>
+                        {rollup && (rollup.goalTotal > 0 || rollup.linkedTaskTotal > 0) && (
+                          <div className="text-[10px] font-bold text-purple-800 bg-purple-50/80 border border-purple-100 rounded-xl px-2.5 py-1 flex items-center justify-between gap-2">
+                            <span>
+                              Auto-linked: {rollup.goalDone}/{rollup.goalTotal} Goals •{' '}
+                              {rollup.linkedTaskDone}/{rollup.linkedTaskTotal} Habits &amp; Tasks
+                            </span>
+                            <span>{rollup.overallPct}%</span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1683,7 +1703,7 @@ export default function VisionBoardAndActionPlan({
                 </div>
                 <div className="space-y-2.5">
                   <div>
-                    <h3 className="text-base font-extrabold text-slate-900">All Action Plans</h3>
+                    <h3 className="text-base font-extrabold text-slate-900">{t('home.actionTitle')}</h3>
                     <p className="text-[11px] font-medium text-slate-600 mt-0.5">
                       {planSubTotal > 0 ? `${planSubDone} of ${planSubTotal} steps done` : 'Tap to manage plans'}
                     </p>
@@ -2379,7 +2399,7 @@ export default function VisionBoardAndActionPlan({
 
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                       <div>
-                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Start Date</label>
+                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('common.startDate')}</label>
                                         <input
                                           type="date"
                                           value={subStartDate}
@@ -2388,7 +2408,7 @@ export default function VisionBoardAndActionPlan({
                                         />
                                       </div>
                                       <div>
-                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">End Date</label>
+                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('common.endDate')}</label>
                                         <input
                                           type="date"
                                           value={subEndDate}
@@ -2397,7 +2417,7 @@ export default function VisionBoardAndActionPlan({
                                         />
                                       </div>
                                       <div>
-                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Time</label>
+                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('common.time')}</label>
                                         <input
                                           type="time"
                                           value={subTime}
@@ -2640,7 +2660,7 @@ export default function VisionBoardAndActionPlan({
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Start Date</label>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('common.startDate')}</label>
                       <input
                         type="date"
                         value={msStartDate}
@@ -2649,7 +2669,7 @@ export default function VisionBoardAndActionPlan({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">End Date</label>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('common.endDate')}</label>
                       <input
                         type="date"
                         value={msEndDate}
@@ -2658,7 +2678,7 @@ export default function VisionBoardAndActionPlan({
                       />
                     </div>
                     <div className="col-span-2 sm:col-span-1">
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Time</label>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('common.time')}</label>
                       <input
                         type="time"
                         value={msTime}

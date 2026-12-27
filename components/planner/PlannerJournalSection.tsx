@@ -1012,7 +1012,7 @@ export default function PlannerJournalSection({
                 title="Today window is open for 24 hours — click to mark today's habit done"
               >
                 <Check className="w-3.5 h-3.5 stroke-[3]" />
-                <span>{todayBox.isDone ? 'Today Done' : 'Check Today'}</span>
+                <span>{todayBox.isDone ? t('journal.todayDone') : t('journal.checkToday')}</span>
               </button>
             )}
             {cycleEnded && (
@@ -1520,7 +1520,7 @@ export default function PlannerJournalSection({
               }`}
             >
               <Plus className="w-4 h-4" />
-              <span>Add New Entry</span>
+              <span>{t('journal.addEntry')}</span>
             </button>
           )}
 
@@ -2034,10 +2034,10 @@ export default function PlannerJournalSection({
               <div>
                 <label className="block text-xs font-bold mb-1">
                   {draft.section === 'habits'
-                    ? 'Habit Name *'
+                    ? t('journal.habitName')
                     : draft.section === 'ideas'
-                    ? 'Idea Title *'
-                    : 'Heading / Title *'}
+                    ? `${t('common.title')} *`
+                    : `${t('common.title')} *`}
                 </label>
                 <input
                   type="text"
@@ -2135,7 +2135,9 @@ export default function PlannerJournalSection({
                 </div>
               ) : (
                 <div>
-                  <label className="block text-xs font-bold mb-1">Detailed Description</label>
+                  <label className="block text-xs font-bold mb-1">
+                  {t('common.description')}
+                </label>
                   <textarea
                     rows={4}
                     value={draft.description}
@@ -2158,7 +2160,7 @@ export default function PlannerJournalSection({
                   {draft.habitKind === 'good' ? (
                     <div>
                       <label className="block text-xs font-bold mb-1 text-emerald-700 dark:text-emerald-300">
-                        Benefits Experienced
+                        {t('journal.benefits')}
                       </label>
                       <textarea
                         rows={2}
@@ -2184,7 +2186,7 @@ export default function PlannerJournalSection({
                       </div>
                       <div>
                         <label className="block text-xs font-bold mb-1">
-                          Action Plan for My New Habit (Optional)
+                          {t('journal.actionPlan')}
                         </label>
                         <textarea
                           rows={2}
@@ -2198,7 +2200,7 @@ export default function PlannerJournalSection({
                   )}
 
                   <div>
-                    <label className="block text-xs font-bold mb-1">Personal Feelings & Experiences</label>
+                    <label className="block text-xs font-bold mb-1">{t('journal.feelings')}</label>
                     <textarea
                       rows={2}
                       value={draft.habitFeelings}
@@ -2275,7 +2277,7 @@ export default function PlannerJournalSection({
                               }`}
                             >
                               <Check className="w-3.5 h-3.5 stroke-[3]" />
-                              <span>{todayDone ? 'Today Done' : 'Check Today'}</span>
+                              <span>{todayDone ? t('journal.todayDone') : t('journal.checkToday')}</span>
                             </button>
                           )}
                         </div>

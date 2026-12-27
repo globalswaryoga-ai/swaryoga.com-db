@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { compressPlannerImage } from '@/lib/plannerImageCompress';
 import EventA4ToolsModal from './EventA4ToolsModal';
+import { usePlannerLang } from './plannerTranslations';
 import type {
   PlannerCategory,
   PlannerCategorySection,
@@ -85,6 +86,7 @@ export default function PlannerEventsSection({
   onSaveTask,
   onOpenCategoryManager,
 }: Props) {
+  const { t } = usePlannerLang();
   const events = useMemo(
     () => items.filter((i) => i.itemType === 'event' && i.data?.subtype !== 'tool_sheet'),
     [items]
@@ -408,7 +410,7 @@ export default function PlannerEventsSection({
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-xs font-extrabold shadow-2xs cursor-pointer"
           >
             <Table2 className="w-3.5 h-3.5 text-indigo-700" />
-            <span>Add Tools</span>
+            <span>{t('ev.addTools')}</span>
           </button>
 
           <button
@@ -417,7 +419,7 @@ export default function PlannerEventsSection({
             className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold shadow-xs cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add Event</span>
+            <span>{t('ev.addEvent')}</span>
           </button>
         </div>
       </div>
@@ -428,7 +430,7 @@ export default function PlannerEventsSection({
           {[
             {
               key: 'all' as const,
-              label: 'All Events',
+              label: t('ev.allEvents'),
               sub: 'Meetings, events & birthdays',
               count: stats.total,
               icon: CalendarDays,
@@ -438,7 +440,7 @@ export default function PlannerEventsSection({
             },
             {
               key: 'meeting' as const,
-              label: 'Meetings',
+              label: t('ev.meetings'),
               sub: 'Appointments & sessions',
               count: stats.meetings,
               icon: Briefcase,
@@ -448,7 +450,7 @@ export default function PlannerEventsSection({
             },
             {
               key: 'birthday' as const,
-              label: 'Birthdays',
+              label: t('ev.birthdays'),
               sub: 'Special celebrations',
               count: stats.birthdays,
               icon: Cake,
@@ -458,7 +460,7 @@ export default function PlannerEventsSection({
             },
             {
               key: 'event' as const,
-              label: 'General Events',
+              label: t('ev.generalEvents'),
               sub: 'Workshops & festivals',
               count: stats.generalEvents,
               icon: Sparkles,
@@ -468,7 +470,7 @@ export default function PlannerEventsSection({
             },
             {
               key: 'tool_sheet' as const,
-              label: 'Event Tools (A4 Lists)',
+              label: t('ev.toolsTitle'),
               sub: 'Name, mobile, email & Excel table',
               count: toolSheets.length,
               icon: Table2,
@@ -525,24 +527,17 @@ export default function PlannerEventsSection({
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold shadow-xs cursor-pointer shrink-0"
             >
               <Plus className="w-4 h-4" />
-              <span>Create New A4 List</span>
+              <span>{t('ev.createA4')}</span>
             </button>
           </div>
 
           {toolSheets.length === 0 ? (
-            <div className="bg-white rounded-3xl border border-dashed border-indigo-300 p-8 text-center space-y-2.5">
+            <div className="bg-white rounded-3xl border border-dashed border-indigo-300 p-8 text-center space-y-2">
               <Table2 className="w-9 h-9 text-indigo-600 mx-auto" />
               <p className="text-sm font-extrabold text-slate-900">No A4 Event Lists created yet</p>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Click &ldquo;Create New A4 List&rdquo; to build a custom table with Heading 1, Heading 2, Name, Mobile, Email, Remark or your own columns.
+                Click &ldquo;{t('ev.createA4')}&rdquo; above to build a custom table with Heading 1, Heading 2, Name, Mobile, Email, Remark or your own columns.
               </p>
-              <button
-                type="button"
-                onClick={() => openToolEditor(null, 'edit')}
-                className="px-4 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold cursor-pointer"
-              >
-                + Create First A4 List
-              </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -561,9 +556,22 @@ export default function PlannerEventsSection({
                   >
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 text-[10px] font-extrabold uppercase">
-                          A4 {d.orientation === 'landscape' ? 'Landscape' : 'Portrait'}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 text-[10px] font-extrabold uppercase">
+                            A4 {d.orientation === 'landscape' ? 'Landscape' : 'Portrait'}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold capitalize ${
+                              d.eventType === 'meeting'
+                                ? 'bg-emerald-100 text-emerald-900'
+                                : d.eventType === 'birthday'
+                                ? 'bg-rose-100 text-rose-900'
+                                : 'bg-sky-100 text-sky-900'
+                            }`}
+                          >
+                            {d.eventType || 'event'}
+                          </span>
+                        </div>
                         <span className="text-[11px] font-bold text-slate-500">
                           {filledCount} rows • {cols.length} cols
                         </span>
@@ -1093,6 +1101,7 @@ export default function PlannerEventsSection({
         <EventA4ToolsModal
           initialSheet={activeToolSheet}
           initialMode={toolModalMode}
+          events={events}
           onClose={() => setToolModalOpen(false)}
           onSaveItem={onSaveItem}
         />

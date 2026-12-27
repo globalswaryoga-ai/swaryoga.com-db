@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlarmClock,
   ArrowLeft,
+  BarChart3,
   Bell,
   BookOpen,
   Calendar,
@@ -23,6 +24,7 @@ import {
   Mail,
   Menu,
   MessageCircle,
+  Moon,
   NotebookPen,
   Plus,
   RefreshCw,
@@ -31,6 +33,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  Sun,
   Sunrise,
   Tag,
   Target,
@@ -59,6 +62,16 @@ import PlannerDayPlanSection from '@/components/planner/PlannerDayPlanSection';
 import PlannerClockSection from '@/components/planner/PlannerClockSection';
 import PlannerJournalSection from '@/components/planner/PlannerJournalSection';
 import CategoryManagerModal from '@/components/planner/CategoryManagerModal';
+import PlannerDailyRhythmModal, {
+  type RhythmPopupKind,
+} from '@/components/planner/PlannerDailyRhythmModal';
+import PlannerPhase2Hub from '@/components/planner/PlannerPhase2Hub';
+import type {
+  PlannerAccBank,
+  PlannerAccCategory,
+  PlannerAccHolding,
+  PlannerAccTransaction,
+} from '@/lib/bunnyPlannerAccountingRepo';
 import {
   COUNTRY_DIAL_OPTIONS,
   detectDeviceCountryDial,
@@ -120,6 +133,13 @@ function StandaloneLifePlannerApp() {
   const [categories, setCategories] = useState<PlannerCategory[]>([]);
   const [tasks, setTasks] = useState<PlannerTask[]>([]);
   const [items, setItems] = useState<PlannerItem[]>([]);
+  const [accBanks, setAccBanks] = useState<PlannerAccBank[]>([]);
+  const [accCategories, setAccCategories] = useState<PlannerAccCategory[]>([]);
+  const [accTransactions, setAccTransactions] = useState<PlannerAccTransaction[]>([]);
+  const [accHoldings, setAccHoldings] = useState<PlannerAccHolding[]>([]);
+  const [activeRhythmPopup, setActiveRhythmPopup] = useState<RhythmPopupKind | null>(null);
+  const [minimizedRhythmPopup, setMinimizedRhythmPopup] = useState<RhythmPopupKind | null>(null);
+  const autoShownWindowRef = useRef<Set<string>>(new Set());
   const [loadingData, setLoadingData] = useState(false);
 
   // Navigation & Filters
@@ -131,6 +151,9 @@ function StandaloneLifePlannerApp() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [taskFilter, setTaskFilter] = useState<TaskViewFilter>('pending');
   const [taskHubOpen, setTaskHubOpen] = useState<boolean>(false);
+  const [myTodaySubView, setMyTodaySubView] = useState<
+    'cards' | 'task_list' | 'day_plan_24h' | 'week' | 'month' | 'year'
+  >('cards');
   const [search, setSearch] = useState('');
   const [selectedMonth, setSelectedMonth] = useState<string>('all'); // YYYY-MM or 'all'
 
@@ -154,10 +177,23 @@ function StandaloneLifePlannerApp() {
       opts?: {
         visionSub?: 'vision' | 'action_plan' | 'goal';
         wordsSub?: 'word' | 'diamond_person';
+        myTodaySub?: 'cards' | 'task_list' | 'day_plan_24h' | 'week' | 'month' | 'year';
       }
     ) => {
       if (opts?.visionSub) setVisionSubView(opts.visionSub);
       if (opts?.wordsSub) setWordsSubView(opts.wordsSub);
+      if (nextTab === 'day_plan') {
+        setMyTodaySubView('day_plan_24h');
+        if (activeTab !== 'tasks') {
+          setTabHistory((prev) => [...prev.slice(-10), activeTab]);
+          setActiveTab('tasks');
+        }
+        setMobileMenuOpen(false);
+        return;
+      }
+      if (nextTab === 'tasks') {
+        setMyTodaySubView(opts?.myTodaySub || 'cards');
+      }
       if (nextTab !== activeTab) {
         setTabHistory((prev) => [...prev.slice(-10), activeTab]);
         setActiveTab(nextTab);
@@ -197,7 +233,27 @@ function StandaloneLifePlannerApp() {
 
   // Notification / Alarm Engine State
   const [notifPerm, setNotifPerm] = useState<string>('default');
+  const [androidExactReady, setAndroidExactReady] = useState<boolean | null>(null);
   const [ringingTask, setRingingTask] = useState<PlannerTask | null>(null);
+
+  useEffect(() => {
+    const syncAlarmStatus = () => {
+      try {
+        if (typeof Notification !== 'undefined') {
+          setNotifPerm(Notification.permission);
+        }
+        const bridge = typeof window !== 'undefined' ? (window as any).LifePlannerAlarm : undefined;
+        if (bridge) {
+          setAndroidExactReady(Boolean(bridge?.canScheduleExactAlarms?.()));
+        } else {
+          setAndroidExactReady(null);
+        }
+      } catch {}
+    };
+    syncAlarmStatus();
+    window.addEventListener('focus', syncAlarmStatus);
+    return () => window.removeEventListener('focus', syncAlarmStatus);
+  }, []);
   const firedAlarmKeysRef = useRef<Set<string>>(new Set());
   const serverBuildIdRef = useRef<string>('');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -233,15 +289,38 @@ function StandaloneLifePlannerApp() {
     [token]
   );
 
+  const reloadAccountingSnapshot = useCallback(
+    async (tk?: string | null) => {
+      const activeToken = tk ?? token;
+      if (!activeToken) return;
+      try {
+        const res = await fetch('/api/planner/accounting', {
+          headers: { Authorization: `Bearer ${activeToken}` },
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const accJson = await res.json();
+        if (Array.isArray(accJson?.banks)) setAccBanks(accJson.banks);
+        if (Array.isArray(accJson?.categories)) setAccCategories(accJson.categories);
+        if (Array.isArray(accJson?.transactions)) setAccTransactions(accJson.transactions);
+        if (Array.isArray(accJson?.holdings)) setAccHoldings(accJson.holdings);
+      } catch (err) {
+        console.error('Failed to reload planner accounting:', err);
+      }
+    },
+    [token]
+  );
+
   const loadAllData = useCallback(
     async (tk: string) => {
       setLoadingData(true);
       try {
-        const [meRes, catRes, taskRes, itemRes] = await Promise.all([
+        const [meRes, catRes, taskRes, itemRes, accRes] = await Promise.all([
           fetch('/api/planner/auth/me', { headers: { Authorization: `Bearer ${tk}` }, cache: 'no-store' }),
           fetch('/api/planner/categories', { headers: { Authorization: `Bearer ${tk}` }, cache: 'no-store' }),
           fetch('/api/planner/tasks', { headers: { Authorization: `Bearer ${tk}` }, cache: 'no-store' }),
           fetch('/api/planner/items', { headers: { Authorization: `Bearer ${tk}` }, cache: 'no-store' }),
+          fetch('/api/planner/accounting', { headers: { Authorization: `Bearer ${tk}` }, cache: 'no-store' }),
         ]);
 
         if (meRes.status === 401) {
@@ -251,11 +330,12 @@ function StandaloneLifePlannerApp() {
           return;
         }
 
-        const [meJson, catJson, taskJson, itemJson] = await Promise.all([
+        const [meJson, catJson, taskJson, itemJson, accJson] = await Promise.all([
           meRes.json(),
           catRes.json(),
           taskRes.json(),
           itemRes.json(),
+          accRes.ok ? accRes.json() : Promise.resolve(null),
         ]);
 
         if (meJson?.user) {
@@ -270,6 +350,12 @@ function StandaloneLifePlannerApp() {
         if (Array.isArray(catJson?.categories)) setCategories(catJson.categories);
         if (Array.isArray(taskJson?.tasks)) setTasks(taskJson.tasks);
         if (Array.isArray(itemJson?.items)) setItems(itemJson.items);
+        if (accJson) {
+          if (Array.isArray(accJson.banks)) setAccBanks(accJson.banks);
+          if (Array.isArray(accJson.categories)) setAccCategories(accJson.categories);
+          if (Array.isArray(accJson.transactions)) setAccTransactions(accJson.transactions);
+          if (Array.isArray(accJson.holdings)) setAccHoldings(accJson.holdings);
+        }
       } catch (err) {
         console.error('Failed to load planner data:', err);
       } finally {
@@ -802,6 +888,84 @@ function StandaloneLifePlannerApp() {
     return { todayStr: tStr, nextWeekEndStr: nwStr };
   }, []);
 
+  // Scheduled Auto-Popups: Morning Highlights (7:00 AM - 11:00 AM) & Night Review (7:00 PM - 11:30 PM)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user || !token) return;
+
+    const evaluateTimeWindow = () => {
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+        now.getDate()
+      ).padStart(2, '0')}`;
+      const mins = now.getHours() * 60 + now.getMinutes();
+
+      let windowKind: RhythmPopupKind | null = null;
+      if (mins >= 7 * 60 && mins < 11 * 60) {
+        windowKind = 'morning';
+      } else if (mins >= 19 * 60 && mins <= 23 * 60 + 30) {
+        windowKind = 'evening';
+      }
+
+      if (!windowKind) return;
+
+      const sessionKey = `${windowKind}_${dateStr}`;
+      if (autoShownWindowRef.current.has(sessionKey)) return;
+
+      const closedKey = `lp_rhythm_closed_${windowKind}_${dateStr}`;
+      const minimizedKey = `lp_rhythm_min_${windowKind}_${dateStr}`;
+      if (localStorage.getItem(closedKey) === '1') {
+        autoShownWindowRef.current.add(sessionKey);
+        return;
+      }
+
+      autoShownWindowRef.current.add(sessionKey);
+      if (localStorage.getItem(minimizedKey) === '1') {
+        setMinimizedRhythmPopup(windowKind);
+      } else {
+        setActiveRhythmPopup(windowKind);
+      }
+    };
+
+    evaluateTimeWindow();
+    const timer = window.setInterval(evaluateTimeWindow, 30_000);
+    return () => window.clearInterval(timer);
+  }, [user, token]);
+
+  const handleMinimizeRhythm = useCallback(
+    (kind: RhythmPopupKind) => {
+      setActiveRhythmPopup(null);
+      setMinimizedRhythmPopup(kind);
+      try {
+        localStorage.setItem(`lp_rhythm_min_${kind}_${todayStr}`, '1');
+      } catch {}
+    },
+    [todayStr]
+  );
+
+  const handleRestoreRhythm = useCallback(
+    (kind: RhythmPopupKind) => {
+      setMinimizedRhythmPopup(null);
+      setActiveRhythmPopup(kind);
+      try {
+        localStorage.removeItem(`lp_rhythm_min_${kind}_${todayStr}`);
+        localStorage.removeItem(`lp_rhythm_closed_${kind}_${todayStr}`);
+      } catch {}
+    },
+    [todayStr]
+  );
+
+  const handleCloseRhythmForToday = useCallback(
+    (kind: RhythmPopupKind) => {
+      setActiveRhythmPopup(null);
+      setMinimizedRhythmPopup((prev) => (prev === kind ? null : prev));
+      try {
+        localStorage.setItem(`lp_rhythm_closed_${kind}_${todayStr}`, '1');
+        localStorage.removeItem(`lp_rhythm_min_${kind}_${todayStr}`);
+      } catch {}
+    },
+    [todayStr]
+  );
+
   const taskCategories = useMemo(
     () => categories.filter((c) => !c.section || c.section === 'task'),
     [categories]
@@ -1286,10 +1450,9 @@ function StandaloneLifePlannerApp() {
           {(
             [
               { key: 'today', id: 'today' as ActiveTab, label: t('nav.home'), icon: Home },
-              { key: 'day_plan', id: 'day_plan' as ActiveTab, label: t('nav.dayPlan'), icon: Sunrise },
+              { key: 'tasks', id: 'tasks' as ActiveTab, label: 'My Today', icon: Sunrise },
               { key: 'journal', id: 'journal' as ActiveTab, label: t('nav.journal'), icon: NotebookPen },
               { key: 'clock', id: 'clock' as ActiveTab, label: t('nav.clock'), icon: Timer },
-              { key: 'tasks', id: 'tasks' as ActiveTab, label: t('nav.tasks'), icon: Bell },
               { key: 'calendar', id: 'calendar' as ActiveTab, label: t('nav.calendar'), icon: CalendarDays },
               { key: 'events', id: 'events' as ActiveTab, label: t('nav.events'), icon: Calendar },
               { key: 'vision_plan', id: 'vision_plan' as ActiveTab, label: t('nav.visionPlan'), icon: Target },
@@ -1482,52 +1645,13 @@ function StandaloneLifePlannerApp() {
           </button>
         </div>
 
-        {/* Line 2: Compact Symbolic Quick Row — Vision | Plan | Goal | Alert | Clock | Journal | + Task */}
-        <div className="bg-white border-b border-slate-200 px-1.5 py-1.5 grid grid-cols-7 gap-1 items-center">
-          <button
-            type="button"
-            onClick={() => navigateTo('vision_plan', { visionSub: 'vision' })}
-            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl border text-[9px] font-bold transition cursor-pointer ${
-              activeTab === 'vision_plan' && visionSubView === 'vision'
-                ? 'border-purple-500 bg-purple-50 text-purple-900'
-                : 'border-slate-200 bg-white text-slate-700'
-            }`}
-          >
-            <Target className="w-3.5 h-3.5 text-purple-600 mb-0.5" />
-            <span className="truncate leading-none">{t('mob.vision')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigateTo('vision_plan', { visionSub: 'action_plan' })}
-            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl border text-[9px] font-bold transition cursor-pointer ${
-              activeTab === 'vision_plan' && visionSubView === 'action_plan'
-                ? 'border-blue-500 bg-blue-50 text-blue-900'
-                : 'border-slate-200 bg-white text-slate-700'
-            }`}
-          >
-            <Flag className="w-3.5 h-3.5 text-blue-600 mb-0.5" />
-            <span className="truncate leading-none">Plan</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigateTo('vision_plan', { visionSub: 'goal' })}
-            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl border text-[9px] font-bold transition cursor-pointer ${
-              activeTab === 'vision_plan' && visionSubView === 'goal'
-                ? 'border-amber-500 bg-amber-50 text-amber-900'
-                : 'border-slate-200 bg-white text-slate-700'
-            }`}
-          >
-            <Trophy className="w-3.5 h-3.5 text-amber-600 mb-0.5" />
-            <span className="truncate leading-none">{t('mob.goals')}</span>
-          </button>
-
+        {/* Line 2: Compact Symbolic Quick Row — My Today | Vision | Clock | Journal | + Task */}
+        <div className="bg-white border-b border-slate-200 px-1.5 py-1.5 grid grid-cols-5 gap-1 items-center">
           <button
             type="button"
             onClick={() => {
               setTaskHubOpen(false);
-              navigateTo('tasks');
+              navigateTo('tasks', { myTodaySub: 'cards' });
             }}
             className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl border text-[9px] font-bold transition cursor-pointer ${
               activeTab === 'tasks'
@@ -1536,7 +1660,20 @@ function StandaloneLifePlannerApp() {
             }`}
           >
             <Bell className="w-3.5 h-3.5 text-teal-600 mb-0.5" />
-            <span className="truncate leading-none">Alert</span>
+            <span className="truncate leading-none">My Today</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('vision_plan', { visionSub: 'vision' })}
+            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl border text-[9px] font-bold transition cursor-pointer ${
+              activeTab === 'vision_plan'
+                ? 'border-purple-500 bg-purple-50 text-purple-900'
+                : 'border-slate-200 bg-white text-slate-700'
+            }`}
+          >
+            <Target className="w-3.5 h-3.5 text-purple-600 mb-0.5" />
+            <span className="truncate leading-none">{t('mob.vision')}</span>
           </button>
 
           <button
@@ -1591,7 +1728,7 @@ function StandaloneLifePlannerApp() {
                 : activeTab === 'clock'
                 ? t('hdr.clock')
                 : activeTab === 'tasks'
-                ? t('hdr.tasks')
+                ? 'My Today'
                 : activeTab === 'calendar'
                 ? t('hdr.calendar')
                 : activeTab === 'events'
@@ -1612,7 +1749,31 @@ function StandaloneLifePlannerApp() {
           </div>
 
           <div className="flex items-center gap-2">
-            {notifPerm !== 'granted' && (
+            {androidExactReady === true ? (
+              <span
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-extrabold"
+                title="Exact background alarms are permitted on this Android device"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span>{t('alarm.androidReady')}</span>
+              </span>
+            ) : androidExactReady === false ? (
+              <button
+                type="button"
+                onClick={() => (window as any).LifePlannerAlarm?.openExactAlarmSettings?.()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-extrabold cursor-pointer"
+              >
+                <AlarmClock className="w-3.5 h-3.5" /> {t('alarm.needsPermission')}
+              </button>
+            ) : notifPerm === 'granted' ? (
+              <span
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-[11px] font-bold"
+                title="Browser notifications active. For closed-screen ringing on mobile, use the Android app."
+              >
+                <span className="w-2 h-2 rounded-full bg-sky-500" />
+                <span>{t('alarm.browserReady')}</span>
+              </span>
+            ) : (
               <button
                 type="button"
                 onClick={async () => {
@@ -1788,32 +1949,19 @@ function StandaloneLifePlannerApp() {
 
             const homeCards = [
               {
-                key: 'tasks_today',
-                title: t('home.alertsTitle'),
-                subtitle: t('home.alertsSub'),
-                webDesc: 'Manage today’s alarms, overdue reminders, and repeating routines.',
-                badge: `${todayAndOverdueTasks.length} due`,
-                icon: CheckCircle2,
-                cardCls: 'bg-[#ECFDF5] hover:bg-[#D1FAE5]/70 border-[#A7F3D0]',
-                iconCls: 'text-emerald-700',
+                key: 'my_today',
+                title: 'My Today',
+                subtitle: 'Alerts, 24h Day Plan & Routine',
+                webDesc: 'Manage due alarms, your 24-hour Day Plan, Week, Month & Year progress.',
+                badge: `${todayAndOverdueTasks.length} due • ${dashboardCounts.dayPlan} plan`,
+                icon: Sunrise,
+                cardCls: 'bg-gradient-to-br from-[#ECFDF5] to-[#FEF3C7]/75 hover:from-[#D1FAE5]/70 hover:to-[#FDE68A]/70 border-[#A7F3D0]',
+                iconCls: 'text-teal-700',
                 badgeCls: 'bg-emerald-100 text-emerald-900 border-emerald-200',
                 onClick: () => {
-                  setTaskFilter('due_today');
-                  setTaskHubOpen(true);
-                  navigateTo('tasks');
+                  setTaskHubOpen(false);
+                  navigateTo('tasks', { myTodaySub: 'cards' });
                 },
-              },
-              {
-                key: 'day_plan',
-                title: t('home.dayPlanTitle'),
-                subtitle: t('home.dayPlanSub'),
-                webDesc: 'Organize Morning (4–10 AM), Working (10–5 PM), Evening & Night blocks.',
-                badge: `${dashboardCounts.dayPlan} ${dashboardCounts.dayPlan === 1 ? 'block' : 'blocks'}`,
-                icon: Sunrise,
-                cardCls: 'bg-[#FEF3C7]/75 hover:bg-[#FDE68A]/70 border-[#FDE68A]',
-                iconCls: 'text-amber-600',
-                badgeCls: 'bg-amber-100 text-amber-900 border-amber-200',
-                onClick: () => navigateTo('day_plan'),
               },
               {
                 key: 'clock',
@@ -1904,11 +2052,57 @@ function StandaloneLifePlannerApp() {
               },
             ] as const;
 
+            const dailyRhythmBar = (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleRestoreRhythm('morning')}
+                  className="rounded-2xl border border-amber-200 bg-gradient-to-r from-[#FFFBEB] to-[#FEF3C7]/80 hover:from-[#FEF3C7] hover:to-[#FDE68A]/70 px-3.5 py-2.5 text-left transition cursor-pointer flex items-center justify-between gap-2 shadow-2xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                      <Sun className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 truncate">
+                        Today&apos;s Highlights
+                      </div>
+                      <div className="text-[10px] font-semibold text-amber-800 truncate">
+                        Auto 7:00–11:00 AM
+                      </div>
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleRestoreRhythm('evening')}
+                  className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-[#EEF2FF] to-[#E0E7FF]/80 hover:from-[#E0E7FF] hover:to-[#C7D2FE]/70 px-3.5 py-2.5 text-left transition cursor-pointer flex items-center justify-between gap-2 shadow-2xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                      <Moon className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 truncate">
+                        Night Review &amp; Weekly PDF
+                      </div>
+                      <div className="text-[10px] font-semibold text-indigo-800 truncate">
+                        Auto 7:00–11:30 PM
+                      </div>
+                    </div>
+                  </div>
+                  <BarChart3 className="w-4 h-4 text-indigo-600 shrink-0 hidden sm:block" />
+                </button>
+              </div>
+            );
+
             return (
               <>
                 {/* 1. MOBILE LOOK (< md): Clean 2-Column Pastel Card Dashboard */}
                 <div className="md:hidden space-y-4">
                   {dailyWord && powerWordBanner}
+                  {dailyRhythmBar}
                   <div className="grid grid-cols-2 gap-3">
                     {homeCards.map((card) => {
                       const CardIcon = card.icon;
@@ -1945,6 +2139,8 @@ function StandaloneLifePlannerApp() {
                 <div className="hidden md:block space-y-6">
                   {/* Top Banner: Today's Power Word or Welcome Hero */}
                   {powerWordBanner}
+
+                  {dailyRhythmBar}
 
                   {/* Large Spacious Pastel Hub Cards (2x4 balanced rows for all 8 cards on web) */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
@@ -1989,24 +2185,13 @@ function StandaloneLifePlannerApp() {
             );
           })()}
 
-          {/* DAY PLAN VIEW (4 Time Blocks) */}
-          {activeTab === 'day_plan' && (
-            <PlannerDayPlanSection
-              token={token}
-              items={items}
-              categories={categories}
-              onSaveItem={handleSavePlannerItem}
-              onDeleteItem={handleDeletePlannerItem}
-              onSaveTask={handleSaveTask}
-            />
-          )}
-
-          {/* ALL TASKS / ALERTS DASHBOARD (6 Small Pastel Cards -> Click Card to View Details) */}
+          {/* MY TODAY DASHBOARD (Unified Alerts + 24h Day Plan Card + Week/Month/Year Header) */}
           {activeTab === 'tasks' && (() => {
             const pendingCount = tasks.filter((t) => t.status === 'pending').length;
             const repeatingCount = tasks.filter((t) => t.repeatType !== 'once').length;
             const completedCount = tasks.filter((t) => t.status === 'completed').length;
             const allCount = tasks.length;
+            const dayPlanCount = items.filter((i) => i.itemType === 'day_plan').length;
 
             const alertFilterLabel =
               taskFilter === 'due_today'
@@ -2023,201 +2208,296 @@ function StandaloneLifePlannerApp() {
                 ? 'Completed'
                 : 'All Tasks & Alerts';
 
+            const subHeading =
+              myTodaySubView === 'day_plan_24h'
+                ? 'Day Plan (24 Hours)'
+                : myTodaySubView === 'week'
+                ? 'This Week'
+                : myTodaySubView === 'month'
+                ? 'This Month'
+                : myTodaySubView === 'year'
+                ? 'This Year'
+                : myTodaySubView === 'task_list'
+                ? alertFilterLabel
+                : 'My Today';
+
             return (
             <div className="space-y-4">
-              {/* Header with Optional Back Arrow + + Add Alert Button */}
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  {taskHubOpen && (
+              {myTodaySubView === 'day_plan_24h' ? (
+                <PlannerDayPlanSection
+                  token={token}
+                  items={items}
+                  categories={categories}
+                  tasks={tasks}
+                  accTransactions={accTransactions}
+                  accHoldings={accHoldings}
+                  accBanks={accBanks}
+                  compact24hMode
+                  onBack={() => setMyTodaySubView('cards')}
+                  onSaveItem={handleSavePlannerItem}
+                  onDeleteItem={handleDeletePlannerItem}
+                  onSaveTask={handleSaveTask}
+                  onTaskAction={(task, action) => handleTaskAction(task, action)}
+                  onOpenNewTask={(date, mode) => openNewTaskModal(date, mode)}
+                  onNavigateTab={(tab, opts) => navigateTo(tab, opts)}
+                />
+              ) : (
+                <>
+                  {/* Slim Header Row */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {myTodaySubView !== 'cards' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTaskHubOpen(false);
+                            setMyTodaySubView('cards');
+                          }}
+                          className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                          title="Back to My Today"
+                          aria-label="Back to My Today"
+                        >
+                          <ArrowLeft className="w-4 h-4" />
+                        </button>
+                      )}
+                      <div className="min-w-0">
+                        <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+                          {subHeading}
+                        </h2>
+                        <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+                          {myTodaySubView === 'cards'
+                            ? 'Alarms, 24h Day Plan & Reminders'
+                            : myTodaySubView === 'task_list'
+                            ? `${filteredTasks.length} alert${filteredTasks.length === 1 ? '' : 's'} shown`
+                            : 'Tap active tab or ← to return to My Today cards'}
+                        </p>
+                      </div>
+                    </div>
+
                     <button
                       type="button"
-                      onClick={() => setTaskHubOpen(false)}
-                      className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
-                      title="Back to Alerts Dashboard"
-                      aria-label="Back to Alerts Dashboard"
+                      onClick={() => openNewTaskModal(todayStr)}
+                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold shadow-xs cursor-pointer shrink-0"
                     >
-                      <ArrowLeft className="w-4 h-4" />
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add</span>
                     </button>
-                  )}
-                  <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
-                      {taskHubOpen ? alertFilterLabel : 'Alerts & Reminders'}
-                    </h2>
-                    <p className="text-[11px] sm:text-xs text-slate-500 truncate">
-                      {taskHubOpen
-                        ? `${filteredTasks.length} alert${filteredTasks.length === 1 ? '' : 's'} shown`
-                        : 'Tap any card to open & see all details'}
-                    </p>
                   </div>
-                </div>
 
-                <button
-                  type="button"
-                  onClick={() => openNewTaskModal(todayStr)}
-                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold shadow-xs cursor-pointer shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Alert</span>
-                </button>
-              </div>
-
-              {/* 6 Small Pastel Dashboard Cards at Header Side (Only when not drilled in) */}
-              {!taskHubOpen && (
-                <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
-                  {[
-                    {
-                      k: 'due_today' as TaskViewFilter,
-                      label: 'Due Today',
-                      sub: 'Today & active alarms',
-                      count: todayAndOverdueTasks.length,
-                      icon: AlarmClock,
-                      cardCls: 'bg-[#F0FDFA] hover:bg-[#CCFBF1]/70 border-[#99F6E4]',
-                      iconCls: 'text-teal-700',
-                      badgeCls: 'bg-teal-100 text-teal-900 border-teal-200',
-                    },
-                    {
-                      k: 'next_week' as TaskViewFilter,
-                      label: 'Next 7 Days',
-                      sub: 'Upcoming schedule',
-                      count: nextWeekTasks.length,
-                      icon: CalendarDays,
-                      cardCls: 'bg-[#F0F9FF] hover:bg-[#E0F2FE]/80 border-[#BAE6FD]',
-                      iconCls: 'text-sky-700',
-                      badgeCls: 'bg-sky-100 text-sky-900 border-sky-200',
-                    },
-                    {
-                      k: 'overdue' as TaskViewFilter,
-                      label: 'Overdue',
-                      sub: 'Missed reminders',
-                      count: overduePendingTasks.length,
-                      icon: Bell,
-                      cardCls: 'bg-[#FFF1F2] hover:bg-[#FFE4E6]/80 border-[#FECDD3]',
-                      iconCls: 'text-rose-600',
-                      badgeCls: 'bg-rose-100 text-rose-900 border-rose-200',
-                    },
-                    {
-                      k: 'pending' as TaskViewFilter,
-                      label: 'Pending',
-                      sub: 'All open tasks',
-                      count: pendingCount,
-                      icon: Clock,
-                      cardCls: 'bg-[#FEF3C7]/80 hover:bg-[#FDE68A]/70 border-[#FDE68A]',
-                      iconCls: 'text-amber-600',
-                      badgeCls: 'bg-amber-100 text-amber-900 border-amber-200',
-                    },
-                    {
-                      k: 'repeating' as TaskViewFilter,
-                      label: 'Repeating',
-                      sub: 'Daily & weekly alerts',
-                      count: repeatingCount,
-                      icon: Repeat,
-                      cardCls: 'bg-[#EEF2FF] hover:bg-[#E0E7FF]/80 border-[#C7D2FE]',
-                      iconCls: 'text-indigo-700',
-                      badgeCls: 'bg-indigo-100 text-indigo-900 border-indigo-200',
-                    },
-                    {
-                      k: 'completed' as TaskViewFilter,
-                      label: 'Completed',
-                      sub: `${allCount} total tasks`,
-                      count: completedCount,
-                      icon: CheckCircle2,
-                      cardCls: 'bg-[#ECFDF5] hover:bg-[#D1FAE5]/70 border-[#A7F3D0]',
-                      iconCls: 'text-emerald-700',
-                      badgeCls: 'bg-emerald-100 text-emerald-900 border-emerald-200',
-                    },
-                  ].map((c) => {
-                    const CIcon = c.icon;
-                    return (
-                      <button
-                        key={c.k}
-                        type="button"
-                        onClick={() => {
-                          setTaskFilter(c.k);
-                          setTaskHubOpen(true);
-                        }}
-                        className={`rounded-2xl sm:rounded-3xl border p-3.5 text-left transition hover:shadow-sm active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2 ${c.cardCls}`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <CIcon className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 ${c.iconCls}`} />
-                          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${c.badgeCls}`}>
-                            {c.count}
-                          </span>
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">{c.label}</div>
-                          <div className="text-[10px] sm:text-[11px] font-medium text-slate-600 truncate">{c.sub}</div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Filtered Task List Details (Shown Only After Clicking a Card!) */}
-              {taskHubOpen && (
-                <>
-                  <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
-                    <div className="flex items-center gap-1.5 overflow-x-auto flex-nowrap min-w-0 flex-1 pb-0.5 sm:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {/* ONLY 3 Header Buttons: Week | Month | Year */}
+                  {myTodaySubView !== 'task_list' && (
+                    <div className="grid grid-cols-3 gap-2">
                       {(
                         [
-                          { k: 'due_today', l: `${t('filter.dueToday')} (${todayAndOverdueTasks.length})` },
-                          { k: 'next_week', l: `${t('filter.nextWeek')} (${nextWeekTasks.length})` },
-                          { k: 'pending', l: t('filter.pending') },
-                          { k: 'overdue', l: `${t('filter.overdue')} (${overduePendingTasks.length})` },
-                          { k: 'repeating', l: t('filter.repeating') },
-                          { k: 'completed', l: t('filter.completed') },
-                          { k: 'all', l: t('filter.all') },
-                        ] as Array<{ k: TaskViewFilter; l: string }>
-                      ).map((f) => (
-                        <button
-                          key={f.k}
-                          type="button"
-                          onClick={() => setTaskFilter(f.k)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap transition ${
-                            taskFilter === f.k ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                          }`}
-                        >
-                          {f.l}
-                        </button>
-                      ))}
+                          { id: 'week', label: '📆 Week', cls: 'bg-[#F0F9FF] border-[#BAE6FD] text-sky-900 hover:bg-[#E0F2FE]' },
+                          { id: 'month', label: '🗓️ Month', cls: 'bg-[#FFFBEB] border-[#FDE68A] text-amber-900 hover:bg-[#FEF3C7]' },
+                          { id: 'year', label: '🎯 Year', cls: 'bg-[#FAF5FF] border-[#E9D5FF] text-purple-900 hover:bg-[#F3E8FF]' },
+                        ] as const
+                      ).map((b) => {
+                        const active = myTodaySubView === b.id;
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => setMyTodaySubView((prev) => (prev === b.id ? 'cards' : b.id))}
+                            className={`py-2 px-2 rounded-2xl border text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+                              active
+                                ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                                : b.cls
+                            }`}
+                          >
+                            {b.label}
+                          </button>
+                        );
+                      })}
                     </div>
+                  )}
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <select
-                        value={selectedMonth}
-                        onChange={(e) => setSelectedMonth(e.target.value)}
-                        className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold"
-                      >
-                        <option value="all">All Months</option>
-                        {monthOptions.map((m) => (
-                          <option key={m} value={m}>
-                            {m}
-                          </option>
-                        ))}
-                      </select>
-
-                      <div className="relative flex-1 sm:w-52">
-                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          value={search}
-                          onChange={(e) => setSearch(e.target.value)}
-                          placeholder="Search tasks..."
-                          className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs"
-                        />
-                      </div>
+                  {/* Default Minimized View: Exact 6 Pastel Cards (Day Plan replaces Next 7 Days!) */}
+                  {myTodaySubView === 'cards' && (
+                    <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
+                      {[
+                        {
+                          k: 'due_today' as const,
+                          label: 'Due Today',
+                          sub: 'Today & active alarms',
+                          count: todayAndOverdueTasks.length,
+                          icon: AlarmClock,
+                          cardCls: 'bg-[#F0FDFA] hover:bg-[#CCFBF1]/70 border-[#99F6E4]',
+                          iconCls: 'text-teal-700',
+                          badgeCls: 'bg-teal-100 text-teal-900 border-teal-200',
+                        },
+                        {
+                          k: 'day_plan_card' as const,
+                          label: 'Day Plan',
+                          sub: '24-hour time & list',
+                          count: dayPlanCount,
+                          icon: CalendarDays,
+                          cardCls: 'bg-[#F0F9FF] hover:bg-[#E0F2FE]/80 border-[#BAE6FD]',
+                          iconCls: 'text-sky-700',
+                          badgeCls: 'bg-sky-100 text-sky-900 border-sky-200',
+                        },
+                        {
+                          k: 'overdue' as const,
+                          label: 'Overdue',
+                          sub: 'Missed reminders',
+                          count: overduePendingTasks.length,
+                          icon: Bell,
+                          cardCls: 'bg-[#FFF1F2] hover:bg-[#FFE4E6]/80 border-[#FECDD3]',
+                          iconCls: 'text-rose-600',
+                          badgeCls: 'bg-rose-100 text-rose-900 border-rose-200',
+                        },
+                        {
+                          k: 'pending' as const,
+                          label: 'Pending',
+                          sub: 'All open tasks',
+                          count: pendingCount,
+                          icon: Clock,
+                          cardCls: 'bg-[#FEF3C7]/80 hover:bg-[#FDE68A]/70 border-[#FDE68A]',
+                          iconCls: 'text-amber-600',
+                          badgeCls: 'bg-amber-100 text-amber-900 border-amber-200',
+                        },
+                        {
+                          k: 'repeating' as const,
+                          label: 'Repeating',
+                          sub: 'Daily & weekly alerts',
+                          count: repeatingCount,
+                          icon: Repeat,
+                          cardCls: 'bg-[#EEF2FF] hover:bg-[#E0E7FF]/80 border-[#C7D2FE]',
+                          iconCls: 'text-indigo-700',
+                          badgeCls: 'bg-indigo-100 text-indigo-900 border-indigo-200',
+                        },
+                        {
+                          k: 'completed' as const,
+                          label: 'Completed',
+                          sub: `${allCount} total tasks`,
+                          count: completedCount,
+                          icon: CheckCircle2,
+                          cardCls: 'bg-[#ECFDF5] hover:bg-[#D1FAE5]/70 border-[#A7F3D0]',
+                          iconCls: 'text-emerald-700',
+                          badgeCls: 'bg-emerald-100 text-emerald-900 border-emerald-200',
+                        },
+                      ].map((c) => {
+                        const CIcon = c.icon;
+                        return (
+                          <button
+                            key={c.k}
+                            type="button"
+                            onClick={() => {
+                              if (c.k === 'day_plan_card') {
+                                setMyTodaySubView('day_plan_24h');
+                              } else {
+                                setTaskFilter(c.k);
+                                setTaskHubOpen(true);
+                                setMyTodaySubView('task_list');
+                              }
+                            }}
+                            className={`rounded-2xl sm:rounded-3xl border p-3.5 text-left transition hover:shadow-sm active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-2 ${c.cardCls}`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <CIcon className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 ${c.iconCls}`} />
+                              <span className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${c.badgeCls}`}>
+                                {c.count}
+                              </span>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">{c.label}</div>
+                              <div className="text-[10px] sm:text-[11px] font-medium text-slate-600 truncate">{c.sub}</div>
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
-                  </div>
+                  )}
 
-                  <div className="space-y-3">
-                    {filteredTasks.length === 0 ? (
-                      <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center text-xs sm:text-sm text-slate-500">
-                        No alerts or tasks match these filters.
+                  {/* Week / Month / Year Drill-Down Views */}
+                  {(myTodaySubView === 'week' || myTodaySubView === 'month' || myTodaySubView === 'year') && (
+                    <PlannerPhase2Hub
+                      activeTab={myTodaySubView}
+                      selectedDate={todayStr}
+                      todayStr={todayStr}
+                      dayPlanDone={0}
+                      dayPlanTotal={dayPlanCount}
+                      items={items}
+                      tasks={tasks}
+                      accTransactions={accTransactions}
+                      accHoldings={accHoldings}
+                      accBanks={accBanks}
+                      categories={categories}
+                      onSaveItem={handleSavePlannerItem}
+                      onTaskAction={(task, action) => handleTaskAction(task, action)}
+                      onOpenNewTask={(date, mode) => openNewTaskModal(date, mode)}
+                      onNavigateTab={(tab, opts) => navigateTo(tab, opts)}
+                    />
+                  )}
+
+                  {/* Filtered Task List Details (Shown Only After Clicking an Alert Card!) */}
+                  {myTodaySubView === 'task_list' && (
+                    <>
+                      <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+                        <div className="flex items-center gap-1.5 overflow-x-auto flex-nowrap min-w-0 flex-1 pb-0.5 sm:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                          {(
+                            [
+                              { k: 'due_today', l: `${t('filter.dueToday')} (${todayAndOverdueTasks.length})` },
+                              { k: 'next_week', l: `${t('filter.nextWeek')} (${nextWeekTasks.length})` },
+                              { k: 'pending', l: t('filter.pending') },
+                              { k: 'overdue', l: `${t('filter.overdue')} (${overduePendingTasks.length})` },
+                              { k: 'repeating', l: t('filter.repeating') },
+                              { k: 'completed', l: t('filter.completed') },
+                              { k: 'all', l: t('filter.all') },
+                            ] as Array<{ k: TaskViewFilter; l: string }>
+                          ).map((f) => (
+                            <button
+                              key={f.k}
+                              type="button"
+                              onClick={() => setTaskFilter(f.k)}
+                              className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap transition ${
+                                taskFilter === f.k ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                              }`}
+                            >
+                              {f.l}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <select
+                            value={selectedMonth}
+                            onChange={(e) => setSelectedMonth(e.target.value)}
+                            className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold"
+                          >
+                            <option value="all">All Months</option>
+                            {monthOptions.map((m) => (
+                              <option key={m} value={m}>
+                                {m}
+                              </option>
+                            ))}
+                          </select>
+
+                          <div className="relative flex-1 sm:w-52">
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="text"
+                              value={search}
+                              onChange={(e) => setSearch(e.target.value)}
+                              placeholder="Search tasks..."
+                              className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs"
+                            />
+                          </div>
+                        </div>
                       </div>
-                    ) : (
-                      filteredTasks.map(renderTaskCard)
-                    )}
-                  </div>
+
+                      <div className="space-y-3">
+                        {filteredTasks.length === 0 ? (
+                          <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center text-xs sm:text-sm text-slate-500">
+                            No alerts or tasks match these filters.
+                          </div>
+                        ) : (
+                          filteredTasks.map(renderTaskCard)
+                        )}
+                      </div>
+                    </>
+                  )}
                 </>
               )}
             </div>
@@ -2230,6 +2510,8 @@ function StandaloneLifePlannerApp() {
               tasks={tasks}
               items={items}
               categories={taskCategories}
+              accTransactions={accTransactions}
+              accHoldings={accHoldings}
               onTaskAction={(task, action) => handleTaskAction(task, action)}
               onOpenTaskCreator={(date, mode) => openNewTaskModal(date, mode)}
               onOpenEventCreator={(date) => {
@@ -2554,7 +2836,7 @@ function StandaloneLifePlannerApp() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                        <User className="w-4 h-4 text-teal-700" /> Profile &amp; WhatsApp Alerts
+                        <User className="w-4 h-4 text-teal-700" /> {t('prof.title')}
                       </h3>
                       <button
                         type="button"
@@ -2567,7 +2849,7 @@ function StandaloneLifePlannerApp() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Full Name</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">{t('prof.fullName')}</label>
                       <input
                         type="text"
                         value={profileName}
@@ -2577,7 +2859,7 @@ function StandaloneLifePlannerApp() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">WhatsApp Mobile Number</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">{t('prof.mobile')}</label>
                       <div className="flex items-stretch gap-2">
                         <select
                           value={profileCountryDial}
@@ -2607,7 +2889,7 @@ function StandaloneLifePlannerApp() {
                         className="w-4 h-4 accent-emerald-600"
                       />
                       <span className="text-xs font-bold text-emerald-950">
-                        Allow WhatsApp task reminder messages on my number (max 20/day anti-spam protection)
+                        {t('prof.waOptIn')}
                       </span>
                     </label>
 
@@ -2617,14 +2899,14 @@ function StandaloneLifePlannerApp() {
                         onClick={() => setProfileModalOpen(false)}
                         className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
                       >
-                        Cancel
+                        {t('common.cancel')}
                       </button>
                       <button
                         type="submit"
                         disabled={savingSettings}
                         className="px-5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold cursor-pointer"
                       >
-                        {savingSettings ? 'Saving...' : 'Save Preferences'}
+                        {savingSettings ? t('common.saving') : t('prof.savePrefs')}
                       </button>
                     </div>
                   </form>
@@ -2652,6 +2934,29 @@ function StandaloneLifePlannerApp() {
                       Test your bell ringtone or verify background Android exact-alarm permissions.
                     </p>
                     <div className="flex flex-col gap-2">
+                      <div
+                        className={`px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-2 ${
+                          androidExactReady === true
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                            : androidExactReady === false
+                            ? 'bg-amber-50 border-amber-300 text-amber-950'
+                            : notifPerm === 'granted'
+                            ? 'bg-sky-50 border-sky-200 text-sky-900'
+                            : 'bg-slate-50 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <AlarmClock className="w-4 h-4 shrink-0" />
+                        <span>
+                          {androidExactReady === true
+                            ? t('alarm.androidReady')
+                            : androidExactReady === false
+                            ? t('alarm.needsPermission')
+                            : notifPerm === 'granted'
+                            ? t('alarm.browserReady')
+                            : t('btn.enableAlerts')}
+                        </span>
+                      </div>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -2660,7 +2965,7 @@ function StandaloneLifePlannerApp() {
                         }}
                         className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs sm:text-sm font-bold cursor-pointer"
                       >
-                        <Volume2 className="w-4 h-4" /> Test Alarm Sound
+                        <Volume2 className="w-4 h-4" /> {t('alarm.testSound')}
                       </button>
 
                       {typeof window !== 'undefined' && (window as any).LifePlannerAlarm && (
@@ -2669,6 +2974,7 @@ function StandaloneLifePlannerApp() {
                           onClick={() => {
                             const bridge = (window as any).LifePlannerAlarm;
                             if (bridge?.canScheduleExactAlarms?.()) {
+                              setAndroidExactReady(true);
                               showToast('Background Alarms are active even when the app is closed!');
                             } else {
                               bridge?.openExactAlarmSettings?.();
@@ -2676,7 +2982,7 @@ function StandaloneLifePlannerApp() {
                           }}
                           className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-950 text-xs sm:text-sm font-bold cursor-pointer"
                         >
-                          <AlarmClock className="w-4 h-4" /> Check Background Alarm Permission
+                          <AlarmClock className="w-4 h-4" /> {t('alarm.checkPermission')}
                         </button>
                       )}
                     </div>
@@ -2721,19 +3027,11 @@ function StandaloneLifePlannerApp() {
               {[
                 {
                   label: 'Home',
-                  desc: 'Today & Alarms',
+                  desc: 'Main Dashboard',
                   icon: Home,
                   bg: 'bg-[#E6F4EC] border-[#A7F3D0]',
                   iconBg: 'bg-[#166235]',
                   onClick: () => navigateTo('today'),
-                },
-                {
-                  label: 'Day Plan',
-                  desc: 'Morning • Work • Night',
-                  icon: Sunrise,
-                  bg: 'bg-[#FEF3C7] border-[#FCD34D]',
-                  iconBg: 'bg-[#D97706]',
-                  onClick: () => navigateTo('day_plan'),
                 },
                 {
                   label: 'My Journal',
@@ -2777,37 +3075,21 @@ function StandaloneLifePlannerApp() {
                 },
                 {
                   label: 'Vision',
-                  desc: 'My Vision Board',
+                  desc: 'Vision, Plans & Goals',
                   icon: Target,
                   bg: 'bg-[#F3E8FF] border-[#D8B4FE]',
                   iconBg: 'bg-[#7E22CE]',
                   onClick: () => navigateTo('vision_plan', { visionSub: 'vision' }),
                 },
                 {
-                  label: 'Action Plan',
-                  desc: 'Milestones & Steps',
-                  icon: Flag,
-                  bg: 'bg-[#EFF6FF] border-[#BFDBFE]',
-                  iconBg: 'bg-[#1D4ED8]',
-                  onClick: () => navigateTo('vision_plan', { visionSub: 'action_plan' }),
-                },
-                {
-                  label: 'Goals',
-                  desc: 'Target Goals',
-                  icon: Trophy,
-                  bg: 'bg-[#FEF3C7] border-[#FDE68A]',
-                  iconBg: 'bg-[#D97706]',
-                  onClick: () => navigateTo('vision_plan', { visionSub: 'goal' }),
-                },
-                {
-                  label: 'Reminders',
-                  desc: 'All Tasks & Alerts',
-                  icon: Bell,
-                  bg: 'bg-[#ECFEFF] border-[#A5F3FC]',
-                  iconBg: 'bg-[#0E7490]',
+                  label: 'My Today',
+                  desc: 'Alerts, 24h Plan & Week',
+                  icon: Sunrise,
+                  bg: 'bg-[#ECFDF5] border-[#A7F3D0]',
+                  iconBg: 'bg-[#047857]',
                   onClick: () => {
                     setTaskHubOpen(false);
-                    navigateTo('tasks');
+                    navigateTo('tasks', { myTodaySub: 'cards' });
                   },
                 },
                 {
@@ -3026,7 +3308,7 @@ function StandaloneLifePlannerApp() {
             <AlarmClock className="w-10 h-10" />
           </div>
           <span className="px-3 py-1 rounded-full bg-white/15 text-amber-200 text-xs font-bold uppercase tracking-wider mb-2">
-            Life Planner Alarm Ringing
+            {t('alarm.ringingTitle')}
           </span>
           <h2 className="text-2xl sm:text-4xl font-extrabold !text-white max-w-lg mb-2">{ringingTask.title}</h2>
           <p className="text-sm !text-teal-100 mb-8">
@@ -3039,21 +3321,21 @@ function StandaloneLifePlannerApp() {
               onClick={() => handleTaskAction(ringingTask, 'complete')}
               className="flex-1 min-w-[140px] py-3.5 px-5 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-sm shadow-xl cursor-pointer"
             >
-              ✅ Mark Done
+              ✅ {t('alarm.markDone')}
             </button>
             <button
               type="button"
               onClick={() => handleTaskAction(ringingTask, 'snooze', 5)}
               className="py-3.5 px-5 rounded-2xl bg-white/20 hover:bg-white/30 text-white font-bold text-sm cursor-pointer"
             >
-              😴 Snooze 5m
+              😴 {t('alarm.snooze5')}
             </button>
             <button
               type="button"
               onClick={() => handleTaskAction(ringingTask, 'snooze', 15)}
               className="py-3.5 px-5 rounded-2xl bg-white/20 hover:bg-white/30 text-white font-bold text-sm cursor-pointer"
             >
-              Snooze 15m
+              {t('alarm.snooze15')}
             </button>
             <button
               type="button"
@@ -3066,11 +3348,38 @@ function StandaloneLifePlannerApp() {
               }}
               className="w-full py-2.5 text-xs font-bold text-teal-100 hover:text-white cursor-pointer"
             >
-              Silence Alarm Only
+              {t('alarm.silenceOnly')}
             </button>
           </div>
         </div>
       )}
+
+      {/* Morning Highlights (7–11 AM) + Evening 2-Min Review & Weekly PDF (7–11:30 PM) */}
+      <PlannerDailyRhythmModal
+        activePopup={activeRhythmPopup}
+        minimizedPopup={minimizedRhythmPopup}
+        todayStr={todayStr}
+        userName={user.name}
+        tasks={tasks}
+        items={items}
+        accTransactions={accTransactions}
+        accHoldings={accHoldings}
+        accBanks={accBanks}
+        accCategories={accCategories}
+        token={token}
+        onMinimize={handleMinimizeRhythm}
+        onRestore={handleRestoreRhythm}
+        onCloseForToday={handleCloseRhythmForToday}
+        onTaskComplete={async (task) => {
+          await handleTaskAction(task, task.status === 'completed' ? 'reopen' : 'complete');
+        }}
+        onSaveItem={handleSavePlannerItem}
+        onExpenseLogged={async () => {
+          await reloadAccountingSnapshot();
+        }}
+        onShowToast={showToast}
+        onOpenClock={() => navigateTo('clock')}
+      />
 
       {toast && (
         <div className="fixed bottom-20 lg:bottom-6 right-4 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-xl">

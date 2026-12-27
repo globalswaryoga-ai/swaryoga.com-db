@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Bell, Calendar, Clock, Plus, Repeat, Trash2, Volume2, X } from 'lucide-react';
 import { playSingleRingtoneBurst } from '@/lib/plannerSoundEngine';
+import { usePlannerLang } from './plannerTranslations';
 import {
   RINGTONE_LABELS,
   type PlannerAlertMode,
@@ -57,6 +58,7 @@ export default function TaskEditorModal({
   onCreateCategory,
   onOpenCategoryManager,
 }: Props) {
+  const { t } = usePlannerLang();
   const taskCategories = categories.filter((c) => !c.section || c.section === 'task');
   const nowDate = new Date();
   const todayStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(
@@ -206,7 +208,7 @@ export default function TaskEditorModal({
       <div className="w-full max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 max-h-[94vh] overflow-y-auto">
         <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-white/95 backdrop-blur-md border-b border-slate-100 rounded-t-3xl">
           <h2 className="text-lg font-extrabold text-slate-900">
-            {initialTask ? 'Edit Task & Alarm' : 'Add Task & Auto-Alarm'}
+            {initialTask ? t('task.editModal') : t('task.newModal')}
           </h2>
           <button
             type="button"
@@ -221,7 +223,7 @@ export default function TaskEditorModal({
           {/* Task Title + Notes */}
           <div className="space-y-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Task Title *</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{t('task.titleLabel')}</label>
               <input
                 type="text"
                 required
@@ -233,7 +235,7 @@ export default function TaskEditorModal({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Notes (Optional)</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{t('common.notesOptional')}</label>
               <textarea
                 rows={2}
                 value={notes}
@@ -248,7 +250,7 @@ export default function TaskEditorModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="text-xs font-bold text-slate-700">Category</label>
+                <label className="text-xs font-bold text-slate-700">{t('common.category')}</label>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -283,7 +285,7 @@ export default function TaskEditorModal({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Priority</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{t('task.priority')}</label>
               <div className="grid grid-cols-3 gap-1.5">
                 {(['low', 'medium', 'high'] as PlannerPriority[]).map((p) => (
                   <button
@@ -300,7 +302,7 @@ export default function TaskEditorModal({
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
-                    {p}
+                    {p === 'high' ? t('task.high') : p === 'medium' ? t('task.medium') : t('task.low')}
                   </button>
                 ))}
               </div>
@@ -343,7 +345,7 @@ export default function TaskEditorModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5 text-teal-600" /> Date (Day / Month / Year)
+                <Calendar className="w-3.5 h-3.5 text-teal-600" /> {t('task.dueDate')}
               </label>
               <input
                 type="date"
@@ -356,7 +358,7 @@ export default function TaskEditorModal({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-teal-600" /> Exact Time
+                <Clock className="w-3.5 h-3.5 text-teal-600" /> {t('task.dueTime')}
               </label>
               <input
                 type="time"
@@ -371,7 +373,7 @@ export default function TaskEditorModal({
           {/* Repeat Schedule */}
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
             <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-              <Repeat className="w-4 h-4 text-teal-600" /> Repeat Schedule
+              <Repeat className="w-4 h-4 text-teal-600" /> {t('task.repeat')}
             </label>
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
               {(
@@ -458,7 +460,7 @@ export default function TaskEditorModal({
           {/* Notification, Auto-Ringing Alarm & WhatsApp */}
           <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
             <label className="block text-xs font-bold text-amber-950 flex items-center gap-1.5">
-              <Bell className="w-4 h-4 text-amber-600" /> Alert, Auto-Ringing &amp; WhatsApp Settings
+              <Bell className="w-4 h-4 text-amber-600" /> {t('task.alertSection')}
             </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -517,14 +519,14 @@ export default function TaskEditorModal({
                 className="w-4 h-4 accent-emerald-600"
               />
               <span className="text-xs font-bold text-emerald-950">
-                💬 Also send WhatsApp reminder message to my mobile number
+                💬 {t('task.waCheck')}
               </span>
             </label>
           </div>
 
           {/* Subtasks checklist */}
           <div className="space-y-2">
-            <label className="block text-xs font-bold text-slate-700">Sub-Steps / Checklist (Optional)</label>
+            <label className="block text-xs font-bold text-slate-700">{t('task.subtasks')}</label>
             <div className="flex gap-2">
               <input
                 type="text"
@@ -580,14 +582,14 @@ export default function TaskEditorModal({
               onClick={onClose}
               className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold cursor-pointer"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
               disabled={saving}
               className="px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-bold shadow-md disabled:opacity-50 cursor-pointer"
             >
-              {saving ? 'Saving...' : initialTask ? 'Update Task' : 'Save Task & Set Alarm'}
+              {saving ? t('common.saving') : initialTask ? t('task.updateBtn') : t('task.saveBtn')}
             </button>
           </div>
         </form>

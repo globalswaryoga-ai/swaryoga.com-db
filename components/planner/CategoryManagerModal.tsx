@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Edit3, FolderPlus, Loader2, Tag, Trash2, Wallet, X } from 'lucide-react';
+import { usePlannerLang } from './plannerTranslations';
 import type { PlannerCategory, PlannerCategorySection, PlannerRingtone } from './types';
 
 interface Props {
@@ -50,6 +51,7 @@ export default function CategoryManagerModal({
   onDeleteCategory,
   onOpenAccountsCategories,
 }: Props) {
+  const { t } = usePlannerLang();
   const [section, setSection] = useState<PlannerCategorySection>(initialSection);
 
   // New Category form state
@@ -169,10 +171,10 @@ export default function CategoryManagerModal({
             <Tag className="w-5 h-5 text-amber-300 shrink-0" />
             <div className="min-w-0">
               <h3 className="text-base font-extrabold text-white truncate">
-                Manage All Categories
+                {t('set.categories')}
               </h3>
               <p className="text-[11px] text-emerald-100 truncate">
-                Add, Edit or Delete categories for every section
+                {t('set.categoriesSub')}
               </p>
             </div>
           </div>

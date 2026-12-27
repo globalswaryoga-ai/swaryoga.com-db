@@ -13,15 +13,22 @@ import {
   ChevronRight,
   Clock,
   Flag,
+  IndianRupee,
   Layers,
   Loader2,
   Plus,
   Sparkles,
+  Sprout,
   Target,
   Trophy,
   Wallet,
   X,
 } from 'lucide-react';
+import type {
+  PlannerAccHolding,
+  PlannerAccTransaction,
+} from '@/lib/bunnyPlannerAccountingRepo';
+import { computeUpcomingBillDues } from '@/lib/plannerBillSchedule';
 import type {
   PlannerAlertMode,
   PlannerCategory,
@@ -34,6 +41,8 @@ interface Props {
   tasks: PlannerTask[];
   items: PlannerItem[];
   categories: PlannerCategory[];
+  accTransactions?: PlannerAccTransaction[];
+  accHoldings?: PlannerAccHolding[];
   onTaskAction: (task: PlannerTask, action: 'complete' | 'reopen') => Promise<void>;
   onOpenTaskCreator: (date: string, mode?: PlannerAlertMode) => void;
   onOpenEventCreator: (date: string) => void;
@@ -50,7 +59,16 @@ interface Props {
   ) => Promise<PlannerTask | null>;
 }
 
-type LayerKey = 'vision' | 'action_plan' | 'goal' | 'task' | 'reminder' | 'word' | 'event';
+type LayerKey =
+  | 'vision'
+  | 'action_plan'
+  | 'goal'
+  | 'task'
+  | 'reminder'
+  | 'habit'
+  | 'bill'
+  | 'word'
+  | 'event';
 
 interface LayerStyle {
   key: LayerKey;
@@ -119,6 +137,28 @@ const LAYERS: LayerStyle[] = [
     chipClass: 'bg-rose-100 text-rose-900 border-rose-200',
     dotClass: 'bg-rose-500',
     accentHex: '#e11d48',
+  },
+  {
+    key: 'habit',
+    label: 'Habits',
+    subtitle: 'Daily streak log',
+    icon: Sprout,
+    iconBg: 'from-lime-600 to-emerald-600',
+    cardClass: 'bg-lime-50/80 border-lime-200 hover:border-lime-400',
+    chipClass: 'bg-lime-100 text-lime-900 border-lime-200',
+    dotClass: 'bg-lime-600',
+    accentHex: '#65a30d',
+  },
+  {
+    key: 'bill',
+    label: 'Bills Due',
+    subtitle: '15-day payments',
+    icon: IndianRupee,
+    iconBg: 'from-orange-500 to-red-600',
+    cardClass: 'bg-orange-50/80 border-orange-200 hover:border-orange-400',
+    chipClass: 'bg-orange-100 text-orange-900 border-orange-200',
+    dotClass: 'bg-orange-500',
+    accentHex: '#ea580c',
   },
   {
     key: 'word',
@@ -190,6 +230,8 @@ export default function PlannerMonthCalendar({
   tasks,
   items,
   categories,
+  accTransactions = [],
+  accHoldings = [],
   onTaskAction,
   onOpenTaskCreator,
   onOpenEventCreator,
@@ -205,7 +247,18 @@ export default function PlannerMonthCalendar({
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [dateDropdownOpen, setDateDropdownOpen] = useState<boolean>(false);
   const [enabledLayers, setEnabledLayers] = useState<Set<LayerKey>>(
-    () => new Set<LayerKey>(['vision', 'action_plan', 'goal', 'task', 'reminder', 'word', 'event'])
+    () =>
+      new Set<LayerKey>([
+        'vision',
+        'action_plan',
+        'goal',
+        'task',
+        'reminder',
+        'habit',
+        'bill',
+        'word',
+        'event',
+      ])
   );
   const [mobileLayersExpanded, setMobileLayersExpanded] = useState(false);
 
@@ -247,6 +300,8 @@ export default function PlannerMonthCalendar({
       goal: 0,
       task: 0,
       reminder: 0,
+      habit: 0,
+      bill: 0,
       word: 0,
       event: 0,
     };
@@ -353,12 +408,50 @@ export default function PlannerMonthCalendar({
             subtitle: it.category || 'Vision Target',
           });
         }
+      } else if (it.itemType === 'journal' && it.data?.section === 'habits') {
+        const completedMap =
+          it.data?.habitCompletedDates && typeof it.data.habitCompletedDates === 'object'
+            ? (it.data.habitCompletedDates as Record<string, boolean>)
+            : {};
+        const doneDates = Object.keys(completedMap).filter((k) => Boolean(completedMap[k]));
+        for (const hd of doneDates) {
+          addEntry(hd, {
+            id: `hab_${it.id}_${hd}`,
+            layer: 'habit',
+            title: `✓ ${it.title}`,
+            subtitle: it.data?.habitType === 'new_habit' ? 'My New Habit • Done' : 'Good Habit • Done',
+            done: true,
+          });
+        }
+        if (!completedMap[todayStr]) {
+          addEntry(todayStr, {
+            id: `hab_due_${it.id}_${todayStr}`,
+            layer: 'habit',
+            title: it.title,
+            subtitle: it.data?.time ? `Habit today • ${it.data.time}` : 'Habit due today',
+            done: false,
+          });
+        }
       }
+    }
+
+    // Add 15-day due payment reminders & repeating expenses from Accounts
+    const upcomingBills = computeUpcomingBillDues(accTransactions, accHoldings, todayStr, 15);
+    for (const bill of upcomingBills) {
+      addEntry(bill.dueDate, {
+        id: `bill_${bill.key}`,
+        layer: 'bill',
+        title: `₹${bill.amount.toLocaleString('en-IN')} • ${bill.title}`,
+        subtitle:
+          bill.daysLeft === 0
+            ? `${bill.repeatLabel} • Due Today`
+            : `${bill.repeatLabel} • In ${bill.daysLeft}d`,
+      });
     }
 
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
     return { entriesByDate: map, layerCounts: counts, monthTotalCount: total };
-  }, [tasks, items, currentMonthPrefix]);
+  }, [tasks, items, accTransactions, accHoldings, todayStr, currentMonthPrefix]);
 
   const toggleLayer = (key: LayerKey) => {
     setEnabledLayers((prev) => {

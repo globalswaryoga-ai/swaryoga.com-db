@@ -21,7 +21,18 @@ import {
   X,
 } from 'lucide-react';
 import { compressPlannerImage } from '@/lib/plannerImageCompress';
+import { usePlannerLang } from './plannerTranslations';
+import PlannerPhase2Hub, {
+  type Phase2HubTab,
+  type Phase2NavTarget,
+} from './PlannerPhase2Hub';
 import type {
+  PlannerAccBank,
+  PlannerAccHolding,
+  PlannerAccTransaction,
+} from '@/lib/bunnyPlannerAccountingRepo';
+import type {
+  PlannerAlertMode,
   PlannerCategory,
   PlannerDaySlot,
   PlannerItem,
@@ -33,17 +44,30 @@ interface Props {
   token: string;
   items: PlannerItem[];
   categories: PlannerCategory[];
+  tasks?: PlannerTask[];
+  accTransactions?: PlannerAccTransaction[];
+  accHoldings?: PlannerAccHolding[];
+  accBanks?: PlannerAccBank[];
+  compact24hMode?: boolean;
+  onBack?: () => void;
   onSaveItem: (payload: {
     id?: string;
     itemType: PlannerItemType;
     title: string;
     category?: string;
     data?: Record<string, any>;
+    silent?: boolean;
   }) => Promise<PlannerItem | null>;
   onDeleteItem: (id: string) => Promise<void>;
   onSaveTask?: (
     payload: Partial<PlannerTask> & { title: string; dueDate: string; dueTime: string }
   ) => Promise<PlannerTask | null>;
+  onTaskAction?: (task: PlannerTask, action: 'complete' | 'reopen') => Promise<void>;
+  onOpenNewTask?: (date?: string, mode?: PlannerAlertMode) => void;
+  onNavigateTab?: (
+    tab: Phase2NavTarget,
+    opts?: { visionSub?: 'vision' | 'action_plan' | 'goal'; wordsSub?: 'word' | 'diamond_person' }
+  ) => void;
 }
 
 interface SlotMeta {
@@ -168,11 +192,22 @@ export default function PlannerDayPlanSection({
   token,
   items,
   categories,
+  tasks = [],
+  accTransactions = [],
+  accHoldings = [],
+  accBanks = [],
+  compact24hMode = false,
+  onBack,
   onSaveItem,
   onDeleteItem,
   onSaveTask,
+  onTaskAction,
+  onOpenNewTask,
+  onNavigateTab,
 }: Props) {
+  const { t } = usePlannerLang();
   const [selectedDate, setSelectedDate] = useState<string>(getLocalTodayStr());
+  const [phase2Tab, setPhase2Tab] = useState<Phase2HubTab>('today');
   const [activeSlotFilter, setActiveSlotFilter] = useState<'hub' | 'all' | PlannerDaySlot>('hub');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'done'>('all');
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -437,141 +472,373 @@ export default function PlannerDayPlanSection({
       ? DAY_SLOTS.find((d) => d.id === activeSlotFilter)
       : null;
 
+  const itemsForDateSorted = useMemo(() => {
+    const toMins = (hhmm: string) => {
+      const [h, m] = String(hhmm || '00:00').split(':').map(Number);
+      return (Number.isNaN(h) ? 0 : h) * 60 + (Number.isNaN(m) ? 0 : m);
+    };
+    return [...itemsForDate].sort(
+      (a, b) => toMins(String(a.data?.startTime || '')) - toMins(String(b.data?.startTime || ''))
+    );
+  }, [itemsForDate]);
+
   return (
-    <div className="space-y-4">
-      {/* Slim Header Row (Matches Vision, Action Plan, Goals, Word & Accounts) */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+    <div className="space-y-3">
+      {compact24hMode ? (
+        <>
+          {/* Compact 24h Day Plan Header */}
+          <div className="flex items-center justify-between gap-1.5 flex-nowrap overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="p-1.5 sm:p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                  title="Back to My Today"
+                  aria-label="Back to My Today"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                </button>
+              )}
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-lg font-extrabold text-slate-900 whitespace-nowrap">
+                  Day Plan (24 Hours)
+                </h2>
+                <p className="text-[10px] sm:text-xs text-slate-500 whitespace-nowrap">
+                  {totals.done} Done • {totals.pending} Pending
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0 flex-nowrap">
+              <button
+                type="button"
+                onClick={() => setSelectedDate((d) => shiftDateStr(d, -1))}
+                className="p-1.5 sm:p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                aria-label="Previous day"
+              >
+                <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              </button>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value || getLocalTodayStr())}
+                aria-label="Day plan date"
+                className="w-[108px] sm:w-auto px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 text-[11px] sm:text-xs font-bold cursor-pointer shrink-0"
+              />
+              <button
+                type="button"
+                onClick={() => setSelectedDate(getLocalTodayStr())}
+                className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-200 text-amber-950 text-[11px] sm:text-xs font-extrabold cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedDate((d) => shiftDateStr(d, 1))}
+                className="p-1.5 sm:p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                aria-label="Next day"
+              >
+                <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => openNewModal()}
+                className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-[11px] sm:text-xs font-extrabold shadow-xs cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
+                <span>Add Time</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Single Chronological 24-Hour Time & List */}
+          {itemsForDateSorted.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-dashed border-sky-300 p-8 text-center space-y-2">
+              <Clock className="w-8 h-8 text-sky-600 mx-auto" />
+              <p className="text-sm font-extrabold text-slate-900">No 24-hour schedule items for {selectedDate}</p>
+              <p className="text-xs text-slate-500">Tap &ldquo;+ Add Time&rdquo; above to add your daily times.</p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {itemsForDateSorted.map((item) => {
+                const done = isItemDone(item);
+                const sTime = String(item.data?.startTime || '');
+                const eTime = String(item.data?.endTime || '');
+                const img = String(item.data?.imageUrl || '');
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`rounded-2xl border p-3 sm:p-3.5 flex items-start gap-3 transition ${
+                      done ? 'bg-emerald-50/50 border-emerald-200' : 'bg-white border-slate-200 hover:border-sky-300'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleItemDone(item)}
+                      style={{
+                        width: '24px',
+                        height: '24px',
+                        minWidth: '24px',
+                        minHeight: '24px',
+                        padding: 0,
+                        borderRadius: '6px',
+                        border: done ? '2px solid #047857' : '2px solid #94a3b8',
+                        backgroundColor: done ? '#059669' : '#ffffff',
+                        color: done ? '#ffffff' : '#cbd5e1',
+                      }}
+                      className="mt-0.5 flex items-center justify-center shrink-0 transition cursor-pointer"
+                      aria-label={done ? 'Mark Pending' : 'Mark Done'}
+                    >
+                      <Check className="w-4 h-4 stroke-[3]" />
+                    </button>
+
+                    {img && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewImage(img)}
+                        className="w-12 h-12 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 cursor-pointer"
+                      >
+                        <img src={img} alt={item.title} className="w-full h-full object-cover" />
+                      </button>
+                    )}
+
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {sTime && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-900 border border-sky-200 text-[11px] font-extrabold">
+                            <Clock className="w-3 h-3 text-sky-700" />
+                            {formatTime12h(sTime)}
+                            {eTime ? ` – ${formatTime12h(eTime)}` : ''}
+                          </span>
+                        )}
+                        {item.data?.daily && (
+                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">
+                            <Repeat className="w-2.5 h-2.5" /> Daily
+                          </span>
+                        )}
+                      </div>
+                      <h4
+                        className={`text-sm font-extrabold break-words ${
+                          done ? 'line-through text-slate-400' : 'text-slate-900'
+                        }`}
+                      >
+                        {item.title}
+                      </h4>
+                      {item.data?.notes && (
+                        <p className="text-xs text-slate-600 leading-relaxed break-words">
+                          {String(item.data.notes)}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        className="p-2 rounded-xl text-slate-400 hover:text-teal-700 hover:bg-teal-50 cursor-pointer"
+                        title="Edit Day Task"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteItem(item.id)}
+                        className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        title="Delete Day Task"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+      {/* Row 1: Title + Date Switcher + Add Task (Strictly Single Row) */}
+      <div className="flex items-center justify-between gap-1.5 flex-nowrap overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex items-center gap-1.5 shrink-0">
           {activeSlotFilter !== 'hub' && (
             <button
               type="button"
               onClick={() => setActiveSlotFilter('hub')}
-              className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+              className="p-1.5 sm:p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
               title="Back to Day Plan Cards"
               aria-label="Back to Day Plan Cards"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
           )}
-          <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+          <div className="min-w-0 flex items-center gap-1.5">
+            <h2 className="text-sm sm:text-lg font-extrabold text-slate-900 whitespace-nowrap">
               {activeBlockMeta
                 ? activeBlockMeta.label
                 : activeSlotFilter === 'all'
-                ? 'Full 24-Hour Timeline'
-                : 'Day Plan'}
+                  ? '24h Timeline'
+                  : 'Day Plan'}
             </h2>
-            <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+            <span className="hidden md:inline text-xs font-semibold text-slate-500 whitespace-nowrap">
+              •{' '}
               {activeBlockMeta
                 ? activeBlockMeta.rangeLabel
-                : `${totals.done} Done • ${totals.pending} Pending (${totals.pct}%)`}
-            </p>
+                : `${totals.done}/${totals.total} (${totals.pct}%)`}
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1 shrink-0 flex-nowrap">
           <button
             type="button"
             onClick={() => setSelectedDate((d) => shiftDateStr(d, -1))}
-            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
             aria-label="Previous day"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
           <input
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value || getLocalTodayStr())}
             aria-label="Day plan date"
-            className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
+            className="w-[108px] sm:w-auto px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 text-[11px] sm:text-xs font-bold cursor-pointer shrink-0"
           />
           <button
             type="button"
             onClick={() => setSelectedDate(getLocalTodayStr())}
-            className="px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-200 text-amber-950 text-xs font-extrabold cursor-pointer"
+            className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-200 text-amber-950 text-[11px] sm:text-xs font-extrabold cursor-pointer shrink-0 whitespace-nowrap"
           >
             Today
           </button>
           <button
             type="button"
             onClick={() => setSelectedDate((d) => shiftDateStr(d, 1))}
-            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
             aria-label="Next day"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
           <button
             type="button"
             onClick={() => openNewModal()}
-            className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-[11px] sm:text-xs font-extrabold shadow-xs cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
-            <span>Add Task</span>
+            <span className="sm:hidden">Task</span>
+            <span className="hidden sm:inline">{t('btn.addTask')}</span>
           </button>
         </div>
       </div>
 
-      {/* HUB VIEW: 4 Pastel Time-Block Cards (Click Any Card to Go Inside!) */}
+      {/* HUB VIEW: Row 2 (Phase 2 Tabs) + Row 3 (Year/Month/Today Strip) + Latest Day Blocks */}
       {activeSlotFilter === 'hub' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {DAY_SLOTS.map((meta) => {
-              const Icon = meta.icon;
-              const list = slotBuckets[meta.id];
-              const doneCnt = list.filter((it) => isItemDone(it)).length;
-              const slotPct = list.length > 0 ? Math.round((doneCnt / list.length) * 100) : 0;
-              const isLive = selectedDate === getLocalTodayStr() && liveSlot === meta.id;
-              const pal = slotPastelMap[meta.id];
-
-              return (
-                <button
-                  key={meta.id}
-                  type="button"
-                  onClick={() => setActiveSlotFilter(meta.id)}
-                  className={`rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-3 ${pal.card}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${meta.iconChip}`}
-                      >
-                        <Icon className="w-4 h-4" />
-                      </div>
-                      {isLive && (
-                        <span
-                          className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"
-                          title="Current active slot"
-                        />
-                      )}
-                    </div>
-                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${pal.badge}`}>
-                      {doneCnt}/{list.length}
-                    </span>
-                  </div>
-
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="text-sm font-extrabold text-slate-900 truncate">{meta.label}</div>
-                    <div className="text-[11px] font-medium text-slate-600 truncate">{meta.rangeLabel}</div>
-                    <div className="h-1.5 w-full rounded-full bg-white/80 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${pal.bar}`}
-                        style={{ width: `${slotPct}%` }}
-                      />
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+          {/* Phase 2 Switcher Strip: Today Hub | Week | Month | Year */}
+          <div className="flex items-center gap-1.5 overflow-x-auto flex-nowrap pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {(
+              [
+                { id: 'today', label: '☀️ Today Hub' },
+                { id: 'week', label: '📆 Week' },
+                { id: 'month', label: '🗓️ Month' },
+                { id: 'year', label: '🎯 Year' },
+              ] as const
+            ).map((tb) => (
+              <button
+                key={tb.id}
+                type="button"
+                onClick={() => setPhase2Tab(tb.id)}
+                className={`px-3.5 py-2 rounded-2xl text-xs font-extrabold border shrink-0 whitespace-nowrap transition cursor-pointer ${phase2Tab === tb.id
+                    ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  }`}
+              >
+                {tb.label}
+              </button>
+            ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveSlotFilter('all')}
-            className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-3 flex items-center justify-between text-xs font-extrabold text-slate-800 shadow-2xs cursor-pointer"
-          >
-            <span>📋 View Full 24-Hour Timeline ({totals.total} Tasks • {totals.pct}% Done)</span>
-            <span className="text-teal-700">Open →</span>
-          </button>
+          <PlannerPhase2Hub
+            activeTab={phase2Tab}
+            selectedDate={selectedDate}
+            todayStr={getLocalTodayStr()}
+            dayPlanDone={totals.done}
+            dayPlanTotal={totals.total}
+            items={items}
+            tasks={tasks}
+            accTransactions={accTransactions}
+            accHoldings={accHoldings}
+            accBanks={accBanks}
+            categories={categories}
+            onSaveItem={onSaveItem}
+            onTaskAction={onTaskAction}
+            onOpenNewTask={onOpenNewTask}
+            onNavigateTab={onNavigateTab}
+            childrenDayBlocks={
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  {DAY_SLOTS.map((meta) => {
+                    const Icon = meta.icon;
+                    const list = slotBuckets[meta.id];
+                    const doneCnt = list.filter((it) => isItemDone(it)).length;
+                    const slotPct = list.length > 0 ? Math.round((doneCnt / list.length) * 100) : 0;
+                    const isLive = selectedDate === getLocalTodayStr() && liveSlot === meta.id;
+                    const pal = slotPastelMap[meta.id];
+
+                    return (
+                      <button
+                        key={meta.id}
+                        type="button"
+                        onClick={() => setActiveSlotFilter(meta.id)}
+                        className={`rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-3 ${pal.card}`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <div
+                              className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${meta.iconChip}`}
+                            >
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            {isLive && (
+                              <span
+                                className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"
+                                title="Current active slot"
+                              />
+                            )}
+                          </div>
+                          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${pal.badge}`}>
+                            {doneCnt}/{list.length}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="text-sm font-extrabold text-slate-900 truncate">{meta.label}</div>
+                          <div className="text-[11px] font-medium text-slate-600 truncate">{meta.rangeLabel}</div>
+                          <div className="h-1.5 w-full rounded-full bg-white/80 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${pal.bar}`}
+                              style={{ width: `${slotPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSlotFilter('all')}
+                  className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-3 flex items-center justify-between text-xs font-extrabold text-slate-800 shadow-2xs cursor-pointer"
+                >
+                  <span>📋 View Full 24-Hour Timeline ({totals.total} Tasks • {totals.pct}% Done)</span>
+                  <span className="text-teal-700">Open →</span>
+                </button>
+              </div>
+            }
+          />
         </div>
       )}
 
@@ -583,11 +850,10 @@ export default function PlannerDayPlanSection({
               <button
                 type="button"
                 onClick={() => setActiveSlotFilter('all')}
-                className={`px-3 py-1 rounded-full text-[11px] font-extrabold border shrink-0 cursor-pointer ${
-                  activeSlotFilter === 'all'
+                className={`px-3 py-1 rounded-full text-[11px] font-extrabold border shrink-0 cursor-pointer ${activeSlotFilter === 'all'
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-slate-50 text-slate-700 border-slate-200'
-                }`}
+                  }`}
               >
                 All ({itemsForDate.length})
               </button>
@@ -596,13 +862,19 @@ export default function PlannerDayPlanSection({
                   key={s.id}
                   type="button"
                   onClick={() => setActiveSlotFilter(s.id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 cursor-pointer ${
-                    activeSlotFilter === s.id
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 cursor-pointer ${activeSlotFilter === s.id
                       ? 'bg-teal-700 text-white border-teal-700'
                       : 'bg-slate-50 text-slate-700 border-slate-200'
-                  }`}
+                    }`}
                 >
-                  {s.shortLabel} ({slotBuckets[s.id].length})
+                  {s.id === 'morning'
+                    ? t('day.morning')
+                    : s.id === 'working'
+                      ? t('day.working')
+                      : s.id === 'evening'
+                        ? t('day.evening')
+                        : t('day.night')}{' '}
+                  ({slotBuckets[s.id].length})
                 </button>
               ))}
             </div>
@@ -619,11 +891,10 @@ export default function PlannerDayPlanSection({
                   key={st.id}
                   type="button"
                   onClick={() => setStatusFilter(st.id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${
-                    statusFilter === st.id
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${statusFilter === st.id
                       ? 'bg-teal-700 text-white border-teal-700'
                       : 'bg-white text-slate-600 border-slate-200'
-                  }`}
+                    }`}
                 >
                   {st.label}
                 </button>
@@ -631,193 +902,192 @@ export default function PlannerDayPlanSection({
             </div>
           </div>
 
-      {/* Time-Block Timeline Cards */}
-      <div className="space-y-4">
-        {visibleSlots.map((meta) => {
-          const SlotIcon = meta.icon;
-          const rawList = slotBuckets[meta.id];
-          const filteredList = rawList.filter((it) => {
-            const done = isItemDone(it);
-            if (statusFilter === 'pending') return !done;
-            if (statusFilter === 'done') return done;
-            return true;
-          });
-          const doneCount = rawList.filter((it) => isItemDone(it)).length;
+          {/* Time-Block Timeline Cards */}
+          <div className="space-y-4">
+            {visibleSlots.map((meta) => {
+              const SlotIcon = meta.icon;
+              const rawList = slotBuckets[meta.id];
+              const filteredList = rawList.filter((it) => {
+                const done = isItemDone(it);
+                if (statusFilter === 'pending') return !done;
+                if (statusFilter === 'done') return done;
+                return true;
+              });
+              const doneCount = rawList.filter((it) => isItemDone(it)).length;
 
-          return (
-            <section
-              key={meta.id}
-              className={`bg-white rounded-3xl border shadow-xs overflow-hidden ${meta.cardBorder}`}
-            >
-              {/* Slot Header */}
-              <div
-                className={`bg-gradient-to-r ${meta.headerGrad} px-4 py-3 text-white flex items-center justify-between gap-2`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                    <SlotIcon className="w-4 h-4 text-white" />
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="text-sm sm:text-base font-extrabold text-white truncate">
-                      {meta.label}
-                    </h3>
-                    <p className="text-[11px] font-semibold text-white/90">{meta.rangeLabel}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-extrabold">
-                    {doneCount}/{rawList.length} Done
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => openNewModal(meta.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-[11px] font-extrabold cursor-pointer shadow-xs"
+              return (
+                <section
+                  key={meta.id}
+                  className={`bg-white rounded-3xl border shadow-xs overflow-hidden ${meta.cardBorder}`}
+                >
+                  {/* Slot Header */}
+                  <div
+                    className={`bg-gradient-to-r ${meta.headerGrad} px-4 py-3 text-white flex items-center justify-between gap-2`}
                   >
-                    <Plus className="w-3.5 h-3.5 stroke-[3]" />
-                    <span>Add</span>
-                  </button>
-                </div>
-              </div>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                        <SlotIcon className="w-4 h-4 text-white" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-extrabold text-white truncate">
+                          {meta.label}
+                        </h3>
+                        <p className="text-[11px] font-semibold text-white/90">{meta.rangeLabel}</p>
+                      </div>
+                    </div>
 
-              {/* Tasks inside Slot */}
-              <div className="p-3 sm:p-4 space-y-2.5">
-                {filteredList.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 p-4 text-center space-y-2">
-                    <p className="text-xs font-semibold text-slate-500">
-                      {rawList.length === 0
-                        ? `No tasks added for ${meta.label} (${meta.rangeLabel}) yet.`
-                        : `No ${statusFilter} tasks in ${meta.label}.`}
-                    </p>
-                    {rawList.length === 0 && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-extrabold">
+                        {doneCount}/{rawList.length} Done
+                      </span>
                       <button
                         type="button"
                         onClick={() => openNewModal(meta.id)}
-                        className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-teal-50 text-teal-800 text-xs font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-[11px] font-extrabold cursor-pointer shadow-xs"
                       >
-                        + Plan {meta.label}
+                        <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                        <span>Add</span>
                       </button>
-                    )}
+                    </div>
                   </div>
-                ) : (
-                  filteredList.map((item) => {
-                    const done = isItemDone(item);
-                    const sTime = String(item.data?.startTime || '');
-                    const eTime = String(item.data?.endTime || '');
-                    const img = String(item.data?.imageUrl || '');
 
-                    return (
-                      <div
-                        key={item.id}
-                        className={`rounded-2xl border p-3 sm:p-3.5 flex items-start gap-3 transition ${
-                          done
-                            ? 'bg-emerald-50/50 border-emerald-200'
-                            : 'bg-white border-slate-200 hover:border-teal-300'
-                        }`}
-                      >
-                        {/* 24x24 Square Checkbox (Auto-updates Done / Pending) */}
-                        <button
-                          type="button"
-                          onClick={() => toggleItemDone(item)}
-                          style={{
-                            width: '24px',
-                            height: '24px',
-                            minWidth: '24px',
-                            minHeight: '24px',
-                            padding: 0,
-                            borderRadius: '6px',
-                            border: done ? '2px solid #047857' : '2px solid #94a3b8',
-                            backgroundColor: done ? '#059669' : '#ffffff',
-                            color: done ? '#ffffff' : '#cbd5e1',
-                          }}
-                          className="mt-0.5 flex items-center justify-center shrink-0 transition cursor-pointer"
-                          aria-label={done ? 'Mark Pending' : 'Mark Done'}
-                          title={done ? 'Done (tap to mark Pending)' : 'Pending (tap to mark Done)'}
-                        >
-                          <Check className="w-4 h-4 stroke-[3]" />
-                        </button>
-
-                        {/* Optional Small Image Thumbnail */}
-                        {img && (
+                  {/* Tasks inside Slot */}
+                  <div className="p-3 sm:p-4 space-y-2.5">
+                    {filteredList.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-slate-200 p-4 text-center space-y-2">
+                        <p className="text-xs font-semibold text-slate-500">
+                          {rawList.length === 0
+                            ? `No tasks added for ${meta.label} (${meta.rangeLabel}) yet.`
+                            : `No ${statusFilter} tasks in ${meta.label}.`}
+                        </p>
+                        {rawList.length === 0 && (
                           <button
                             type="button"
-                            onClick={() => setPreviewImage(img)}
-                            className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 cursor-pointer"
-                            title="View image"
+                            onClick={() => openNewModal(meta.id)}
+                            className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-teal-50 text-teal-800 text-xs font-bold cursor-pointer"
                           >
-                            <img src={img} alt={item.title} className="w-full h-full object-cover" />
+                            + Plan {meta.label}
                           </button>
                         )}
-
-                        {/* Details */}
-                        <div className="flex-1 min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {sTime && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 text-[11px] font-extrabold">
-                                <Clock className="w-3 h-3 text-teal-700" />
-                                {formatTime12h(sTime)}
-                                {eTime ? ` – ${formatTime12h(eTime)}` : ''}
-                              </span>
-                            )}
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                                done
-                                  ? 'bg-emerald-100 text-emerald-900 border-emerald-200'
-                                  : 'bg-amber-100 text-amber-900 border-amber-200'
-                              }`}
-                            >
-                              {done ? '✓ Done' : '⏳ Pending'}
-                            </span>
-                            {item.data?.daily && (
-                              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">
-                                <Repeat className="w-2.5 h-2.5" /> Daily
-                              </span>
-                            )}
-                          </div>
-
-                          <h4
-                            className={`text-sm sm:text-base font-extrabold break-words ${
-                              done ? 'line-through text-slate-400' : 'text-slate-900'
-                            }`}
-                          >
-                            {item.title}
-                          </h4>
-
-                          {item.data?.notes && (
-                            <p className="text-xs text-slate-600 leading-relaxed break-words">
-                              {String(item.data.notes)}
-                            </p>
-                          )}
-                        </div>
-
-                        {/* Edit & Delete Buttons */}
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(item)}
-                            className="p-2 rounded-xl text-slate-400 hover:text-teal-700 hover:bg-teal-50 cursor-pointer"
-                            title="Edit Day Task"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteItem(item.id)}
-                            className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                            title="Delete Day Task"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
                       </div>
-                    );
-                  })
-                )}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+                    ) : (
+                      filteredList.map((item) => {
+                        const done = isItemDone(item);
+                        const sTime = String(item.data?.startTime || '');
+                        const eTime = String(item.data?.endTime || '');
+                        const img = String(item.data?.imageUrl || '');
+
+                        return (
+                          <div
+                            key={item.id}
+                            className={`rounded-2xl border p-3 sm:p-3.5 flex items-start gap-3 transition ${done
+                                ? 'bg-emerald-50/50 border-emerald-200'
+                                : 'bg-white border-slate-200 hover:border-teal-300'
+                              }`}
+                          >
+                            {/* 24x24 Square Checkbox (Auto-updates Done / Pending) */}
+                            <button
+                              type="button"
+                              onClick={() => toggleItemDone(item)}
+                              style={{
+                                width: '24px',
+                                height: '24px',
+                                minWidth: '24px',
+                                minHeight: '24px',
+                                padding: 0,
+                                borderRadius: '6px',
+                                border: done ? '2px solid #047857' : '2px solid #94a3b8',
+                                backgroundColor: done ? '#059669' : '#ffffff',
+                                color: done ? '#ffffff' : '#cbd5e1',
+                              }}
+                              className="mt-0.5 flex items-center justify-center shrink-0 transition cursor-pointer"
+                              aria-label={done ? 'Mark Pending' : 'Mark Done'}
+                              title={done ? 'Done (tap to mark Pending)' : 'Pending (tap to mark Done)'}
+                            >
+                              <Check className="w-4 h-4 stroke-[3]" />
+                            </button>
+
+                            {/* Optional Small Image Thumbnail */}
+                            {img && (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewImage(img)}
+                                className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 cursor-pointer"
+                                title="View image"
+                              >
+                                <img src={img} alt={item.title} className="w-full h-full object-cover" />
+                              </button>
+                            )}
+
+                            {/* Details */}
+                            <div className="flex-1 min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {sTime && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 text-[11px] font-extrabold">
+                                    <Clock className="w-3 h-3 text-teal-700" />
+                                    {formatTime12h(sTime)}
+                                    {eTime ? ` – ${formatTime12h(eTime)}` : ''}
+                                  </span>
+                                )}
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${done
+                                      ? 'bg-emerald-100 text-emerald-900 border-emerald-200'
+                                      : 'bg-amber-100 text-amber-900 border-amber-200'
+                                    }`}
+                                >
+                                  {done ? '✓ Done' : '⏳ Pending'}
+                                </span>
+                                {item.data?.daily && (
+                                  <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">
+                                    <Repeat className="w-2.5 h-2.5" /> Daily
+                                  </span>
+                                )}
+                              </div>
+
+                              <h4
+                                className={`text-sm sm:text-base font-extrabold break-words ${done ? 'line-through text-slate-400' : 'text-slate-900'
+                                  }`}
+                              >
+                                {item.title}
+                              </h4>
+
+                              {item.data?.notes && (
+                                <p className="text-xs text-slate-600 leading-relaxed break-words">
+                                  {String(item.data.notes)}
+                                </p>
+                              )}
+                            </div>
+
+                            {/* Edit & Delete Buttons */}
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(item)}
+                                className="p-2 rounded-xl text-slate-400 hover:text-teal-700 hover:bg-teal-50 cursor-pointer"
+                                title="Edit Day Task"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteItem(item.id)}
+                                className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                title="Delete Day Task"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        </>
+      )}
         </>
       )}
 
@@ -858,11 +1128,10 @@ export default function PlannerDayPlanSection({
                         key={m.id}
                         type="button"
                         onClick={() => handleSlotPickInModal(m.id)}
-                        className={`p-2 rounded-xl border text-left transition cursor-pointer flex flex-col gap-1 ${
-                          active
+                        className={`p-2 rounded-xl border text-left transition cursor-pointer flex flex-col gap-1 ${active
                             ? m.activeCard
                             : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                        }`}
+                          }`}
                       >
                         <div className="flex items-center gap-1.5">
                           <span className={`w-6 h-6 rounded-lg flex items-center justify-center ${m.iconChip}`}>
@@ -960,9 +1229,8 @@ export default function PlannerDayPlanSection({
                 <div className="flex-1 space-y-1">
                   <div className="text-xs font-bold text-slate-700">Small Image (Optional)</div>
                   <label
-                    className={`px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-700 inline-flex items-center gap-1 ${
-                      uploading ? 'opacity-60 cursor-wait' : 'cursor-pointer hover:border-teal-600'
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-700 inline-flex items-center gap-1 ${uploading ? 'opacity-60 cursor-wait' : 'cursor-pointer hover:border-teal-600'
+                      }`}
                   >
                     <input
                       ref={fileRef}

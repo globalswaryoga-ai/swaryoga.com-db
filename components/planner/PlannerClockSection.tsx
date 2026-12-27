@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import type { PlannerItem, PlannerItemType } from './types';
+import { usePlannerLang } from './plannerTranslations';
 import {
   BREATH_SOUND_OPTIONS,
   fireBrowserNotification,
@@ -218,6 +219,7 @@ export default function PlannerClockSection({
   onSaveItem,
   onDeleteItem,
 }: Props) {
+  const { t } = usePlannerLang();
   const [mode, setMode] = useState<ClockMode>('pranayama');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [cueTone, setCueTone] = useState<RingtoneId>('morning_flute');
@@ -802,7 +804,7 @@ export default function PlannerClockSection({
         <div className="flex items-center gap-2 min-w-0">
           <Clock className="w-4 h-4 text-amber-300 shrink-0" />
           <h2 className="text-sm sm:text-base font-extrabold !text-white truncate">
-            Sadhana Clock
+            {t('home.clockTitle')}
           </h2>
           <span className="hidden sm:inline text-[11px] font-medium text-teal-100/90 truncate">
             • Pranayama, Meditation, Timer &amp; Stopwatch
@@ -835,28 +837,28 @@ export default function PlannerClockSection({
           [
             {
               id: 'pranayama',
-              label: 'Pranayama',
+              label: t('clock.pranayama'),
               icon: Wind,
               activeCls: 'bg-teal-700 !text-white border-teal-700 shadow-sm',
               idleCls: 'bg-[#ECFDF5] hover:bg-[#D1FAE5]/70 border-[#A7F3D0] text-emerald-900',
             },
             {
               id: 'meditation',
-              label: 'Meditation',
+              label: t('clock.meditation'),
               icon: Sparkles,
               activeCls: 'bg-purple-700 !text-white border-purple-700 shadow-sm',
               idleCls: 'bg-[#FAF5FF] hover:bg-[#F3E8FF]/80 border-[#E9D5FF] text-purple-900',
             },
             {
               id: 'timer',
-              label: 'Timer',
+              label: t('clock.timer'),
               icon: Hourglass,
               activeCls: 'bg-sky-700 !text-white border-sky-700 shadow-sm',
               idleCls: 'bg-[#F0F9FF] hover:bg-[#E0F2FE]/80 border-[#BAE6FD] text-sky-900',
             },
             {
               id: 'stopwatch',
-              label: 'Stopwatch',
+              label: t('clock.stopwatch'),
               icon: Timer,
               activeCls: 'bg-amber-600 !text-white border-amber-600 shadow-sm',
               idleCls: 'bg-[#FEF3C7]/80 hover:bg-[#FDE68A]/70 border-[#FDE68A] text-amber-950',
@@ -945,7 +947,7 @@ export default function PlannerClockSection({
                 className="inline-flex items-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-extrabold shadow-sm cursor-pointer"
               >
                 {pranaRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                <span>{pranaRunning ? 'Pause' : pranaFinished ? 'Restart' : 'Start'}</span>
+                <span>{pranaRunning ? t('clock.pause') : pranaFinished ? t('clock.reset') : t('clock.start')}</span>
               </button>
 
               <button
@@ -954,7 +956,7 @@ export default function PlannerClockSection({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-bold cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>Reset</span>
+                <span>{t('clock.reset')}</span>
               </button>
 
               <button
@@ -967,7 +969,7 @@ export default function PlannerClockSection({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-[#EEF2FF] hover:bg-[#E0E7FF] border border-[#C7D2FE] text-indigo-900 text-xs sm:text-sm font-extrabold shadow-2xs cursor-pointer"
               >
                 <Settings className="w-4 h-4 text-indigo-700" />
-                <span>Ratio &amp; Sounds</span>
+                <span>{t('clock.ratioSounds')}</span>
               </button>
             </div>
 
@@ -986,7 +988,7 @@ export default function PlannerClockSection({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2 px-1">
               <div className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
-                My Saved Ratios ({savedCloudPresets.length > 0 ? savedCloudPresets.length : DEFAULT_PRANAYAMA_RATIOS.length})
+                {t('clock.savedRatios')} ({savedCloudPresets.length > 0 ? savedCloudPresets.length : DEFAULT_PRANAYAMA_RATIOS.length})
               </div>
               {onSaveItem && (
                 <button
@@ -996,7 +998,7 @@ export default function PlannerClockSection({
                   className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer disabled:opacity-50"
                   title="Restore 4 default ratios: 2:8:4:8, 3:10:6:10, 4:12:8:12, 4:16:8:16"
                 >
-                  {resettingDefaults ? 'Restoring...' : 'Reset 4 Defaults'}
+                  {resettingDefaults ? '...' : t('clock.resetDefaults')}
                 </button>
               )}
             </div>
@@ -1120,7 +1122,7 @@ export default function PlannerClockSection({
                 <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
                   <div className="p-1.5 sm:p-2 rounded-2xl border bg-[#ECFDF5] border-[#A7F3D0]">
                     <label className="block text-[10px] font-extrabold text-emerald-900 mb-1 truncate">
-                      Inhale (s)
+                      {t('clock.inhale')}
                     </label>
                     <input
                       type="number"
@@ -1138,7 +1140,7 @@ export default function PlannerClockSection({
                   </div>
                   <div className="p-1.5 sm:p-2 rounded-2xl border bg-[#FEF3C7]/75 border-[#FDE68A]">
                     <label className="block text-[10px] font-extrabold text-amber-900 mb-1 truncate">
-                      Hold In (s)
+                      {t('clock.holdIn')}
                     </label>
                     <input
                       type="number"
@@ -1154,7 +1156,7 @@ export default function PlannerClockSection({
                   </div>
                   <div className="p-1.5 sm:p-2 rounded-2xl border bg-[#EFF6FF] border-[#BFDBFE]">
                     <label className="block text-[10px] font-extrabold text-blue-900 mb-1 truncate">
-                      Exhale (s)
+                      {t('clock.exhale')}
                     </label>
                     <input
                       type="number"
@@ -1170,7 +1172,7 @@ export default function PlannerClockSection({
                   </div>
                   <div className="p-1.5 sm:p-2 rounded-2xl border bg-[#FAF5FF] border-[#E9D5FF]">
                     <label className="block text-[10px] font-extrabold text-purple-900 mb-1 truncate">
-                      Hold Out (s)
+                      {t('clock.holdOut')}
                     </label>
                     <input
                       type="number"
@@ -1294,7 +1296,7 @@ export default function PlannerClockSection({
                     className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60 shrink-0"
                   >
                     {savingPrana ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                    <span>{editingPresetId ? 'Update' : 'Save'}</span>
+                    <span>{editingPresetId ? t('common.update') : t('common.save')}</span>
                   </button>
                   {editingPresetId && (
                     <button

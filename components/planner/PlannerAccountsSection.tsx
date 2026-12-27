@@ -1059,7 +1059,7 @@ export default function PlannerAccountsSection({
             className="inline-flex items-center gap-1 px-3 sm:px-3.5 py-2 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shadow-xs cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Entry</span>
+            <span>{t('acc.entryBtn')}</span>
           </button>
         </div>
       </div>
@@ -1097,7 +1097,7 @@ export default function PlannerAccountsSection({
           </div>
 
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-[11px] font-extrabold text-amber-900 shrink-0">
-            <span>{remindersOpen ? 'Minimize' : 'Open'}</span>
+            <span>{remindersOpen ? t('common.minimize') : t('common.open')}</span>
             {remindersOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </span>
         </button>
@@ -1160,7 +1160,7 @@ export default function PlannerAccountsSection({
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
                       title="Mark this payment as paid"
                     >
-                      <Check className="w-3 h-3" /> Paid
+                      <Check className="w-3 h-3" /> {t('acc.paid')}
                     </button>
                   </div>
                 </div>
@@ -2446,7 +2446,7 @@ export default function PlannerAccountsSection({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Repeat Frequency
+                      {t('acc.repeatFreq')}
                     </label>
                     <select
                       value={txnRepeatType}
@@ -2464,7 +2464,7 @@ export default function PlannerAccountsSection({
                   {txnRepeatType !== 'once' && (
                     <div>
                       <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                        End Date (Optional)
+                        {t('acc.repeatEnd')}
                       </label>
                       <input
                         type="date"
@@ -2501,14 +2501,14 @@ export default function PlannerAccountsSection({
                 onClick={() => setTxnModalOpen(false)}
                 className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={busy}
                 className="px-5 py-2 rounded-xl bg-teal-700 text-white text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-50"
               >
-                {busy ? 'Saving...' : 'Save Entry'}
+                {busy ? t('common.saving') : t('acc.saveEntry')}
               </button>
             </div>
           </form>
