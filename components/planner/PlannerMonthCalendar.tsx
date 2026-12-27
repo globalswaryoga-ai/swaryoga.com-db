@@ -712,11 +712,11 @@ export default function PlannerMonthCalendar({
             </div>
           )}
 
-          {/* Small 1-Line "My Tools" Quick-Open Bar right below Symbols & Layers */}
+          {/* Desktop Quick-Open Bar right below Symbols & Layers (Mobile uses + Add in header & date tap) */}
           <button
             type="button"
             onClick={() => setDateDropdownOpen(true)}
-            className="w-full px-3 py-2 rounded-xl border border-teal-200 bg-teal-50/70 hover:bg-teal-50 flex items-center justify-between gap-2 text-xs font-extrabold text-teal-900 cursor-pointer transition"
+            className="hidden lg:flex w-full px-3 py-2 rounded-xl border border-teal-200 bg-teal-50/70 hover:bg-teal-50 items-center justify-between gap-2 text-xs font-extrabold text-teal-900 cursor-pointer transition"
           >
             <span className="truncate">🛠️ Quick Add • {selectedDate}</span>
             <span className="px-2 py-0.5 rounded-lg bg-teal-700 text-white text-[10px] font-extrabold shrink-0">

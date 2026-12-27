@@ -2173,154 +2173,9 @@ export default function VisionBoardAndActionPlan({
                     </div>
                   </div>
 
-                  {/* Body: Add Milestone Form + Milestones Timeline */}
+                  {/* Body: Milestones Timeline */}
                   {isExpanded && (
                     <div className="p-4 sm:p-5 space-y-4">
-                      {addingMilestonePlanId === plan.id && (
-                        <form
-                          onSubmit={(e) => handleAddMilestone(e, plan)}
-                          className="p-4 rounded-2xl bg-teal-50/60 border border-teal-200 space-y-3"
-                        >
-                          <div className="text-xs font-extrabold text-teal-900">
-                            {editingMilestoneId ? 'Edit Milestone' : `New Milestone for “${plan.title}”`}
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <input
-                              type="text"
-                              required
-                              value={msTitle}
-                              onChange={(e) => setMsTitle(e.target.value)}
-                              placeholder="Milestone title (e.g., Phase 1: Reach 75 kg)"
-                              className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm"
-                            />
-                            <input
-                              type="text"
-                              value={msNotes}
-                              onChange={(e) => setMsNotes(e.target.value)}
-                              placeholder="Notes / focus (Optional)"
-                              className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm"
-                            />
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                            <div>
-                              <label className="block text-[11px] font-bold text-slate-600 mb-1">Start Date</label>
-                              <input
-                                type="date"
-                                value={msStartDate}
-                                onChange={(e) => setMsStartDate(e.target.value)}
-                                className="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-bold text-slate-600 mb-1">End Date</label>
-                              <input
-                                type="date"
-                                value={msEndDate}
-                                onChange={(e) => setMsEndDate(e.target.value)}
-                                className="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-bold text-slate-600 mb-1">Time</label>
-                              <input
-                                type="time"
-                                value={msTime}
-                                onChange={(e) => setMsTime(e.target.value)}
-                                className="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs"
-                              />
-                            </div>
-                          </div>
-                          {/* Milestone Photo (16:9) Upload */}
-                          <div className="p-3 rounded-2xl bg-white border border-dashed border-teal-300 flex flex-col sm:flex-row items-start sm:items-center gap-3.5">
-                            {msImageUrl ? (
-                              <div className="relative aspect-video w-full sm:w-52 rounded-xl overflow-hidden border border-slate-200 shrink-0 bg-slate-900">
-                                <img
-                                  src={msImageUrl}
-                                  alt="Milestone preview"
-                                  className="w-full h-full object-contain"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => setMsImageUrl('')}
-                                  className="absolute top-1.5 right-1.5 p-1 rounded-full bg-slate-900/75 text-white hover:bg-rose-600 cursor-pointer"
-                                  title="Remove milestone image"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="aspect-video w-28 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700 shrink-0">
-                                <ImagePlus className="w-6 h-6" />
-                              </div>
-                            )}
-
-                            <div className="flex-1 space-y-1 min-w-0">
-                              <div className="text-xs font-bold text-slate-800">
-                                Milestone Photo — 16:9 Full View (Optional)
-                              </div>
-                              <p className="text-[11px] text-slate-500">
-                                Add an inspiring 16:9 image for this milestone (shown fully without cropping).
-                              </p>
-                              <div className="flex flex-wrap items-center gap-2 pt-1">
-                                <label
-                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-300 hover:border-teal-600 text-xs font-bold text-slate-800 ${
-                                    msUploading ? 'opacity-50 cursor-wait' : 'cursor-pointer'
-                                  }`}
-                                >
-                                  <input
-                                    ref={msFileInputRef}
-                                    type="file"
-                                    accept="image/*"
-                                    disabled={msUploading}
-                                    onChange={handleUploadMilestoneImage}
-                                    className="sr-only"
-                                  />
-                                  {msUploading ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />
-                                  ) : (
-                                    <ImagePlus className="w-3.5 h-3.5 text-teal-700" />
-                                  )}
-                                  <span>
-                                    {msUploading
-                                      ? 'Uploading...'
-                                      : msImageUrl
-                                      ? 'Change Milestone Photo'
-                                      : 'Upload 16:9 Photo'}
-                                  </span>
-                                </label>
-                              </div>
-                              {msUploadError && (
-                                <p className="text-[11px] font-semibold text-rose-600">{msUploadError}</p>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingMilestoneId(null);
-                                setAddingMilestonePlanId(null);
-                                setMsTitle('');
-                                setMsNotes('');
-                                setMsImageUrl('');
-                                setMsUploadError('');
-                              }}
-                              className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="submit"
-                              disabled={msUploading}
-                              className="px-4 py-1.5 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-                            >
-                              {editingMilestoneId ? 'Save Changes' : 'Save Milestone'}
-                            </button>
-                          </div>
-                        </form>
-                      )}
-
                       {milestones.length === 0 ? (
                         <div className="rounded-2xl border border-dashed border-slate-300 p-6 text-center space-y-2">
                           <p className="text-xs font-semibold text-slate-600">
@@ -2733,6 +2588,178 @@ export default function VisionBoardAndActionPlan({
             )}
           </div>
           )}
+
+          {/* Add / Edit Milestone Modal (Opens Only via + Add Milestone or Edit Button!) */}
+          {addingMilestonePlanId && (() => {
+            const targetPlan = actionPlans.find((p) => p.id === addingMilestonePlanId);
+            if (!targetPlan) return null;
+            return (
+              <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-start sm:items-center justify-center pt-16 sm:pt-4 px-3 sm:px-4">
+                <form
+                  onSubmit={(e) => handleAddMilestone(e, targetPlan)}
+                  className="bg-white w-full sm:max-w-xl max-h-[84vh] sm:max-h-[90vh] overflow-y-auto rounded-3xl border border-teal-200 p-4 sm:p-6 shadow-2xl space-y-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-sm font-extrabold text-teal-900 truncate">
+                      {editingMilestoneId ? 'Edit Milestone' : `New Milestone for “${targetPlan.title}”`}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingMilestoneId(null);
+                        setAddingMilestonePlanId(null);
+                        setMsTitle('');
+                        setMsNotes('');
+                        setMsImageUrl('');
+                        setMsUploadError('');
+                      }}
+                      className="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                      aria-label="Close Milestone Form"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      required
+                      value={msTitle}
+                      onChange={(e) => setMsTitle(e.target.value)}
+                      placeholder="Milestone title (e.g., Phase 1: Reach 75 kg)"
+                      className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={msNotes}
+                      onChange={(e) => setMsNotes(e.target.value)}
+                      placeholder="Notes / focus (Optional)"
+                      className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Start Date</label>
+                      <input
+                        type="date"
+                        value={msStartDate}
+                        onChange={(e) => setMsStartDate(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">End Date</label>
+                      <input
+                        type="date"
+                        value={msEndDate}
+                        onChange={(e) => setMsEndDate(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs"
+                      />
+                    </div>
+                    <div className="col-span-2 sm:col-span-1">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Time</label>
+                      <input
+                        type="time"
+                        value={msTime}
+                        onChange={(e) => setMsTime(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Milestone Photo (16:9) Upload */}
+                  <div className="p-3 rounded-2xl bg-slate-50 border border-dashed border-teal-300 flex flex-col sm:flex-row items-start sm:items-center gap-3.5">
+                    {msImageUrl ? (
+                      <div className="relative aspect-video w-full sm:w-48 rounded-xl overflow-hidden border border-slate-200 shrink-0 bg-slate-900">
+                        <img
+                          src={msImageUrl}
+                          alt="Milestone preview"
+                          className="w-full h-full object-contain"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setMsImageUrl('')}
+                          className="absolute top-1.5 right-1.5 p-1 rounded-full bg-slate-900/75 text-white hover:bg-rose-600 cursor-pointer"
+                          title="Remove milestone image"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="aspect-video w-28 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700 shrink-0">
+                        <ImagePlus className="w-6 h-6" />
+                      </div>
+                    )}
+
+                    <div className="flex-1 space-y-1 min-w-0">
+                      <div className="text-xs font-bold text-slate-800">
+                        Milestone Photo — 16:9 Full View (Optional)
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Add an inspiring 16:9 image for this milestone.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <label
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:border-teal-600 text-xs font-bold text-slate-800 ${
+                            msUploading ? 'opacity-50 cursor-wait' : 'cursor-pointer'
+                          }`}
+                        >
+                          <input
+                            ref={msFileInputRef}
+                            type="file"
+                            accept="image/*"
+                            disabled={msUploading}
+                            onChange={handleUploadMilestoneImage}
+                            className="sr-only"
+                          />
+                          {msUploading ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />
+                          ) : (
+                            <ImagePlus className="w-3.5 h-3.5 text-teal-700" />
+                          )}
+                          <span>
+                            {msUploading
+                              ? 'Uploading...'
+                              : msImageUrl
+                              ? 'Change Milestone Photo'
+                              : 'Upload 16:9 Photo'}
+                          </span>
+                        </label>
+                      </div>
+                      {msUploadError && (
+                        <p className="text-[11px] font-semibold text-rose-600">{msUploadError}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingMilestoneId(null);
+                        setAddingMilestonePlanId(null);
+                        setMsTitle('');
+                        setMsNotes('');
+                        setMsImageUrl('');
+                        setMsUploadError('');
+                      }}
+                      className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={msUploading}
+                      className="px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      {editingMilestoneId ? 'Save Changes' : 'Save Milestone'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            );
+          })()}
         </div>
         );
       })()}

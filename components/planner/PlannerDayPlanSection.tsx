@@ -2,6 +2,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Briefcase,
   Calendar,
   Check,
@@ -172,7 +173,7 @@ export default function PlannerDayPlanSection({
   onSaveTask,
 }: Props) {
   const [selectedDate, setSelectedDate] = useState<string>(getLocalTodayStr());
-  const [activeSlotFilter, setActiveSlotFilter] = useState<PlannerDaySlot | 'all'>('all');
+  const [activeSlotFilter, setActiveSlotFilter] = useState<'hub' | 'all' | PlannerDaySlot>('hub');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'done'>('all');
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
@@ -240,7 +241,8 @@ export default function PlannerDayPlanSection({
 
   const openNewModal = (slotOverride?: PlannerDaySlot) => {
     const targetSlot =
-      slotOverride || (activeSlotFilter !== 'all' ? activeSlotFilter : getCurrentLiveSlot());
+      slotOverride ||
+      (activeSlotFilter !== 'hub' && activeSlotFilter !== 'all' ? activeSlotFilter : getCurrentLiveSlot());
     const meta = DAY_SLOTS.find((s) => s.id === targetSlot) || DAY_SLOTS[0];
     setEditingItem(null);
     setSlot(meta.id);
@@ -359,6 +361,7 @@ export default function PlannerDayPlanSection({
       }
 
       setModalOpen(false);
+      setActiveSlotFilter((prev) => (prev === 'hub' ? slot : prev));
     } finally {
       setSaving(false);
     }
@@ -399,129 +402,161 @@ export default function PlannerDayPlanSection({
   }, [itemsForDate, selectedDate]);
 
   const visibleSlots = useMemo(
-    () => (activeSlotFilter === 'all' ? DAY_SLOTS : DAY_SLOTS.filter((s) => s.id === activeSlotFilter)),
+    () =>
+      activeSlotFilter === 'all' || activeSlotFilter === 'hub'
+        ? DAY_SLOTS
+        : DAY_SLOTS.filter((s) => s.id === activeSlotFilter),
     [activeSlotFilter]
   );
 
+  const slotPastelMap: Record<PlannerDaySlot, { card: string; badge: string; bar: string }> = {
+    morning: {
+      card: 'bg-[#FEF3C7]/80 hover:bg-[#FDE68A]/70 border-[#FDE68A]',
+      badge: 'bg-amber-100 text-amber-900 border-amber-200',
+      bar: 'bg-amber-500',
+    },
+    working: {
+      card: 'bg-[#ECFDF5] hover:bg-[#D1FAE5]/70 border-[#A7F3D0]',
+      badge: 'bg-emerald-100 text-emerald-900 border-emerald-200',
+      bar: 'bg-emerald-600',
+    },
+    evening: {
+      card: 'bg-[#FAF5FF] hover:bg-[#F3E8FF]/80 border-[#E9D5FF]',
+      badge: 'bg-purple-100 text-purple-900 border-purple-200',
+      bar: 'bg-purple-600',
+    },
+    night: {
+      card: 'bg-[#EEF2FF] hover:bg-[#E0E7FF]/80 border-[#C7D2FE]',
+      badge: 'bg-indigo-100 text-indigo-900 border-indigo-200',
+      bar: 'bg-indigo-600',
+    },
+  };
+
+  const activeBlockMeta =
+    activeSlotFilter !== 'hub' && activeSlotFilter !== 'all'
+      ? DAY_SLOTS.find((d) => d.id === activeSlotFilter)
+      : null;
+
   return (
     <div className="space-y-4">
-      {/* International Day Plan Header + 4 Time-Block Icons */}
-      <div className="rounded-3xl bg-white border border-slate-200 shadow-xs overflow-hidden">
-        <div className="bg-gradient-to-r from-[#0f172a] via-[#0f766e] to-[#166235] px-4 py-4 sm:px-6 sm:py-5 text-white space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div>
-              <div className="text-[10px] font-extrabold uppercase tracking-widest text-amber-300">
-                24-Hour Structured Routine
-              </div>
-              <h2 className="text-lg sm:text-2xl font-black text-white leading-tight">
-                Day Plan
-              </h2>
-            </div>
-
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setSelectedDate((d) => shiftDateStr(d, -1))}
-                className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
-                aria-label="Previous day"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value || getLocalTodayStr())}
-                aria-label="Day plan date"
-                className="px-2.5 py-1.5 rounded-xl bg-white/15 border border-white/25 text-white text-xs font-bold cursor-pointer"
-              />
-              <button
-                type="button"
-                onClick={() => setSelectedDate(getLocalTodayStr())}
-                className="px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer"
-              >
-                Today
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedDate((d) => shiftDateStr(d, 1))}
-                className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
-                aria-label="Next day"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => openNewModal()}
-                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-extrabold shadow-sm cursor-pointer"
-              >
-                <Plus className="w-4 h-4 stroke-[3]" />
-                <span>Add Task</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Daily Completion Progress Bar */}
-          <div className="space-y-1.5 pt-1">
-            <div className="flex items-center justify-between text-[11px] font-bold text-teal-100">
-              <span>
-                {totals.done} Done • {totals.pending} Pending ({totals.total} Total)
-              </span>
-              <span className="text-amber-200 font-extrabold">{totals.pct}% Complete</span>
-            </div>
-            <div className="h-2 rounded-full bg-white/20 overflow-hidden">
-              <div
-                className="h-full bg-amber-400 rounded-full transition-all duration-300"
-                style={{ width: `${totals.pct}%` }}
-              />
-            </div>
+      {/* Slim Header Row (Matches Vision, Action Plan, Goals, Word & Accounts) */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          {activeSlotFilter !== 'hub' && (
+            <button
+              type="button"
+              onClick={() => setActiveSlotFilter('hub')}
+              className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+              title="Back to Day Plan Cards"
+              aria-label="Back to Day Plan Cards"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+              {activeBlockMeta
+                ? activeBlockMeta.label
+                : activeSlotFilter === 'all'
+                ? 'Full 24-Hour Timeline'
+                : 'Day Plan'}
+            </h2>
+            <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+              {activeBlockMeta
+                ? activeBlockMeta.rangeLabel
+                : `${totals.done} Done • ${totals.pending} Pending (${totals.pct}%)`}
+            </p>
           </div>
         </div>
 
-        {/* 4 Header Icons: Morning (4-10) | Working (10-5) | Evening (5-9) | Night (9-4 AM) */}
-        <div className="p-3 sm:p-4 bg-slate-50 border-b border-slate-200 space-y-2.5">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setSelectedDate((d) => shiftDateStr(d, -1))}
+            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+            aria-label="Previous day"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value || getLocalTodayStr())}
+            aria-label="Day plan date"
+            className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
+          />
+          <button
+            type="button"
+            onClick={() => setSelectedDate(getLocalTodayStr())}
+            className="px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-200 text-amber-950 text-xs font-extrabold cursor-pointer"
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedDate((d) => shiftDateStr(d, 1))}
+            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+            aria-label="Next day"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => openNewModal()}
+            className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold shadow-xs cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
+            <span>Add Task</span>
+          </button>
+        </div>
+      </div>
+
+      {/* HUB VIEW: 4 Pastel Time-Block Cards (Click Any Card to Go Inside!) */}
+      {activeSlotFilter === 'hub' && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {DAY_SLOTS.map((meta) => {
               const Icon = meta.icon;
               const list = slotBuckets[meta.id];
               const doneCnt = list.filter((it) => isItemDone(it)).length;
-              const isSelected = activeSlotFilter === meta.id;
+              const slotPct = list.length > 0 ? Math.round((doneCnt / list.length) * 100) : 0;
               const isLive = selectedDate === getLocalTodayStr() && liveSlot === meta.id;
+              const pal = slotPastelMap[meta.id];
 
               return (
                 <button
                   key={meta.id}
                   type="button"
-                  onClick={() =>
-                    setActiveSlotFilter((prev) => (prev === meta.id ? 'all' : meta.id))
-                  }
-                  className={`relative p-2.5 sm:p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
-                    isSelected
-                      ? meta.activeCard
-                      : 'bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
-                  }`}
+                  onClick={() => setActiveSlotFilter(meta.id)}
+                  className={`rounded-3xl border p-4 text-left transition active:scale-[0.98] shadow-2xs cursor-pointer flex flex-col justify-between gap-3 ${pal.card}`}
                 >
-                  <div
-                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${meta.iconChip}`}
-                  >
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1">
-                      <span className="text-xs font-extrabold text-slate-900 truncate">
-                        {meta.label}
-                      </span>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <div
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${meta.iconChip}`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </div>
                       {isLive && (
                         <span
                           className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"
-                          title="Current time block"
+                          title="Current active slot"
                         />
                       )}
                     </div>
-                    <div className="text-[10px] font-semibold text-slate-500 truncate">
-                      {meta.rangeLabel}
-                    </div>
-                    <div className="text-[10px] font-extrabold text-teal-800 mt-0.5">
-                      {doneCnt}/{list.length} Done
+                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${pal.badge}`}>
+                      {doneCnt}/{list.length}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900 truncate">{meta.label}</div>
+                    <div className="text-[11px] font-medium text-slate-600 truncate">{meta.rangeLabel}</div>
+                    <div className="h-1.5 w-full rounded-full bg-white/80 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${pal.bar}`}
+                        style={{ width: `${slotPct}%` }}
+                      />
                     </div>
                   </div>
                 </button>
@@ -529,20 +564,47 @@ export default function PlannerDayPlanSection({
             })}
           </div>
 
-          {/* Filter Strip: All Slots + Status (All / Pending / Done) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveSlotFilter('all')}
+            className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-3 flex items-center justify-between text-xs font-extrabold text-slate-800 shadow-2xs cursor-pointer"
+          >
+            <span>📋 View Full 24-Hour Timeline ({totals.total} Tasks • {totals.pct}% Done)</span>
+            <span className="text-teal-700">Open →</span>
+          </button>
+        </div>
+      )}
+
+      {/* DRILL-DOWN FILTER STRIP + TIMELINE CARDS (Shown Only After Clicking a Card!) */}
+      {activeSlotFilter !== 'hub' && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-2xl border border-slate-200 p-2.5 shadow-2xs">
+            <div className="flex items-center gap-1.5 overflow-x-auto">
               <button
                 type="button"
                 onClick={() => setActiveSlotFilter('all')}
-                className={`px-3 py-1 rounded-full text-[11px] font-extrabold border cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-[11px] font-extrabold border shrink-0 cursor-pointer ${
                   activeSlotFilter === 'all'
                     ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-700 border-slate-200'
+                    : 'bg-slate-50 text-slate-700 border-slate-200'
                 }`}
               >
-                All 4 Blocks ({itemsForDate.length})
+                All ({itemsForDate.length})
               </button>
+              {DAY_SLOTS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setActiveSlotFilter(s.id)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 cursor-pointer ${
+                    activeSlotFilter === s.id
+                      ? 'bg-teal-700 text-white border-teal-700'
+                      : 'bg-slate-50 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {s.shortLabel} ({slotBuckets[s.id].length})
+                </button>
+              ))}
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -568,10 +630,8 @@ export default function PlannerDayPlanSection({
               ))}
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* 4 Time-Block Timeline Cards */}
+      {/* Time-Block Timeline Cards */}
       <div className="space-y-4">
         {visibleSlots.map((meta) => {
           const SlotIcon = meta.icon;
@@ -758,6 +818,8 @@ export default function PlannerDayPlanSection({
           );
         })}
       </div>
+        </>
+      )}
 
       {/* Add / Edit Day Plan Task Modal */}
       {modalOpen && (
