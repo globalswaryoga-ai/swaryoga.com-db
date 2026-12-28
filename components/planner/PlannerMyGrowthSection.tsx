@@ -483,13 +483,13 @@ export default function PlannerMyGrowthSection({
     <div className="space-y-5">
       {/* SECTION 2: HEADER & PERIOD SELECTOR */}
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2 flex-nowrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
             {activeView !== 'dashboard' && (
               <button
                 type="button"
                 onClick={() => setActiveView('dashboard')}
-                className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                className="p-1.5 sm:p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
                 title="Back to My Growth Dashboard"
                 aria-label="Back to My Growth Dashboard"
               >
@@ -497,33 +497,35 @@ export default function PlannerMyGrowthSection({
               </button>
             )}
             <div className="min-w-0">
-              <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2 truncate">
-                {activeView === 'dashboard' && <Sprout className="w-5 h-5 text-teal-700 shrink-0" />}
+              <h2 className="text-base sm:text-xl font-black text-slate-900 flex items-center gap-1.5 sm:gap-2 truncate">
+                {activeView === 'dashboard' && <Sprout className="w-4 h-4 sm:w-5 sm:h-5 text-teal-700 shrink-0" />}
                 <span className="truncate">{activeViewTitle}</span>
               </h2>
-              <p className="text-xs text-slate-500 truncate">
+              <p className="text-[11px] sm:text-xs text-slate-500 truncate">
                 {activeView === 'dashboard'
-                  ? 'Tap any card to open & see all details'
-                  : `Period: ${snapshot.range.label} • Tap ← to return`}
+                  ? 'Tap any card for details'
+                  : `${snapshot.range.label} • Tap ← to return`}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
             <button
               type="button"
               onClick={() => openAchCreator()}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-2xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-extrabold cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-2xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-[11px] sm:text-xs font-extrabold whitespace-nowrap cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Achievement</span>
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">Achievement</span>
+              <span className="hidden sm:inline">Add Achievement</span>
             </button>
             <button
               type="button"
               onClick={() => setReportOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-[11px] sm:text-xs font-extrabold shadow-xs whitespace-nowrap cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Growth PDF</span>
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">PDF</span>
+              <span className="hidden sm:inline">Growth PDF</span>
             </button>
           </div>
         </div>
