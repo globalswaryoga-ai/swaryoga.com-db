@@ -3,6 +3,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlarmClock,
+  ArrowLeft,
   ArrowRight,
   Award,
   BarChart3,
@@ -47,6 +48,13 @@ import {
 import GrowthReportModal, { WHEEL_AREAS } from './GrowthReportModal';
 import type { PlannerItem, PlannerItemType, PlannerTask } from './types';
 
+type GrowthSubView =
+  | 'dashboard'
+  | 'life_score'
+  | 'wheel'
+  | 'comparison'
+  | 'achievements'
+  | GrowthAreaModalKey;
 export type GrowthAreaModalKey =
   | 'tasks'
   | 'habits'
@@ -139,7 +147,7 @@ export default function PlannerMyGrowthSection({
   const [customStart, setCustomStart] = useState(() => `${todayStr.slice(0, 7)}-01`);
   const [customEnd, setCustomEnd] = useState(todayStr);
   const [showCalcDetails, setShowCalcDetails] = useState(false);
-  const [openAreaKey, setOpenAreaKey] = useState<GrowthAreaModalKey | null>(null);
+  const [activeView, setActiveView] = useState<GrowthSubView>('dashboard');
   const [reportOpen, setReportOpen] = useState(false);
 
   const currency = useMemo(() => {
@@ -448,19 +456,57 @@ export default function PlannerMyGrowthSection({
   const deltaLife =
     snapshot.prevLifeScore !== null ? snapshot.lifeScore.score - snapshot.prevLifeScore : null;
 
+  const activeViewTitle =
+    activeView === 'dashboard'
+      ? 'My Growth'
+      : activeView === 'life_score'
+      ? 'My Life Score (Weighted Breakdown)'
+      : activeView === 'wheel'
+      ? `Wheel of Life (${currentMonthKey})`
+      : activeView === 'comparison'
+      ? 'Growth Trends & Next Actions'
+      : activeView === 'achievements'
+      ? 'Milestones & Achievements'
+      : growthCards.find((g) => g.key === activeView)?.title || 'Growth Details';
+
+  const isAreaSubView =
+    activeView === 'tasks' ||
+    activeView === 'habits' ||
+    activeView === 'vision' ||
+    activeView === 'words' ||
+    activeView === 'sadhana' ||
+    activeView === 'journal' ||
+    activeView === 'finance' ||
+    activeView === 'diamond';
+
   return (
     <div className="space-y-5">
       {/* SECTION 2: HEADER & PERIOD SELECTOR */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
-              <Sprout className="w-5 h-5 text-teal-700" />
-              <span>My Growth</span>
-            </h2>
-            <p className="text-xs text-slate-500">
-              Where am I today? How much have I improved? What should I improve next?
-            </p>
+          <div className="flex items-center gap-2 min-w-0">
+            {activeView !== 'dashboard' && (
+              <button
+                type="button"
+                onClick={() => setActiveView('dashboard')}
+                className="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                title="Back to My Growth Dashboard"
+                aria-label="Back to My Growth Dashboard"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            )}
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2 truncate">
+                {activeView === 'dashboard' && <Sprout className="w-5 h-5 text-teal-700 shrink-0" />}
+                <span className="truncate">{activeViewTitle}</span>
+              </h2>
+              <p className="text-xs text-slate-500 truncate">
+                {activeView === 'dashboard'
+                  ? 'Tap any card to open & see all details'
+                  : `Period: ${snapshot.range.label} • Tap ← to return`}
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -523,47 +569,150 @@ export default function PlannerMyGrowthSection({
         )}
       </div>
 
-      {/* SECTION 4 (#1 HEADER-SIDE): 8 CLICKABLE GROWTH AREA CARDS (A to H) */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-            All 8 Growth Areas (Tap Any Card for Details)
-          </h3>
-        </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {growthCards.map((c) => {
-            const Icon = c.icon;
-            return (
-              <button
-                key={c.key}
-                type="button"
-                onClick={() => setOpenAreaKey(c.key)}
-                className={`rounded-3xl border p-3.5 sm:p-4 text-left transition hover:shadow-sm active:scale-[0.98] cursor-pointer flex flex-col justify-between gap-2.5 ${c.cls}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <Icon className={`w-5 h-5 shrink-0 ${c.iconCls}`} />
-                  <span
-                    className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${c.badgeCls}`}
-                  >
-                    {c.badge}
-                  </span>
+      {/* DASHBOARD ONLY: CLEAN PASTEL CARDS (CLICK ANY CARD TO OPEN DETAILS INSIDE) */}
+      {activeView === 'dashboard' && (
+        <div className="space-y-4">
+          {/* 4 Main Overview Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <button
+              type="button"
+              onClick={() => setActiveView('life_score')}
+              className="rounded-3xl border border-teal-300 bg-gradient-to-br from-[#ECFDF5] to-[#F0FDFA] hover:border-teal-500 p-3.5 sm:p-4 text-left transition hover:shadow-sm active:scale-[0.98] cursor-pointer flex flex-col justify-between gap-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <Sprout className="w-5 h-5 text-teal-700 shrink-0" />
+                <span className="px-2 py-0.5 rounded-full border bg-teal-700 text-white border-teal-700 text-[10px] font-extrabold shrink-0">
+                  {snapshot.lifeScore.score}/100
+                </span>
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                  My Life Score
                 </div>
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
-                    {c.title}
-                  </div>
-                  <div className="text-[10px] sm:text-[11px] font-semibold text-slate-700 truncate mt-0.5">
-                    {c.line1}
-                  </div>
-                  <div className="text-[10px] text-slate-500 truncate">{c.line2}</div>
+                <div className="text-[10px] sm:text-[11px] font-semibold text-slate-700 truncate mt-0.5">
+                  {snapshot.lifeScore.configuredCount}/6 life areas active
                 </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+                <div className="text-[10px] text-teal-800 font-bold truncate">
+                  Tap for breakdown →
+                </div>
+              </div>
+            </button>
 
-      {/* SECTION 3: MY LIFE SCORE (OUT OF 100) + TRANSPARENT CALCULATION */}
+            <button
+              type="button"
+              onClick={() => setActiveView('wheel')}
+              className="rounded-3xl border border-sky-200 bg-[#F0F9FF] hover:bg-[#E0F2FE]/80 p-3.5 sm:p-4 text-left transition hover:shadow-sm active:scale-[0.98] cursor-pointer flex flex-col justify-between gap-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <Compass className="w-5 h-5 text-sky-700 shrink-0" />
+                <span className="px-2 py-0.5 rounded-full border bg-sky-100 text-sky-900 border-sky-200 text-[10px] font-extrabold shrink-0">
+                  Avg {wheelAvg}/10
+                </span>
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                  Wheel of Life
+                </div>
+                <div className="text-[10px] sm:text-[11px] font-semibold text-slate-700 truncate mt-0.5">
+                  8 life areas • 1–10 radar
+                </div>
+                <div className="text-[10px] text-sky-800 font-bold truncate">
+                  Rate {currentMonthKey} →
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView('comparison')}
+              className="rounded-3xl border border-amber-200 bg-[#FFFBEB] hover:bg-[#FEF3C7]/80 p-3.5 sm:p-4 text-left transition hover:shadow-sm active:scale-[0.98] cursor-pointer flex flex-col justify-between gap-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <BarChart3 className="w-5 h-5 text-amber-700 shrink-0" />
+                <span className="px-2 py-0.5 rounded-full border bg-amber-100 text-amber-900 border-amber-200 text-[10px] font-extrabold shrink-0">
+                  {snapshot.nextActions.length} Actions
+                </span>
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                  Trends &amp; Next Actions
+                </div>
+                <div className="text-[10px] sm:text-[11px] font-semibold text-slate-700 truncate mt-0.5">
+                  Week • Month • Qtr • Year
+                </div>
+                <div className="text-[10px] text-amber-800 font-bold truncate">
+                  Compare &amp; fix →
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView('achievements')}
+              className="rounded-3xl border border-violet-200 bg-[#FAF5FF] hover:bg-[#F3E8FF]/80 p-3.5 sm:p-4 text-left transition hover:shadow-sm active:scale-[0.98] cursor-pointer flex flex-col justify-between gap-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <Trophy className="w-5 h-5 text-violet-700 shrink-0" />
+                <span className="px-2 py-0.5 rounded-full border bg-violet-100 text-violet-900 border-violet-200 text-[10px] font-extrabold shrink-0">
+                  {snapshot.milestones.filter((m) => m.unlocked).length}/{snapshot.milestones.length} Badges
+                </span>
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                  Milestones &amp; Wins
+                </div>
+                <div className="text-[10px] sm:text-[11px] font-semibold text-slate-700 truncate mt-0.5">
+                  {snapshot.achievements.length} achievements logged
+                </div>
+                <div className="text-[10px] text-violet-800 font-bold truncate">
+                  Open timeline →
+                </div>
+              </div>
+            </button>
+          </div>
+
+          {/* All 8 Growth Areas (A to H) */}
+          <div className="space-y-2">
+            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-500">
+              All 8 Growth Areas
+            </h3>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {growthCards.map((c) => {
+                const Icon = c.icon;
+                return (
+                  <button
+                    key={c.key}
+                    type="button"
+                    onClick={() => setActiveView(c.key)}
+                    className={`rounded-3xl border p-3.5 sm:p-4 text-left transition hover:shadow-sm active:scale-[0.98] cursor-pointer flex flex-col justify-between gap-2.5 ${c.cls}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <Icon className={`w-5 h-5 shrink-0 ${c.iconCls}`} />
+                      <span
+                        className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${c.badgeCls}`}
+                      >
+                        {c.badge}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                        {c.title}
+                      </div>
+                      <div className="text-[10px] sm:text-[11px] font-semibold text-slate-700 truncate mt-0.5">
+                        {c.line1}
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">{c.line2}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* INSIDE 1: MY LIFE SCORE */}
+      {activeView === 'life_score' && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-4 rounded-3xl bg-gradient-to-br from-[#0f766e] to-[#065f46] text-white p-5 flex items-center lg:flex-col lg:justify-center gap-4 text-left lg:text-center shadow-sm">
           <div className="relative w-28 h-28 shrink-0">
@@ -659,19 +808,17 @@ export default function PlannerMyGrowthSection({
             ))}
           </div>
 
-          {showCalcDetails && (
-            <p className="text-[11px] text-slate-600 bg-teal-50/70 border border-teal-100 rounded-xl px-3 py-2">
-              Formula: Sum(Area Score × Weight) ÷ Active Weight Sum ({snapshot.lifeScore.activeWeightSum}%).
-              Areas marked <strong>Not Set Up</strong> do not penalize your score until you start tracking them.
-            </p>
-          )}
+          <p className="text-[11px] text-slate-600 bg-teal-50/70 border border-teal-100 rounded-xl px-3 py-2">
+            Formula: Sum(Area Score × Weight) ÷ Active Weight Sum ({snapshot.lifeScore.activeWeightSum}%).
+            Areas marked <strong>Not Set Up</strong> do not penalize your score until you start tracking them.
+          </p>
         </div>
       </div>
+      )}
 
-      {/* SECTION 5 (WHEEL OF LIFE) & SECTION 7 (GROWTH COMPARISON) + SECTION 10 (NEXT ACTIONS) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* WHEEL OF LIFE RADAR */}
-        <div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 space-y-3 shadow-2xs">
+      {/* INSIDE 2: WHEEL OF LIFE */}
+      {activeView === 'wheel' && (
+        <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 space-y-3 shadow-2xs">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-1.5">
@@ -805,9 +952,11 @@ export default function PlannerMyGrowthSection({
             </div>
           </div>
         </div>
+      )}
 
-        {/* GROWTH COMPARISON + NEXT ACTIONS */}
-        <div className="lg:col-span-6 space-y-4">
+        {/* INSIDE 3: GROWTH COMPARISON + NEXT ACTIONS */}
+        {activeView === 'comparison' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* SECTION 7: GROWTH COMPARISON */}
           <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 space-y-3 shadow-2xs">
             <div className="flex items-center justify-between">
@@ -899,9 +1048,10 @@ export default function PlannerMyGrowthSection({
             )}
           </div>
         </div>
-      </div>
+        )}
 
-      {/* SECTION 8 (MILESTONE BADGES) & SECTION 6 (ACHIEVEMENTS TIMELINE) */}
+      {/* INSIDE 4: MILESTONE BADGES & ACHIEVEMENTS TIMELINE */}
+      {activeView === 'achievements' && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* MILESTONES */}
         <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 space-y-3 shadow-2xs">
@@ -1068,111 +1218,98 @@ export default function PlannerMyGrowthSection({
           )}
         </div>
       </div>
+      )}
 
-      {/* AREA DRILL-DOWN MODAL */}
-      {openAreaKey && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 max-h-[85vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-4 bg-gradient-to-r from-[#0f766e] to-[#065f46] text-white flex items-center justify-between">
-              <h3 className="text-base font-extrabold !text-white">
-                {growthCards.find((g) => g.key === openAreaKey)?.title} — Details
+      {/* INSIDE 5: DEDICATED DETAIL VIEW FOR ANY OF THE 8 GROWTH AREAS (A–H) */}
+      {isAreaSubView && (
+        <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="text-base font-black text-slate-900">
+                {growthCards.find((g) => g.key === activeView)?.title}
               </h3>
-              <button
-                type="button"
-                onClick={() => setOpenAreaKey(null)}
-                className="p-1.5 rounded-xl bg-white/20 text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <p className="text-xs text-slate-500">
+                {growthCards.find((g) => g.key === activeView)?.line1} •{' '}
+                {growthCards.find((g) => g.key === activeView)?.line2}
+              </p>
             </div>
-            <div className="p-5 overflow-y-auto space-y-3 text-xs">
-              {openAreaKey === 'habits' && (
-                <div className="space-y-2">
-                  <div className="font-extrabold text-slate-900">Individual Habit Progress</div>
-                  {snapshot.habits.individual.length === 0 ? (
-                    <p className="text-slate-500">No habits configured yet.</p>
-                  ) : (
-                    snapshot.habits.individual.map((h) => (
-                      <div key={h.id} className="p-2.5 rounded-xl border border-slate-200 space-y-1">
-                        <div className="flex justify-between font-bold">
-                          <span>{h.title}</span>
-                          <span>{h.pct}% ({h.streak}d streak)</span>
-                        </div>
-                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                          <div className="h-full bg-lime-600" style={{ width: `${h.pct}%` }} />
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-
-              {openAreaKey === 'vision' && (
-                <div className="space-y-2">
-                  <div className="font-extrabold text-slate-900">Individual Goal Completion</div>
-                  {snapshot.visionPlansGoals.individualGoals.length === 0 ? (
-                    <p className="text-slate-500">No goals created yet.</p>
-                  ) : (
-                    snapshot.visionPlansGoals.individualGoals.map((g) => (
-                      <div key={g.id} className="p-2.5 rounded-xl border border-slate-200 flex justify-between items-center">
-                        <span className="font-bold">{g.title}</span>
-                        <span className={`px-2 py-0.5 rounded-full font-extrabold ${g.done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                          {g.done ? '100% Done' : `${g.pct}%`}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-
-              {openAreaKey !== 'habits' && openAreaKey !== 'vision' && (
-                <div className="space-y-2">
-                  <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 font-semibold text-slate-700 space-y-1">
-                    <div>{growthCards.find((g) => g.key === openAreaKey)?.line1}</div>
-                    <div>{growthCards.find((g) => g.key === openAreaKey)?.line2}</div>
-                  </div>
-                  {openAreaKey === 'finance' && (
-                    <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1">
-                      <div>Assets: <strong>{currency}{snapshot.finance.assets.toLocaleString()}</strong></div>
-                      <div>Liabilities: <strong>{currency}{snapshot.finance.liabilities.toLocaleString()}</strong></div>
-                      <div>Previous Period Savings: <strong>{currency}{snapshot.finance.prevSavings.toLocaleString()}</strong></div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="px-5 py-3 border-t border-slate-200 flex justify-between items-center">
-              <button
-                type="button"
-                onClick={() => setOpenAreaKey(null)}
-                className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const target =
-                    openAreaKey === 'tasks'
-                      ? 'tasks'
-                      : openAreaKey === 'habits' || openAreaKey === 'journal'
-                      ? 'journal'
-                      : openAreaKey === 'vision'
-                      ? 'vision_plan'
-                      : openAreaKey === 'words' || openAreaKey === 'diamond'
-                      ? 'words_diamond'
-                      : openAreaKey === 'sadhana'
-                      ? 'clock'
-                      : 'accounts';
-                  setOpenAreaKey(null);
-                  onNavigateTab(target);
-                }}
-                className="px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-extrabold cursor-pointer"
-              >
-                Open Module →
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const target =
+                  activeView === 'tasks'
+                    ? 'tasks'
+                    : activeView === 'habits' || activeView === 'journal'
+                    ? 'journal'
+                    : activeView === 'vision'
+                    ? 'vision_plan'
+                    : activeView === 'words' || activeView === 'diamond'
+                    ? 'words_diamond'
+                    : activeView === 'sadhana'
+                    ? 'clock'
+                    : 'accounts';
+                onNavigateTab(target);
+              }}
+              className="px-4 py-2 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold cursor-pointer"
+            >
+              Open Full Module →
+            </button>
           </div>
+
+          {activeView === 'habits' && (
+            <div className="space-y-2.5 text-xs">
+              <div className="font-extrabold text-slate-900">Individual Habit Progress</div>
+              {snapshot.habits.individual.length === 0 ? (
+                <p className="text-slate-500">No habits configured yet.</p>
+              ) : (
+                snapshot.habits.individual.map((h) => (
+                  <div key={h.id} className="p-3 rounded-2xl border border-slate-200 space-y-1.5">
+                    <div className="flex justify-between font-bold">
+                      <span>{h.title}</span>
+                      <span>{h.pct}% ({h.streak}d streak)</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div className="h-full bg-lime-600" style={{ width: `${h.pct}%` }} />
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {activeView === 'vision' && (
+            <div className="space-y-2.5 text-xs">
+              <div className="font-extrabold text-slate-900">Individual Goal Completion</div>
+              {snapshot.visionPlansGoals.individualGoals.length === 0 ? (
+                <p className="text-slate-500">No goals created yet.</p>
+              ) : (
+                snapshot.visionPlansGoals.individualGoals.map((g) => (
+                  <div key={g.id} className="p-3 rounded-2xl border border-slate-200 flex justify-between items-center">
+                    <span className="font-bold">{g.title}</span>
+                    <span className={`px-2.5 py-0.5 rounded-full font-extrabold ${g.done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                      {g.done ? '100% Done' : `${g.pct}%`}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {activeView !== 'habits' && activeView !== 'vision' && (
+            <div className="space-y-2 text-xs">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 font-semibold text-slate-700 space-y-1">
+                <div>{growthCards.find((g) => g.key === activeView)?.line1}</div>
+                <div>{growthCards.find((g) => g.key === activeView)?.line2}</div>
+              </div>
+              {activeView === 'finance' && (
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1">
+                  <div>Assets: <strong>{currency}{snapshot.finance.assets.toLocaleString()}</strong></div>
+                  <div>Liabilities: <strong>{currency}{snapshot.finance.liabilities.toLocaleString()}</strong></div>
+                  <div>Previous Period Savings: <strong>{currency}{snapshot.finance.prevSavings.toLocaleString()}</strong></div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
