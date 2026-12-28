@@ -39,6 +39,7 @@ import {
   Target,
   Timer,
   Trash2,
+  TrendingUp,
   Trophy,
   User,
   Users,
@@ -66,6 +67,8 @@ import PlannerDailyRhythmModal, {
   type RhythmPopupKind,
 } from '@/components/planner/PlannerDailyRhythmModal';
 import PlannerPhase2Hub from '@/components/planner/PlannerPhase2Hub';
+import PlannerMyGrowthSection from '@/components/planner/PlannerMyGrowthSection';
+import { computeMyGrowthSnapshot } from '@/lib/plannerGrowthEngine';
 import type {
   PlannerAccBank,
   PlannerAccCategory,
@@ -104,6 +107,7 @@ type ActiveTab =
   | 'journal'
   | 'clock'
   | 'tasks'
+  | 'growth'
   | 'calendar'
   | 'events'
   | 'vision_plan'
@@ -1451,6 +1455,7 @@ function StandaloneLifePlannerApp() {
             [
               { key: 'today', id: 'today' as ActiveTab, label: t('nav.home'), icon: Home },
               { key: 'tasks', id: 'tasks' as ActiveTab, label: 'My Today', icon: Sunrise },
+              { key: 'growth', id: 'growth' as ActiveTab, label: 'My Growth', icon: TrendingUp },
               { key: 'journal', id: 'journal' as ActiveTab, label: t('nav.journal'), icon: NotebookPen },
               { key: 'clock', id: 'clock' as ActiveTab, label: t('nav.clock'), icon: Timer },
               { key: 'calendar', id: 'calendar' as ActiveTab, label: t('nav.calendar'), icon: CalendarDays },
@@ -1645,8 +1650,8 @@ function StandaloneLifePlannerApp() {
           </button>
         </div>
 
-        {/* Line 2: Compact Symbolic Quick Row — My Today | Vision | Clock | Journal | + Task */}
-        <div className="bg-white border-b border-slate-200 px-1.5 py-1.5 grid grid-cols-5 gap-1 items-center">
+        {/* Line 2: Compact Symbolic Quick Row — My Today | Growth | Vision | Clock | Journal | + Task */}
+        <div className="bg-white border-b border-slate-200 px-1.5 py-1.5 grid grid-cols-6 gap-1 items-center">
           <button
             type="button"
             onClick={() => {
@@ -1661,6 +1666,19 @@ function StandaloneLifePlannerApp() {
           >
             <Bell className="w-3.5 h-3.5 text-teal-600 mb-0.5" />
             <span className="truncate leading-none">My Today</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('growth')}
+            className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl border text-[9px] font-bold transition cursor-pointer ${
+              activeTab === 'growth'
+                ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
+                : 'border-slate-200 bg-white text-slate-700'
+            }`}
+          >
+            <TrendingUp className="w-3.5 h-3.5 text-emerald-700 mb-0.5" />
+            <span className="truncate leading-none">Growth</span>
           </button>
 
           <button
@@ -1729,6 +1747,8 @@ function StandaloneLifePlannerApp() {
                 ? t('hdr.clock')
                 : activeTab === 'tasks'
                 ? 'My Today'
+                : activeTab === 'growth'
+                ? 'My Growth'
                 : activeTab === 'calendar'
                 ? t('hdr.calendar')
                 : activeTab === 'events'
@@ -1947,6 +1967,16 @@ function StandaloneLifePlannerApp() {
               </div>
             );
 
+            const growthPreview = computeMyGrowthSnapshot({
+              period: 'this_month',
+              todayStr,
+              tasks,
+              items,
+              accBanks,
+              accTransactions,
+              accHoldings,
+            });
+
             const homeCards = [
               {
                 key: 'my_today',
@@ -1962,6 +1992,18 @@ function StandaloneLifePlannerApp() {
                   setTaskHubOpen(false);
                   navigateTo('tasks', { myTodaySub: 'cards' });
                 },
+              },
+              {
+                key: 'my_growth',
+                title: 'My Growth',
+                subtitle: 'Life Score, Wheel & Report',
+                webDesc: 'Life Score (0–100), Wheel of Life radar, milestones, achievements & PDF.',
+                badge: `${growthPreview.lifeScore.score}/100`,
+                icon: TrendingUp,
+                cardCls: 'bg-gradient-to-br from-[#F0FDF4] to-[#E0F2FE]/80 hover:from-[#DCFCE7] hover:to-[#BAE6FD]/70 border-[#86EFAC]',
+                iconCls: 'text-emerald-700',
+                badgeCls: 'bg-teal-100 text-teal-950 border-teal-200',
+                onClick: () => navigateTo('growth'),
               },
               {
                 key: 'clock',
@@ -2504,6 +2546,24 @@ function StandaloneLifePlannerApp() {
             );
           })()}
 
+          {/* MY GROWTH MODULE (LIFE SCORE, 8 CARDS, WHEEL OF LIFE, MILESTONES, ACHIEVEMENTS & PDF) */}
+          {activeTab === 'growth' && (
+            <PlannerMyGrowthSection
+              token={token || ''}
+              userName={user.name || user.email}
+              todayStr={todayStr}
+              tasks={tasks}
+              items={items}
+              accBanks={accBanks}
+              accTransactions={accTransactions}
+              accHoldings={accHoldings}
+              onSaveItem={handleSavePlannerItem}
+              onDeleteItem={handleDeletePlannerItem}
+              onNavigateTab={(tab, opts) => navigateTo(tab, opts)}
+              onShowToast={showToast}
+            />
+          )}
+
           {/* MONTH CALENDAR VIEW */}
           {activeTab === 'calendar' && (
             <PlannerMonthCalendar
@@ -3032,6 +3092,14 @@ function StandaloneLifePlannerApp() {
                   bg: 'bg-[#E6F4EC] border-[#A7F3D0]',
                   iconBg: 'bg-[#166235]',
                   onClick: () => navigateTo('today'),
+                },
+                {
+                  label: 'My Growth',
+                  desc: 'Life Score • Wheel • PDF',
+                  icon: TrendingUp,
+                  bg: 'bg-[#ECFDF5] border-[#6EE7B7]',
+                  iconBg: 'bg-[#047857]',
+                  onClick: () => navigateTo('growth'),
                 },
                 {
                   label: 'My Journal',

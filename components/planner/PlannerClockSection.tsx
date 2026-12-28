@@ -675,6 +675,78 @@ export default function PlannerClockSection({
 
   const medProgressPct = medMinutes > 0 ? Math.round(((medMinutes * 60 - medLeftSec) / (medMinutes * 60)) * 100) : 0;
 
+  // ── AUTO-LOG COMPLETED PRANAYAMA & MEDITATION SESSIONS FOR MY GROWTH ──
+  const loggedPranaRunRef = useRef(false);
+  const loggedMedRunRef = useRef(false);
+
+  useEffect(() => {
+    if (pranaRunning) loggedPranaRunRef.current = false;
+  }, [pranaRunning]);
+
+  useEffect(() => {
+    if (medRunning) loggedMedRunRef.current = false;
+  }, [medRunning]);
+
+  useEffect(() => {
+    if (!pranaFinished || loggedPranaRunRef.current || !onSaveItem) return;
+    loggedPranaRunRef.current = true;
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const cycleSec =
+      Math.max(1, inhaleSec) + Math.max(0, holdInSec) + Math.max(1, exhaleSec) + Math.max(0, holdOutSec);
+    const actualSec = Math.max(pranaElapsedSec, cycleSec * Math.max(1, targetRounds));
+    void onSaveItem({
+      itemType: 'sadhana_session',
+      title: `Pranayama (${pranaRatioText})`,
+      category: 'pranayama',
+      data: {
+        kind: 'pranayama',
+        durationSec: actualSec,
+        rounds: targetRounds,
+        ratioLabel: pranaRatioText,
+        date: dateStr,
+        time: timeStr,
+      },
+      silent: true,
+    });
+  }, [
+    pranaFinished,
+    onSaveItem,
+    inhaleSec,
+    holdInSec,
+    exhaleSec,
+    holdOutSec,
+    targetRounds,
+    pranaElapsedSec,
+    pranaRatioText,
+  ]);
+
+  useEffect(() => {
+    if (!medCompleted || loggedMedRunRef.current || !onSaveItem) return;
+    loggedMedRunRef.current = true;
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    void onSaveItem({
+      itemType: 'sadhana_session',
+      title: `Meditation (${medMinutes} min)`,
+      category: 'meditation',
+      data: {
+        kind: 'meditation',
+        durationSec: Math.max(60, medMinutes * 60),
+        rounds: 1,
+        date: dateStr,
+        time: timeStr,
+      },
+      silent: true,
+    });
+  }, [medCompleted, medMinutes, onSaveItem]);
+
   // ── 3. CUSTOM COUNTDOWN TIMER STATE ──
   const [timerHours, setTimerHours] = useState(0);
   const [timerMinutes, setTimerMinutes] = useState(5);

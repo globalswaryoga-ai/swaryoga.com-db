@@ -3,7 +3,19 @@ export type PlannerRepeatUnit = 'hours' | 'days' | 'weeks' | 'months';
 export type PlannerAlertMode = 'notification' | 'alarm' | 'both';
 export type PlannerRingtone = 'classic_bell' | 'morning_flute' | 'chime' | 'loud_alarm';
 export type PlannerPriority = 'low' | 'medium' | 'high';
-export type PlannerItemType = 'vision' | 'action_plan' | 'goal' | 'word' | 'diamond_person' | 'event' | 'day_plan' | 'journal' | 'clock_preset';
+export type PlannerItemType =
+  | 'vision'
+  | 'action_plan'
+  | 'goal'
+  | 'word'
+  | 'diamond_person'
+  | 'event'
+  | 'day_plan'
+  | 'journal'
+  | 'clock_preset'
+  | 'sadhana_session'
+  | 'wheel_of_life'
+  | 'achievement';
 export type PlannerJournalSection = 'thoughts' | 'ideas' | 'habits' | 'notebook';
 export type PlannerJournalIdeaStatus = 'new_idea' | 'under_consideration' | 'in_progress' | 'implemented';
 export type PlannerJournalHabitKind = 'good' | 'bad';
