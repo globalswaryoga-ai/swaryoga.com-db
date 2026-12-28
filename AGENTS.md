@@ -4,21 +4,23 @@
 - **DO NOT USE VERCEL**:
   - Never run `vercel`, `vercel --prod`, or any Vercel deployment commands.
   - Vercel is strictly disabled.
-- **USE CONTABO VPS ONLY**:
-  - **Server IP:** `169.58.238.255`
+- **DO NOT USE CONTABO (DECOMMISSIONED)**:
+  - Contabo (`169.58.238.255`) is retired and **MUST NOT BE USED**.
+- **USE HETZNER VPS ONLY**:
+  - **Server IP:** `5.222.114.213`
   - **User:** `root`
   - **Project Directory:** `/var/www/swaryoga`
   - **App Process:** `pm2 reload swaryoga` (Next.js running on port 3000)
   - **Web Proxy & SSL:** Caddy (`systemctl reload caddy`)
   - **Live Domains:** `swaryoga.com`, `www.swaryoga.com`, `crm.swaryoga.com`, `wa-bridge.swaryoga.com`
 
-### Zero-Downtime Atomic Deployment Command (Vercel-Style Blue/Green):
+### Zero-Downtime Atomic Deployment Command (Hetzner Blue/Green):
 ```bash
-# 1. Sync code to Contabo VPS
-rsync -avz --exclude 'node_modules' --exclude '.git' --exclude '.next' --exclude '.next_staging' --exclude '.next_snapshots' . root@169.58.238.255:/var/www/swaryoga/
+# 1. Sync code to Hetzner VPS
+rsync -avz --exclude 'node_modules' --exclude '.git' --exclude '.next' --exclude '.next_staging' --exclude '.next_snapshots' . root@5.222.114.213:/var/www/swaryoga/
 
 # 2. Run Atomic Zero-Downtime Build & Health Check Script
-ssh root@169.58.238.255 "/var/www/swaryoga/scripts/deploy-atomic.sh"
+ssh root@5.222.114.213 "/var/www/swaryoga/scripts/deploy-atomic.sh"
 ```
 > **How Atomic Deployment Works**:
 > 1. Next.js builds into an isolated staging folder (`.next_staging`).
@@ -40,13 +42,13 @@ ssh root@169.58.238.255 "/var/www/swaryoga/scripts/deploy-atomic.sh"
 
 ---
 
-## 3. Contabo VPS Build & Memory Rules
+## 3. Hetzner VPS Build & Memory Rules
 - **Memory Allocation for Builds**:
   - Always build with `NODE_OPTIONS="--max-old-space-size=6144"`.
-  - Next.js production builds will crash with Out Of Memory (code 134) on Contabo without this flag.
+  - Next.js production builds will crash with Out Of Memory (code 134) on the VPS without this flag.
 ```bash
-# Correct Contabo build & reload command:
-ssh root@169.58.238.255 "cd /var/www/swaryoga && NODE_OPTIONS='--max-old-space-size=6144' npm run build && pm2 reload swaryoga"
+# Correct Hetzner build & reload command:
+ssh root@5.222.114.213 "cd /var/www/swaryoga && NODE_OPTIONS='--max-old-space-size=6144' npm run build && pm2 reload swaryoga"
 ```
 
 ---

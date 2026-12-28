@@ -414,11 +414,11 @@ export async function runComprehensiveSystemHealthCheck(): Promise<SystemHealthR
   );
 
   // ==========================================
-  // 7. CONTABO VPS BACKGROUND PROCESSES
+  // 7. HETZNER VPS BACKGROUND PROCESSES
   // ==========================================
   await testItem(
     'vps_nextjs_service',
-    'Contabo VPS Web Server (swaryoga)',
+    'Hetzner VPS Web Server (swaryoga)',
     'vps_daemons',
     'Next.js 14 production service running on port 3000 behind Caddy SSL reverse proxy',
     async () => {
@@ -463,7 +463,7 @@ export async function runComprehensiveSystemHealthCheck(): Promise<SystemHealthR
     { id: 'grammar_blueprint', title: '4. Dual Grammar & Blueprint Pipeline', icon: '🧠' },
     { id: 'avatar_twin', title: '5. Mohan Sir Digital Twin & Avatar Studio', icon: '👤' },
     { id: 'podcasts', title: '6. 2-Speaker AI Podcast Studio', icon: '🎙️' },
-    { id: 'vps_daemons', title: '7. Contabo VPS Background Workers (Daemons)', icon: '🖥️' },
+    { id: 'vps_daemons', title: '7. Hetzner VPS Background Workers (Daemons)', icon: '🖥️' },
   ];
 
   const categories = categoryDefinitions.map(def => {

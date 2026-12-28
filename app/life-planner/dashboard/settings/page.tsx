@@ -447,7 +447,7 @@ export default function LifePlannerAndroidSettingsPage() {
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-800">Swar Yoga Android App</p>
-              <p className="text-xs text-slate-500 truncate mt-0.5">Version 2.1.0 • Contabo Blue/Green</p>
+              <p className="text-xs text-slate-500 truncate mt-0.5">Version 2.1.0 • Hetzner Blue/Green</p>
             </div>
           </div>
           <span className="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200 shrink-0">

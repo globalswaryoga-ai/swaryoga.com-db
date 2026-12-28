@@ -1,7 +1,7 @@
 #!/bin/bash
 # ==============================================================================
 # Swar Yoga VPS Self-Healing & Auto-Repair Watchdog
-# Monitors swaryoga.com Next.js production server on Contabo VPS
+# Monitors swaryoga.com Next.js production server on Hetzner VPS (5.222.114.213)
 # Automatically heals and restores PM2 if down, unresponsive, or CSS fails.
 # ==============================================================================
 

@@ -2,13 +2,11 @@
 set -e
 
 # ==============================================================================
-# Zero-Downtime Atomic Deployment Script for Swar Yoga (Contabo VPS)
+# DEPRECATED: Contabo is decommissioned and NO LONGER USED.
+# Active production server is Hetzner VPS (5.222.114.213) via scripts/deploy-atomic.sh.
 # ==============================================================================
-# Prevents website & Android app from ever showing raw HTML or missing CSS chunks.
-# - Preserves historical CSS and JS static assets so active users never 404
-# - Uses NODE_OPTIONS memory allocation to prevent OOM
-# - Smoothly reloads PM2
-# ==============================================================================
+echo "⛔ ERROR: Contabo deployment is decommissioned. Use Hetzner (5.222.114.213) & scripts/deploy-atomic.sh instead."
+exit 1
 
 PROJECT_DIR="/var/www/swaryoga"
 BACKUP_STATIC="/var/www/swaryoga_static_persistent"

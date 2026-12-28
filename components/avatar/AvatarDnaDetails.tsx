@@ -1039,7 +1039,7 @@ export default function AvatarDnaDetails({ token }: AvatarDnaDetailsProps) {
             <div className="rounded-2xl border border-emerald-300 bg-emerald-50/60 p-4 space-y-2">
               <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                <span>Contabo VPS Production Target</span>
+                <span>Hetzner VPS Production Target</span>
               </div>
               <p className="text-xs text-slate-600">
                 PM2 cluster reload with atomic build swap ensures zero downtime.

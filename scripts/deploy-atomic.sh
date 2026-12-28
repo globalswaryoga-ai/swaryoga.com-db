@@ -2,7 +2,7 @@
 set -e
 
 # ==============================================================================
-# SwarYoga Atomic Zero-Downtime Deployment (Vercel-like Blue/Green on Contabo VPS)
+# SwarYoga Atomic Zero-Downtime Deployment (Blue/Green on Hetzner VPS 5.222.114.213)
 # ==============================================================================
 
 PROJECT_DIR="/var/www/swaryoga"

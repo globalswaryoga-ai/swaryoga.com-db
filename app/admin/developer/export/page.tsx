@@ -91,7 +91,7 @@ export default function DeveloperExportPage() {
         </Link>
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="text-xs font-mono text-emerald-400 font-bold">Contabo VPS Live</span>
+          <span className="text-xs font-mono text-emerald-400 font-bold">Hetzner VPS Live</span>
         </div>
       </div>
 
@@ -265,18 +265,18 @@ http://localhost:3000/admin/crm
             </div>
           </div>
 
-          {/* Deploying from laptop back to Contabo */}
+          {/* Deploying from laptop back to Hetzner */}
           <div className="pt-2 border-t border-slate-800 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                 <Server size={14} className="text-purple-400" />
-                <span>Deploying Changes From Your Laptop to Live Contabo VPS:</span>
+                <span>Deploying Changes From Your Laptop to Live Hetzner VPS:</span>
               </span>
               <button
                 type="button"
                 onClick={() =>
                   handleCopy(
-                    `rsync -avz --exclude 'node_modules' --exclude '.git' --exclude '.next*' . root@169.58.238.255:/var/www/swaryoga/\nssh root@169.58.238.255 "/var/www/swaryoga/scripts/deploy-atomic.sh"`,
+                    `rsync -avz --exclude 'node_modules' --exclude '.git' --exclude '.next*' . root@5.222.114.213:/var/www/swaryoga/\nssh root@5.222.114.213 "/var/www/swaryoga/scripts/deploy-atomic.sh"`,
                     'deploy'
                   )
                 }
@@ -287,8 +287,8 @@ http://localhost:3000/admin/crm
               </button>
             </div>
             <pre className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-purple-300 overflow-x-auto leading-relaxed">
-rsync -avz --exclude &apos;node_modules&apos; --exclude &apos;.git&apos; --exclude &apos;.next*&apos; . root@169.58.238.255:/var/www/swaryoga/
-ssh root@169.58.238.255 &quot;/var/www/swaryoga/scripts/deploy-atomic.sh&quot;
+rsync -avz --exclude &apos;node_modules&apos; --exclude &apos;.git&apos; --exclude &apos;.next*&apos; . root@5.222.114.213:/var/www/swaryoga/
+ssh root@5.222.114.213 &quot;/var/www/swaryoga/scripts/deploy-atomic.sh&quot;
             </pre>
           </div>
 

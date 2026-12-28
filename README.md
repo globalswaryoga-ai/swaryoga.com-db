@@ -12,7 +12,7 @@ Full-stack Next.js 14 application for **Swar Yoga** — combining a public-facin
 | Database & Storage | **Bunny Database (Edge SQL) & Bunny Storage ONLY** (MongoDB completely decommissioned) |
 | WhatsApp | Meta Cloud API + Baileys QR Bridge |
 | Payments | PayU (India) + Cashfree |
-| Hosting | **Contabo VPS** (Server IP: 169.58.238.255, PM2 + Caddy reverse proxy) |
+| Hosting | **Hetzner VPS** (Server IP: `5.222.114.213`, PM2 + Caddy reverse proxy; Contabo decommissioned) |
 
 ## Project Structure
 
