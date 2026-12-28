@@ -30,6 +30,7 @@ import {
 import { compressPlannerImage } from '@/lib/plannerImageCompress';
 import {
   computeVisionRollups,
+  formatShortDateLabel,
   formatShortRangeLabel,
 } from '@/lib/plannerHorizonSync';
 import VisionA4PreviewModal from './VisionA4PreviewModal';
@@ -507,6 +508,7 @@ export default function VisionBoardAndActionPlan({
   // ── MILESTONE CRUD STATE INSIDE AN ACTION PLAN ──
   const [expandedPlanIds, setExpandedPlanIds] = useState<Record<string, boolean>>({});
   const [expandedMilestoneIds, setExpandedMilestoneIds] = useState<Record<string, boolean>>({});
+  const [expandedGoalKeys, setExpandedGoalKeys] = useState<Record<string, boolean>>({});
   const [addingMilestonePlanId, setAddingMilestonePlanId] = useState<string | null>(null);
   const [editingMilestoneId, setEditingMilestoneId] = useState<string | null>(null);
   const [msTitle, setMsTitle] = useState('');
@@ -3169,90 +3171,137 @@ export default function VisionBoardAndActionPlan({
           )}
 
           {goalFilter !== null && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {visibleGoals.map((entry) => {
+          <div className="space-y-2.5">
+            {visibleGoals.map((entry, idx) => {
               const goalDone = entry.done;
+              const gTheme = MILESTONE_PASTEL_THEMES[idx % MILESTONE_PASTEL_THEMES.length];
+              const isGoalExpanded = Boolean(expandedGoalKeys[entry.key]);
+              const toggleGoalExpand = () =>
+                setExpandedGoalKeys((prev) => ({ ...prev, [entry.key]: !prev[entry.key] }));
+
               return (
               <div
                 key={entry.key}
-                className={`bg-white rounded-2xl border p-4 shadow-xs flex items-start justify-between gap-3 ${
-                  goalDone ? 'border-emerald-200 bg-emerald-50/25' : 'border-slate-200'
+                className={`rounded-2xl border shadow-2xs transition ${
+                  goalDone ? 'border-emerald-300 bg-emerald-50/70' : gTheme.card
                 }`}
               >
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleGoalEntry(entry)}
-                    title={goalDone ? 'Mark pending' : 'Mark completed'}
-                    style={{
-                      width: '24px',
-                      height: '24px',
-                      minWidth: '24px',
-                      minHeight: '24px',
-                      padding: 0,
-                      borderRadius: '6px',
-                      border: goalDone ? '2px solid #16a34a' : '2px solid #4ade80',
-                      backgroundColor: goalDone ? '#bbf7d0' : '#f0fdf4',
-                      color: goalDone ? '#15803d' : 'rgba(22, 163, 74, 0.42)',
-                    }}
-                    className="mt-0.5 flex items-center justify-center shrink-0 cursor-pointer transition shadow-xs"
-                  >
-                    <Check className="w-4 h-4 stroke-[3]" />
-                  </button>
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-100 text-amber-900">
-                        {entry.sourceMilestone ? `🎯 Milestone Goal` : 'Goal'}
-                      </span>
-                      {entry.category && (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold">
-                          {entry.category}
-                        </span>
-                      )}
-                      {entry.targetDate && (
-                        <span className="text-[11px] text-slate-500">
-                          📅 {entry.startDate ? `${entry.startDate} → ` : ''}{entry.targetDate}
-                        </span>
-                      )}
-                    </div>
-                    <h4
-                      className={`text-sm sm:text-base font-bold break-words ${
-                        goalDone ? 'line-through text-slate-400' : 'text-slate-900'
+                {/* Clean Main Line: Green Checkbox | Goal Headline | Short Date + Green Eye Button */}
+                <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleGoalEntry(entry)}
+                      title={goalDone ? 'Mark pending' : 'Mark completed'}
+                      aria-label={goalDone ? 'Mark pending' : 'Mark completed'}
+                      className={`!p-0 w-5 h-5 rounded-md !border-2 !border-solid flex items-center justify-center shrink-0 transition cursor-pointer ${
+                        goalDone
+                          ? '!bg-emerald-600 !border-emerald-600 text-white'
+                          : '!bg-white !border-emerald-600 hover:!bg-emerald-50 text-emerald-600/35 hover:text-emerald-700'
                       }`}
                     >
-                      {entry.title}
-                    </h4>
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={toggleGoalExpand}
+                      className="!p-0 !bg-transparent !border-0 min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      <span
+                        className={`block text-xs sm:text-sm font-extrabold break-words ${
+                          goalDone ? 'line-through text-slate-400' : 'text-slate-900'
+                        }`}
+                      >
+                        {entry.title}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                    {entry.targetDate && (
+                      <button
+                        type="button"
+                        onClick={toggleGoalExpand}
+                        className="inline-flex items-center gap-1 !px-2 sm:!px-2.5 !py-1 !rounded-lg !bg-white/95 hover:!bg-white !border !border-solid !border-slate-200/80 shadow-2xs text-slate-700 text-[10px] sm:text-[11px] font-bold shrink-0 cursor-pointer"
+                      >
+                        <Calendar className="w-3 h-3 text-teal-700 shrink-0" />
+                        <span className="sm:hidden">
+                          {entry.startDate
+                            ? formatShortRangeLabel(entry.startDate, entry.targetDate)
+                            : formatShortDateLabel(entry.targetDate)}
+                        </span>
+                        <span className="hidden sm:inline">
+                          {entry.startDate ? `${entry.startDate} → ` : ''}
+                          {entry.targetDate}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={toggleGoalExpand}
+                      title={isGoalExpanded ? 'Minimise goal' : 'Open goal details'}
+                      aria-label={isGoalExpanded ? 'Minimise goal' : 'Open goal details'}
+                      className={`!p-1.5 !rounded-lg !border !border-solid flex items-center justify-center shrink-0 transition cursor-pointer shadow-2xs ${
+                        isGoalExpanded
+                          ? '!bg-emerald-700 !border-emerald-700 text-white'
+                          : '!bg-emerald-600 !border-emerald-600 text-white hover:!bg-emerald-700'
+                      }`}
+                    >
+                      {isGoalExpanded ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Expanded Goal Inside Details (Opens & Minimises on Eye / Headline Click) */}
+                {isGoalExpanded && (
+                  <div className="px-3.5 sm:px-4 pb-3.5 pt-2.5 border-t border-slate-200/70 bg-white/75 space-y-2 rounded-b-2xl">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${gTheme.chip}`}>
+                          {entry.sourceMilestone ? '🎯 Milestone Goal' : 'Goal'}
+                        </span>
+                        {entry.category && (
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-semibold">
+                            {entry.category}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditGoalEntry(entry)}
+                          className="!p-1.5 !rounded-xl text-slate-500 hover:text-teal-700 hover:!bg-white transition cursor-pointer"
+                          title="Edit Goal"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteGoalEntry(entry)}
+                          className="!p-1.5 !rounded-xl text-slate-400 hover:text-rose-600 hover:!bg-rose-50 transition cursor-pointer"
+                          title="Delete Goal"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
                     {entry.notes && (
                       <p className="text-xs text-slate-600 leading-relaxed break-words">
                         {entry.notes}
                       </p>
                     )}
                   </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => openEditGoalEntry(entry)}
-                    className="p-2 rounded-xl text-slate-500 hover:text-teal-700 hover:bg-slate-50 transition cursor-pointer"
-                    title="Edit Goal"
-                  >
-                    <Edit3 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteGoalEntry(entry)}
-                    className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                    title="Delete Goal"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                )}
               </div>
               );
             })}
 
             {visibleGoals.length === 0 && (
-              <div className="md:col-span-2 bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center text-xs font-semibold text-slate-500">
+              <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center text-xs font-semibold text-slate-500">
                 No goals in this view yet. Tap <strong>+ Add Goal</strong> above to add one!
               </div>
             )}
