@@ -13,6 +13,7 @@ import {
   Clock,
   Edit3,
   Eye,
+  EyeOff,
   Flag,
   ImagePlus,
   Loader2,
@@ -475,6 +476,7 @@ export default function VisionBoardAndActionPlan({
 
   // ── MILESTONE CRUD STATE INSIDE AN ACTION PLAN ──
   const [expandedPlanIds, setExpandedPlanIds] = useState<Record<string, boolean>>({});
+  const [expandedMilestoneIds, setExpandedMilestoneIds] = useState<Record<string, boolean>>({});
   const [addingMilestonePlanId, setAddingMilestonePlanId] = useState<string | null>(null);
   const [editingMilestoneId, setEditingMilestoneId] = useState<string | null>(null);
   const [msTitle, setMsTitle] = useState('');
@@ -1799,7 +1801,7 @@ export default function VisionBoardAndActionPlan({
 
           {/* ALL MILESTONES DRILL-DOWN LIST */}
           {actionPlanSection === 'milestones' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="space-y-2.5">
               {allMilestonesFlat.map(({ plan, ms, idx }) => {
                 const subItems = ms.items || [];
                 const doneSub = subItems.filter(isSubItemDone).length;
@@ -1810,88 +1812,140 @@ export default function VisionBoardAndActionPlan({
                     ? 100
                     : 0;
                 const msDone = Boolean(ms.done);
+                const msKey = `flat:${plan.id}:${ms.id}`;
+                const isMsExpanded = Boolean(expandedMilestoneIds[msKey]);
+                const toggleFlatMs = () =>
+                  setExpandedMilestoneIds((prev) => ({ ...prev, [msKey]: !prev[msKey] }));
+
                 return (
                   <div
                     key={`${plan.id}:${ms.id}`}
-                    className={`bg-white rounded-3xl border p-4 space-y-3 shadow-2xs ${
-                      msDone ? 'border-emerald-300 bg-emerald-50/25' : 'border-slate-200'
+                    className={`bg-white rounded-2xl border shadow-2xs transition ${
+                      msDone ? 'border-emerald-300 bg-emerald-50/25' : 'border-slate-200 hover:border-teal-300'
                     }`}
                   >
-                    {ms.imageUrl && (
-                      <div className="aspect-video w-full rounded-2xl overflow-hidden bg-slate-900 border border-slate-200">
-                        <img src={ms.imageUrl} alt={ms.title} className="w-full h-full object-cover" />
-                      </div>
-                    )}
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-start gap-2.5 min-w-0">
+                    {/* Clean Main Line: Green Checkbox | Milestone Headline | Date + Green Eye Button */}
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         <button
                           type="button"
                           onClick={() => handleToggleMilestone(plan, ms.id)}
-                          style={{
-                            width: '24px',
-                            height: '24px',
-                            minWidth: '24px',
-                            minHeight: '24px',
-                            padding: 0,
-                            borderRadius: '6px',
-                            border: msDone ? '2px solid #16a34a' : '2px solid #4ade80',
-                            backgroundColor: msDone ? '#bbf7d0' : '#f0fdf4',
-                            color: msDone ? '#15803d' : 'rgba(22, 163, 74, 0.42)',
-                          }}
-                          className="mt-0.5 flex items-center justify-center shrink-0 cursor-pointer"
+                          className={`!p-0 w-5 h-5 rounded-md !border-2 !border-solid flex items-center justify-center shrink-0 transition cursor-pointer ${
+                            msDone
+                              ? '!bg-emerald-600 !border-emerald-600 text-white'
+                              : '!bg-emerald-50 !border-emerald-600 hover:!bg-emerald-100 text-emerald-600/35 hover:text-emerald-700'
+                          }`}
                           title={msDone ? 'Mark milestone pending' : 'Mark milestone completed'}
+                          aria-label={msDone ? 'Mark milestone pending' : 'Mark milestone completed'}
                         >
-                          <Check className="w-4 h-4 stroke-[3]" />
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
                         </button>
-                        <div className="min-w-0">
-                          <span className="inline-block px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold mb-1">
-                            Milestone {idx + 1} • {plan.title}
-                          </span>
-                          <h4
-                            className={`text-sm font-extrabold break-words ${
+
+                        <button
+                          type="button"
+                          onClick={toggleFlatMs}
+                          className="!p-0 !bg-transparent !border-0 min-w-0 flex-1 text-left cursor-pointer"
+                        >
+                          <span
+                            className={`block text-xs sm:text-sm font-extrabold break-words ${
                               msDone ? 'line-through text-slate-400' : 'text-slate-900'
                             }`}
                           >
-                            {ms.title}
-                          </h4>
-                          {(ms.startDate || ms.endDate) && (
-                            <p className="text-[11px] text-slate-500 mt-0.5">
-                              📅 {ms.startDate || '...'} → {ms.endDate || '...'}
-                            </p>
-                          )}
+                            Milestone {idx + 1}: {ms.title}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {(ms.startDate || ms.endDate) && (
+                          <button
+                            type="button"
+                            onClick={toggleFlatMs}
+                            className="inline-flex items-center gap-1 !px-2.5 !py-1 !rounded-lg !bg-slate-100 hover:!bg-slate-200/70 text-slate-700 text-[11px] font-bold shrink-0 cursor-pointer"
+                          >
+                            <Calendar className="w-3 h-3 text-teal-700" />
+                            <span>
+                              {ms.startDate || '...'} → {ms.endDate || '...'}
+                            </span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={toggleFlatMs}
+                          title={isMsExpanded ? 'Minimise milestone' : 'Open milestone details'}
+                          aria-label={isMsExpanded ? 'Minimise milestone' : 'Open milestone details'}
+                          className={`!p-1.5 !rounded-lg !border !border-solid flex items-center justify-center shrink-0 transition cursor-pointer shadow-2xs ${
+                            isMsExpanded
+                              ? '!bg-emerald-700 !border-emerald-700 text-white'
+                              : '!bg-emerald-600 !border-emerald-600 text-white hover:!bg-emerald-700'
+                          }`}
+                        >
+                          {isMsExpanded ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Expanded Milestone Details (Opens & Minimises on Eye Click) */}
+                    {isMsExpanded && (
+                      <div className="px-3.5 sm:px-4 pb-4 pt-2.5 border-t border-slate-100 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-bold">
+                              Plan: {plan.title}
+                            </span>
+                            {ms.time && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                                <Clock className="w-3 h-3 text-teal-700" />
+                                {ms.time}
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActionPlanSection('plans');
+                              setExpandedPlanIds((prev) => ({ ...prev, [plan.id]: true }));
+                              setExpandedMilestoneIds((prev) => ({
+                                ...prev,
+                                [`${plan.id}:${ms.id}`]: true,
+                              }));
+                            }}
+                            className="!px-2.5 !py-1 !rounded-xl !bg-slate-100 hover:!bg-teal-50 text-teal-800 text-[11px] font-bold shrink-0 cursor-pointer"
+                          >
+                            Open in Plan →
+                          </button>
+                        </div>
+
+                        {ms.notes && <p className="text-xs text-slate-600">{ms.notes}</p>}
+
+                        {ms.imageUrl && (
+                          <div className="aspect-video w-full rounded-2xl overflow-hidden bg-slate-900 border border-slate-200">
+                            <img src={ms.imageUrl} alt={ms.title} className="w-full h-full object-cover" />
+                          </div>
+                        )}
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                            <span>
+                              {subItems.length > 0 ? `${doneSub}/${subItems.length} steps` : msDone ? 'Completed' : 'In progress'}
+                            </span>
+                            <span className="text-emerald-700">{msPct}%</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-500 transition-all"
+                              style={{ width: `${msPct}%` }}
+                            />
+                          </div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActionPlanSection('plans');
-                          setExpandedPlanIds((prev) => ({ ...prev, [plan.id]: true }));
-                        }}
-                        className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-teal-50 text-teal-800 text-[11px] font-bold shrink-0 cursor-pointer"
-                      >
-                        Open →
-                      </button>
-                    </div>
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
-                        <span>
-                          {subItems.length > 0 ? `${doneSub}/${subItems.length} steps` : msDone ? 'Completed' : 'In progress'}
-                        </span>
-                        <span className="text-emerald-700">{msPct}%</span>
-                      </div>
-                      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-500 transition-all"
-                          style={{ width: `${msPct}%` }}
-                        />
-                      </div>
-                    </div>
+                    )}
                   </div>
                 );
               })}
 
               {allMilestonesFlat.length === 0 && (
-                <div className="md:col-span-2 bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center text-xs font-semibold text-slate-500">
+                <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center text-xs font-semibold text-slate-500">
                   No milestones created yet. Open an Action Plan or tap <strong>+ New Plan</strong> to add milestones!
                 </div>
               )}
@@ -2220,122 +2274,163 @@ export default function VisionBoardAndActionPlan({
                           </button>
                         </div>
                       ) : (
-                        <div className="space-y-4">
+                        <div className="space-y-2.5">
                           {milestones.map((ms, idx) => {
                             const subItems = ms.items || [];
                             const msDoneCount = subItems.filter(isSubItemDone).length;
                             const composerKey = `${plan.id}:${ms.id}`;
                             const isComposing = activeSubComposerKey === composerKey;
+                            const isMsExpanded = Boolean(expandedMilestoneIds[composerKey]) || isComposing;
+                            const toggleMsExpand = () =>
+                              setExpandedMilestoneIds((prev) => ({
+                                ...prev,
+                                [composerKey]: !isMsExpanded,
+                              }));
 
                             const msDone = Boolean(ms.done);
                             return (
                               <div
                                 key={ms.id}
-                                className={`rounded-2xl border p-3.5 sm:p-4 space-y-3 transition ${
-                                  msDone ? 'border-emerald-300 bg-emerald-50/35' : 'border-slate-200 bg-slate-50/50'
+                                className={`rounded-2xl border transition ${
+                                  msDone ? 'border-emerald-300 bg-emerald-50/35' : 'border-slate-200 bg-white hover:border-teal-300'
                                 }`}
                               >
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                  <div className="flex items-start gap-2.5 min-w-0">
+                                {/* Clean Main Line: Green Checkbox | Milestone Headline | Date + Green Eye Button */}
+                                <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                                  <div className="flex items-center gap-3 min-w-0 flex-1">
                                     <button
                                       type="button"
                                       onClick={() => handleToggleMilestone(plan, ms.id)}
                                       title={msDone ? 'Mark milestone pending' : 'Mark milestone completed'}
-                                      style={{
-                                        width: '24px',
-                                        height: '24px',
-                                        minWidth: '24px',
-                                        minHeight: '24px',
-                                        padding: 0,
-                                        borderRadius: '6px',
-                                        border: msDone ? '2px solid #16a34a' : '2px solid #4ade80',
-                                        backgroundColor: msDone ? '#bbf7d0' : '#f0fdf4',
-                                        color: msDone ? '#15803d' : 'rgba(22, 163, 74, 0.42)',
-                                      }}
-                                      className="mt-0.5 flex items-center justify-center shrink-0 cursor-pointer transition shadow-xs"
+                                      aria-label={msDone ? 'Mark milestone pending' : 'Mark milestone completed'}
+                                      className={`!p-0 w-5 h-5 rounded-md !border-2 !border-solid flex items-center justify-center shrink-0 transition cursor-pointer ${
+                                        msDone
+                                          ? '!bg-emerald-600 !border-emerald-600 text-white'
+                                          : '!bg-emerald-50 !border-emerald-600 hover:!bg-emerald-100 text-emerald-600/35 hover:text-emerald-700'
+                                      }`}
                                     >
-                                      <Check className="w-4 h-4 stroke-[3]" />
+                                      <Check className="w-3.5 h-3.5 stroke-[3]" />
                                     </button>
-                                    <div className="space-y-1 min-w-0">
-                                      <div className="flex flex-wrap items-center gap-1.5">
-                                        <span className="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-extrabold uppercase">
-                                          Milestone {idx + 1}
-                                        </span>
-                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-600">
-                                          <Calendar className="w-3 h-3 text-teal-700" />
-                                          {ms.startDate} → {ms.endDate}
-                                        </span>
-                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-600">
-                                          <Clock className="w-3 h-3 text-teal-700" />
-                                          {ms.time}
-                                        </span>
-                                        <span className="text-[11px] font-bold text-teal-700">
-                                          ({msDoneCount}/{subItems.length} done)
-                                        </span>
-                                      </div>
-                                      <h4
-                                        className={`text-sm sm:text-base font-extrabold ${
+
+                                    <button
+                                      type="button"
+                                      onClick={toggleMsExpand}
+                                      className="!p-0 !bg-transparent !border-0 min-w-0 flex-1 text-left cursor-pointer"
+                                    >
+                                      <span
+                                        className={`block text-xs sm:text-sm font-extrabold break-words ${
                                           msDone ? 'line-through text-slate-400' : 'text-slate-900'
                                         }`}
                                       >
-                                        {ms.title}
-                                      </h4>
-                                      {ms.notes && (
-                                        <p className="text-xs text-slate-600">{ms.notes}</p>
-                                      )}
-                                    </div>
+                                        Milestone {idx + 1}: {ms.title}
+                                      </span>
+                                    </button>
                                   </div>
 
-                                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {(ms.startDate || ms.endDate) && (
+                                      <button
+                                        type="button"
+                                        onClick={toggleMsExpand}
+                                        className="inline-flex items-center gap-1 !px-2.5 !py-1 !rounded-lg !bg-slate-100 hover:!bg-slate-200/70 text-slate-700 text-[11px] font-bold shrink-0 cursor-pointer"
+                                      >
+                                        <Calendar className="w-3 h-3 text-teal-700" />
+                                        <span>
+                                          {ms.startDate || '...'} → {ms.endDate || '...'}
+                                        </span>
+                                      </button>
+                                    )}
+
                                     <button
                                       type="button"
-                                      onClick={() => openSubComposer(plan.id, ms, 'goal')}
-                                      className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-bold cursor-pointer"
+                                      onClick={toggleMsExpand}
+                                      title={isMsExpanded ? 'Minimise milestone' : 'Open milestone details'}
+                                      aria-label={isMsExpanded ? 'Minimise milestone' : 'Open milestone details'}
+                                      className={`!p-1.5 !rounded-lg !border !border-solid flex items-center justify-center shrink-0 transition cursor-pointer shadow-2xs ${
+                                        isMsExpanded
+                                          ? '!bg-emerald-700 !border-emerald-700 text-white'
+                                          : '!bg-emerald-600 !border-emerald-600 text-white hover:!bg-emerald-700'
+                                      }`}
                                     >
-                                      + Goal
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => openSubComposer(plan.id, ms, 'task')}
-                                      className="px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 text-[11px] font-bold cursor-pointer"
-                                    >
-                                      + Task
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => openSubComposer(plan.id, ms, 'reminder')}
-                                      className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-900 text-[11px] font-bold cursor-pointer"
-                                    >
-                                      + Reminder
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => openEditMilestone(plan.id, ms)}
-                                      className="p-1.5 rounded-xl text-slate-500 hover:text-teal-700 hover:bg-white cursor-pointer"
-                                      title="Edit Milestone"
-                                    >
-                                      <Edit3 className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeleteMilestone(plan, ms.id)}
-                                      className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-white cursor-pointer"
-                                      title="Delete Milestone"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
+                                      {isMsExpanded ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                                     </button>
                                   </div>
                                 </div>
 
-                                {ms.imageUrl && (
-                                  <div className="aspect-video w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-900 flex items-center justify-center">
-                                    <img
-                                      src={ms.imageUrl}
-                                      alt={ms.title}
-                                      className="w-full h-full object-contain"
-                                    />
-                                  </div>
-                                )}
+                                {/* Expanded Milestone Inside Panel (Goals, Tasks, Reminders, Notes, Edit, Delete) */}
+                                {isMsExpanded && (
+                                  <div className="px-3.5 sm:px-4 pb-3.5 pt-2.5 border-t border-slate-100 bg-slate-50/40 space-y-3 rounded-b-2xl">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                      <div className="space-y-1 min-w-0">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <span className="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-extrabold uppercase">
+                                            Milestone {idx + 1}
+                                          </span>
+                                          {ms.time && (
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-600">
+                                              <Clock className="w-3 h-3 text-teal-700" />
+                                              {ms.time}
+                                            </span>
+                                          )}
+                                          <span className="text-[11px] font-bold text-teal-700">
+                                            ({msDoneCount}/{subItems.length} done)
+                                          </span>
+                                        </div>
+                                        {ms.notes && (
+                                          <p className="text-xs text-slate-600">{ms.notes}</p>
+                                        )}
+                                      </div>
+
+                                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => openSubComposer(plan.id, ms, 'goal')}
+                                          className="!px-2.5 !py-1.5 !rounded-xl !bg-amber-50 hover:!bg-amber-100 !border !border-solid !border-amber-200 text-amber-900 text-[11px] font-bold cursor-pointer"
+                                        >
+                                          + Goal
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => openSubComposer(plan.id, ms, 'task')}
+                                          className="!px-2.5 !py-1.5 !rounded-xl !bg-teal-50 hover:!bg-teal-100 !border !border-solid !border-teal-200 text-teal-900 text-[11px] font-bold cursor-pointer"
+                                        >
+                                          + Task
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => openSubComposer(plan.id, ms, 'reminder')}
+                                          className="!px-2.5 !py-1.5 !rounded-xl !bg-rose-50 hover:!bg-rose-100 !border !border-solid !border-rose-200 text-rose-900 text-[11px] font-bold cursor-pointer"
+                                        >
+                                          + Reminder
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditMilestone(plan.id, ms)}
+                                          className="!p-1.5 !rounded-xl text-slate-500 hover:text-teal-700 hover:!bg-white cursor-pointer"
+                                          title="Edit Milestone"
+                                        >
+                                          <Edit3 className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteMilestone(plan, ms.id)}
+                                          className="!p-1.5 !rounded-xl text-slate-400 hover:text-rose-600 hover:!bg-white cursor-pointer"
+                                          title="Delete Milestone"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    {ms.imageUrl && (
+                                      <div className="aspect-video w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-900 flex items-center justify-center">
+                                        <img
+                                          src={ms.imageUrl}
+                                          alt={ms.title}
+                                          className="w-full h-full object-contain"
+                                        />
+                                      </div>
+                                    )}
 
                                 {/* Inline Sub-Item Composer (Goal / Task / Reminder) */}
                                 {isComposing && (
@@ -2584,6 +2679,8 @@ export default function VisionBoardAndActionPlan({
                                         </div>
                                       );
                                     })}
+                                  </div>
+                                )}
                                   </div>
                                 )}
                               </div>
