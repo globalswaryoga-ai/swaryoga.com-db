@@ -9,6 +9,8 @@ import {
   CheckSquare,
   Clock,
   Edit3,
+  Eye,
+  EyeOff,
   Gem,
   ImagePlus,
   Loader2,
@@ -913,19 +915,17 @@ export default function PowerWordsAndDiamondPeople({
                       : 'border-slate-200 hover:border-teal-300'
                   }`}
                 >
-                  {/* Clean Main Line: Checkbox | Word Headline | Due Date */}
-                  <div className="px-3.5 py-3 flex items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  {/* Clean Main Line: Green Checkbox | Word Headline | Due Date + Eye Button */}
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <button
                         type="button"
                         onClick={() => handleSetWordStatus(item, isDone ? 'pending' : 'done')}
                         aria-label={isDone ? 'Mark Pending' : 'Mark Done'}
-                        className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition cursor-pointer ${
+                        className={`!p-0 w-5 h-5 rounded-md !border-2 !border-solid flex items-center justify-center shrink-0 transition cursor-pointer ${
                           isDone
-                            ? 'bg-emerald-600 border-emerald-600 text-white'
-                            : isOverdue
-                            ? 'bg-white border-rose-400 hover:bg-rose-50 text-transparent'
-                            : 'bg-white border-slate-300 hover:border-teal-600 text-transparent'
+                            ? '!bg-emerald-600 !border-emerald-600 text-white'
+                            : '!bg-emerald-50 !border-emerald-600 hover:!bg-emerald-100 text-emerald-600/35 hover:text-emerald-700'
                         }`}
                       >
                         <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -936,7 +936,7 @@ export default function PowerWordsAndDiamondPeople({
                         onClick={() =>
                           setExpandedWordIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
                         }
-                        className="min-w-0 flex-1 text-left cursor-pointer"
+                        className="!p-0 !bg-transparent !border-0 min-w-0 flex-1 text-left cursor-pointer"
                       >
                         <span
                           className={`block text-xs sm:text-sm font-extrabold break-words ${
@@ -948,22 +948,40 @@ export default function PowerWordsAndDiamondPeople({
                       </button>
                     </div>
 
-                    {dueDate && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {dueDate && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedWordIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                          }
+                          className={`inline-flex items-center gap-1 !px-2.5 !py-1 !rounded-lg text-[11px] font-bold shrink-0 cursor-pointer ${
+                            isOverdue
+                              ? '!bg-rose-100 text-rose-800'
+                              : '!bg-slate-100 text-slate-700 hover:!bg-slate-200/70'
+                          }`}
+                        >
+                          <Calendar className={`w-3 h-3 ${isOverdue ? 'text-rose-700' : 'text-teal-700'}`} />
+                          <span>{dueDate}</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         onClick={() =>
                           setExpandedWordIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
                         }
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer ${
-                          isOverdue
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
+                        title={isExpanded ? 'Hide full details' : 'Open full details'}
+                        aria-label={isExpanded ? 'Hide full details' : 'Open full details'}
+                        className={`!p-1.5 !rounded-lg !border !border-solid flex items-center justify-center shrink-0 transition cursor-pointer shadow-2xs ${
+                          isExpanded
+                            ? '!bg-emerald-700 !border-emerald-700 text-white'
+                            : '!bg-emerald-600 !border-emerald-600 text-white hover:!bg-emerald-700'
                         }`}
                       >
-                        <Calendar className={`w-3 h-3 ${isOverdue ? 'text-rose-700' : 'text-teal-700'}`} />
-                        <span>{dueDate}</span>
+                        {isExpanded ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
-                    )}
+                    </div>
                   </div>
 
                   {/* Expanded Full Details (Opens only when headline / date is clicked) */}
@@ -1058,16 +1076,16 @@ export default function PowerWordsAndDiamondPeople({
                               <button
                                 type="button"
                                 onClick={() => handleToggleWordSubtask(item, sub.id)}
-                                className="flex items-center gap-2 text-left min-w-0 flex-1 cursor-pointer"
+                                className="!p-0 !bg-transparent !border-0 flex items-center gap-2 text-left min-w-0 flex-1 cursor-pointer"
                               >
                                 <span
-                                  className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                                  className={`w-4 h-4 rounded border-2 border-solid flex items-center justify-center shrink-0 ${
                                     sub.done
                                       ? 'bg-emerald-600 border-emerald-600 text-white'
-                                      : 'bg-white border-slate-300'
+                                      : 'bg-emerald-50 border-emerald-600 text-emerald-600/30'
                                   }`}
                                 >
-                                  {sub.done && <Check className="w-3 h-3 stroke-[3]" />}
+                                  <Check className="w-3 h-3 stroke-[3]" />
                                 </span>
                                 <span
                                   className={`text-xs break-words ${
