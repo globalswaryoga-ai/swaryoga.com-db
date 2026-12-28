@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlarmClock,
   ArrowRight,
@@ -100,6 +100,35 @@ export default function PlannerPhase2Hub({
   onNavigateTab,
   childrenDayBlocks,
 }: Props) {
+  const [focusedWeekDate, setFocusedWeekDate] = useState<string>(selectedDate);
+
+  useEffect(() => {
+    setFocusedWeekDate(selectedDate);
+  }, [selectedDate]);
+
+  const toggleHabitOnDate = async (hb: PlannerItem, isoDate: string) => {
+    const prevMap =
+      hb.data?.habitCompletedDates && typeof hb.data.habitCompletedDates === 'object'
+        ? { ...(hb.data.habitCompletedDates as Record<string, boolean>) }
+        : {};
+    if (prevMap[isoDate]) {
+      delete prevMap[isoDate];
+    } else {
+      prevMap[isoDate] = true;
+    }
+    await onSaveItem({
+      id: hb.id,
+      itemType: 'journal',
+      title: hb.title,
+      category: hb.category,
+      data: {
+        ...(hb.data || {}),
+        habitCompletedDates: prevMap,
+      },
+      silent: true,
+    });
+  };
+
   const habits = useMemo(
     () => items.filter((it) => it.itemType === 'journal' && it.data?.section === 'habits'),
     [items]
@@ -183,28 +212,7 @@ export default function PlannerPhase2Hub({
     return m;
   }, [categories]);
 
-  const toggleHabitDate = async (hb: PlannerItem) => {
-    const prevMap =
-      hb.data?.habitCompletedDates && typeof hb.data.habitCompletedDates === 'object'
-        ? { ...(hb.data.habitCompletedDates as Record<string, boolean>) }
-        : {};
-    if (prevMap[selectedDate]) {
-      delete prevMap[selectedDate];
-    } else {
-      prevMap[selectedDate] = true;
-    }
-    await onSaveItem({
-      id: hb.id,
-      itemType: 'journal',
-      title: hb.title,
-      category: hb.category,
-      data: {
-        ...(hb.data || {}),
-        habitCompletedDates: prevMap,
-      },
-      silent: true,
-    });
-  };
+  const toggleHabitDate = (hb: PlannerItem) => toggleHabitOnDate(hb, selectedDate);
 
   const toggleGoalDone = async (goal: PlannerItem) => {
     const nextDone = !(goal.data?.done || goal.data?.completed);
@@ -493,6 +501,39 @@ export default function PlannerPhase2Hub({
     });
 
     const weekEndStr = addDaysYmd(selectedDate, 6);
+    const activeDayIso = weekDays.some((d) => d.iso === focusedWeekDate)
+      ? focusedWeekDate
+      : selectedDate;
+    const focusedDt = parseYmd(activeDayIso);
+    const focusedDateLabel = focusedDt
+      ? focusedDt.toLocaleDateString('en-IN', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        })
+      : activeDayIso;
+
+    const focusedTasks = tasks
+      .filter((t) => t.dueDate === activeDayIso)
+      .sort((a, b) => a.dueTime.localeCompare(b.dueTime));
+    const focusedEvents = items.filter(
+      (it) => it.itemType === 'event' && String(it.data?.startDate || '').slice(0, 10) === activeDayIso
+    );
+    const focusedBills = upcomingBills.filter((b) => b.dueDate === activeDayIso);
+    const focusedDayPlans = items
+      .filter(
+        (it) =>
+          it.itemType === 'day_plan' &&
+          (Boolean(it.data?.daily) || String(it.data?.date || '').slice(0, 10) === activeDayIso)
+      )
+      .sort((a, b) =>
+        String(a.data?.startTime || '').localeCompare(String(b.data?.startTime || ''))
+      );
+    const focusedHabitsDone = habits.filter((h) =>
+      Boolean(h.data?.habitCompletedDates?.[activeDayIso])
+    ).length;
+
     const weekTasks = tasks
       .filter((t) => t.dueDate >= selectedDate && t.dueDate <= weekEndStr)
       .sort((a, b) =>
@@ -518,7 +559,9 @@ export default function PlannerPhase2Hub({
               <h3 className="text-xs sm:text-sm font-extrabold text-slate-900">
                 This Week ({selectedDate} → {weekEndStr})
               </h3>
-              <p className="text-[11px] text-slate-600">{horizon.week.detail}</p>
+              <p className="text-[11px] text-slate-600">
+                {horizon.week.detail} • Tap any date to view details
+              </p>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-900 border border-sky-200 text-xs font-black shrink-0">
               {horizon.week.pct}% Week
@@ -527,26 +570,247 @@ export default function PlannerPhase2Hub({
 
           <div className="grid grid-cols-7 gap-1.5">
             {weekDays.map((d) => {
+              const isSelected = d.iso === activeDayIso;
               const isToday = d.iso === todayStr;
+              const hasExtra = d.billCount + d.eventCount > 0;
               return (
-                <div
+                <button
                   key={d.iso}
-                  className={`rounded-2xl border p-2 text-center flex flex-col items-center gap-0.5 ${
-                    isToday
-                      ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                      : 'bg-white text-slate-800 border-sky-200'
+                  type="button"
+                  onClick={() => setFocusedWeekDate(d.iso)}
+                  className={`rounded-2xl border p-2 text-center flex flex-col items-center gap-0.5 transition cursor-pointer ${
+                    isSelected
+                      ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                      : isToday
+                      ? 'bg-teal-50 text-teal-900 border-teal-400 hover:bg-teal-100/80'
+                      : 'bg-white text-slate-800 border-sky-200 hover:border-sky-400 hover:bg-sky-50/70'
                   }`}
                 >
-                  <span className={`text-[9px] font-extrabold ${isToday ? 'text-amber-200' : 'text-slate-500'}`}>
+                  <span
+                    className={`text-[9px] font-extrabold ${
+                      isSelected ? 'text-amber-200' : isToday ? 'text-teal-700' : 'text-slate-500'
+                    }`}
+                  >
                     {d.dayShort}
                   </span>
                   <span className="text-xs sm:text-sm font-black">{d.dayNum}</span>
-                  <span className={`text-[9px] font-bold ${isToday ? 'text-teal-100' : 'text-slate-500'}`}>
-                    {d.taskTotal}t • {d.habitDone}h
+                  <span
+                    className={`text-[9px] font-bold flex items-center gap-0.5 ${
+                      isSelected ? 'text-teal-100' : 'text-slate-500'
+                    }`}
+                  >
+                    <span>
+                      {d.taskTotal}t • {d.habitDone}h
+                    </span>
+                    {hasExtra && (
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full inline-block ${
+                          isSelected ? 'bg-amber-300' : 'bg-orange-500'
+                        }`}
+                        title={`${d.eventCount} events, ${d.billCount} bills`}
+                      />
+                    )}
                   </span>
-                </div>
+                </button>
               );
             })}
+          </div>
+        </div>
+
+        {/* Selected Date Full Details Panel */}
+        <div className="rounded-3xl border border-teal-200 bg-white p-4 space-y-3 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-8 h-8 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0">
+                <CalendarDays className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-1.5 flex-wrap">
+                  <span>{focusedDateLabel}</span>
+                  {activeDayIso === todayStr && (
+                    <span className="px-2 py-0.5 rounded-full bg-teal-100 text-teal-900 text-[10px] font-extrabold">
+                      Today
+                    </span>
+                  )}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {focusedTasks.length} tasks • {focusedDayPlans.length} 24h plan • {focusedHabitsDone}/{habits.length} habits • {focusedEvents.length + focusedBills.length} events &amp; bills
+                </p>
+              </div>
+            </div>
+            {onOpenNewTask && (
+              <button
+                type="button"
+                onClick={() => onOpenNewTask(activeDayIso, 'both')}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-extrabold cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Task for {activeDayIso.slice(8, 10)}
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {/* Tasks + Day Plan for Selected Date */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-teal-800 flex items-center gap-1.5">
+                <AlarmClock className="w-3.5 h-3.5" />
+                <span>Tasks &amp; 24h Plan ({focusedTasks.length + focusedDayPlans.length})</span>
+              </div>
+              {focusedTasks.length === 0 && focusedDayPlans.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-500">
+                  No tasks or day-plan blocks scheduled for {focusedDateLabel}.
+                </div>
+              ) : (
+                <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                  {focusedTasks.map((tk) => {
+                    const done = tk.status === 'completed';
+                    return (
+                      <button
+                        key={tk.id}
+                        type="button"
+                        onClick={() => onTaskAction?.(tk, done ? 'reopen' : 'complete')}
+                        className={`w-full rounded-2xl border px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer ${
+                          done
+                            ? 'bg-emerald-50 border-emerald-200 text-slate-500'
+                            : 'bg-[#F0FDFA]/70 border-teal-200 text-slate-900 hover:bg-[#CCFBF1]/40'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                              done
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'bg-white border-teal-600 text-transparent'
+                            }`}
+                          >
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className={`text-xs font-extrabold truncate ${done ? 'line-through' : ''}`}>
+                              {tk.title}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              Task • {tk.dueTime || 'All day'} {tk.categoryId && catNameMap.get(tk.categoryId) ? `• ${catNameMap.get(tk.categoryId)}` : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 shrink-0">
+                          {done ? 'Done' : 'Pending'}
+                        </span>
+                      </button>
+                    );
+                  })}
+
+                  {focusedDayPlans.map((dp) => {
+                    const done = dp.data?.daily
+                      ? Boolean(dp.data?.completedDates?.[activeDayIso])
+                      : dp.data?.status === 'done' || Boolean(dp.data?.done);
+                    return (
+                      <div
+                        key={dp.id}
+                        className={`rounded-2xl border px-3 py-2 flex items-center justify-between gap-2 ${
+                          done ? 'bg-emerald-50 border-emerald-200 text-slate-500' : 'bg-sky-50/70 border-sky-200 text-slate-900'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className={`text-xs font-extrabold truncate ${done ? 'line-through' : ''}`}>
+                            {dp.title}
+                          </div>
+                          <div className="text-[10px] text-sky-800 flex items-center gap-1">
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span>
+                              Day Plan • {dp.data?.startTime || '--:--'} - {dp.data?.endTime || '--:--'}
+                              {dp.data?.daily ? ' • Daily' : ''}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-sky-200 text-sky-800 shrink-0">
+                          {done ? 'Done' : 'Planned'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Events, Bills & Habits for Selected Date */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-orange-800 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Events, Bills &amp; Habits</span>
+              </div>
+
+              {focusedEvents.length === 0 && focusedBills.length === 0 && habits.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-500">
+                  No events, due bills, or habits for {focusedDateLabel}.
+                </div>
+              ) : (
+                <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                  {focusedEvents.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="rounded-2xl border border-indigo-200 bg-indigo-50/60 px-3 py-2 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900 truncate">{ev.title}</div>
+                        <div className="text-[10px] text-indigo-700">
+                          Event • {ev.data?.startTime || 'All day'} {ev.data?.venue ? `• ${ev.data.venue}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
+                  {focusedBills.map((b) => (
+                    <div
+                      key={b.key}
+                      className="rounded-2xl border border-orange-200 bg-orange-50/70 px-3 py-2 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900 truncate">{b.title}</div>
+                        <div className="text-[10px] text-orange-800">
+                          Due Bill • {b.repeatLabel}
+                        </div>
+                      </div>
+                      <span className="text-xs font-black text-rose-700 shrink-0">
+                        ₹{b.amount.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                  ))}
+
+                  {habits.length > 0 && (
+                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-2.5 space-y-1.5">
+                      <div className="text-[10px] font-extrabold text-emerald-900 flex items-center justify-between">
+                        <span>Habits on {focusedDateLabel}</span>
+                        <span>
+                          {focusedHabitsDone}/{habits.length} done
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {habits.map((hb) => {
+                          const checked = Boolean(hb.data?.habitCompletedDates?.[activeDayIso]);
+                          return (
+                            <button
+                              key={hb.id}
+                              type="button"
+                              onClick={() => toggleHabitOnDate(hb, activeDayIso)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer ${
+                                checked
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-white text-slate-700 border-emerald-200 hover:bg-emerald-100/60'
+                              }`}
+                            >
+                              <Check className={`w-3 h-3 ${checked ? 'opacity-100' : 'opacity-30'}`} />
+                              <span className="truncate max-w-[160px]">{hb.title}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
