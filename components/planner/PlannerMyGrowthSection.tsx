@@ -523,6 +523,46 @@ export default function PlannerMyGrowthSection({
         )}
       </div>
 
+      {/* SECTION 4 (#1 HEADER-SIDE): 8 CLICKABLE GROWTH AREA CARDS (A to H) */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+            All 8 Growth Areas (Tap Any Card for Details)
+          </h3>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {growthCards.map((c) => {
+            const Icon = c.icon;
+            return (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => setOpenAreaKey(c.key)}
+                className={`rounded-3xl border p-3.5 sm:p-4 text-left transition hover:shadow-sm active:scale-[0.98] cursor-pointer flex flex-col justify-between gap-2.5 ${c.cls}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <Icon className={`w-5 h-5 shrink-0 ${c.iconCls}`} />
+                  <span
+                    className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${c.badgeCls}`}
+                  >
+                    {c.badge}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                    {c.title}
+                  </div>
+                  <div className="text-[10px] sm:text-[11px] font-semibold text-slate-700 truncate mt-0.5">
+                    {c.line1}
+                  </div>
+                  <div className="text-[10px] text-slate-500 truncate">{c.line2}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* SECTION 3: MY LIFE SCORE (OUT OF 100) + TRANSPARENT CALCULATION */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-4 rounded-3xl bg-gradient-to-br from-[#0f766e] to-[#065f46] text-white p-5 flex items-center lg:flex-col lg:justify-center gap-4 text-left lg:text-center shadow-sm">
@@ -625,46 +665,6 @@ export default function PlannerMyGrowthSection({
               Areas marked <strong>Not Set Up</strong> do not penalize your score until you start tracking them.
             </p>
           )}
-        </div>
-      </div>
-
-      {/* SECTION 4: 8 CLICKABLE GROWTH AREA CARDS (A to H) */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-            All 8 Growth Areas (Tap Any Card for Details)
-          </h3>
-        </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {growthCards.map((c) => {
-            const Icon = c.icon;
-            return (
-              <button
-                key={c.key}
-                type="button"
-                onClick={() => setOpenAreaKey(c.key)}
-                className={`rounded-3xl border p-3.5 sm:p-4 text-left transition hover:shadow-sm active:scale-[0.98] cursor-pointer flex flex-col justify-between gap-2.5 ${c.cls}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <Icon className={`w-5 h-5 shrink-0 ${c.iconCls}`} />
-                  <span
-                    className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${c.badgeCls}`}
-                  >
-                    {c.badge}
-                  </span>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
-                    {c.title}
-                  </div>
-                  <div className="text-[10px] sm:text-[11px] font-semibold text-slate-700 truncate mt-0.5">
-                    {c.line1}
-                  </div>
-                  <div className="text-[10px] text-slate-500 truncate">{c.line2}</div>
-                </div>
-              </button>
-            );
-          })}
         </div>
       </div>
 
