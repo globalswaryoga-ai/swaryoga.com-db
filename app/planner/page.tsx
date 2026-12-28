@@ -1302,27 +1302,37 @@ function StandaloneLifePlannerApp() {
     );
   }
 
+  const TASK_PASTEL_THEMES = [
+    'bg-[#F0FDFA] hover:bg-[#CCFBF1]/45 border-[#99F6E4]',
+    'bg-[#F0F9FF] hover:bg-[#E0F2FE]/60 border-[#BAE6FD]',
+    'bg-[#FFFBEB] hover:bg-[#FEF3C7]/60 border-[#FDE68A]',
+    'bg-[#FAF5FF] hover:bg-[#F3E8FF]/60 border-[#E9D5FF]',
+    'bg-[#FFF1F2] hover:bg-[#FFE4E6]/50 border-[#FECDD3]',
+    'bg-[#EEF2FF] hover:bg-[#E0E7FF]/55 border-[#C7D2FE]',
+  ];
+
   // ── MAIN STANDALONE LIFE PLANNER WORKSPACE ──
-  const renderTaskCard = (t: PlannerTask) => {
+  const renderTaskCard = (t: PlannerTask, idx = 0) => {
     const cat = categoryMap.get(t.categoryId);
     const isDone = t.status === 'completed';
     const isOverdue = t.status === 'pending' && t.dueDate < todayStr;
     const isExpanded = Boolean(expandedTaskIds[t.id]);
+    const pastelCls = TASK_PASTEL_THEMES[idx % TASK_PASTEL_THEMES.length];
     const toggleExpand = () =>
       setExpandedTaskIds((prev) => ({ ...prev, [t.id]: !prev[t.id] }));
 
     return (
       <div
         key={t.id}
-        className={`bg-white rounded-2xl border shadow-xs transition ${
+        className={`rounded-2xl border shadow-2xs transition ${
           isDone
-            ? 'border-emerald-200 bg-emerald-50/25 opacity-85'
+            ? 'border-emerald-300 bg-emerald-50/70 opacity-85'
             : isOverdue
-            ? 'border-rose-300 bg-rose-50/30'
-            : 'border-slate-200 hover:border-teal-300'
+            ? 'border-rose-300 bg-[#FFF1F2]/90 hover:bg-[#FFE4E6]/60'
+            : pastelCls
         }`}
       >
-        {/* Clean Main Line: Green Checkbox | Task Headline | Due Date + Green Eye Button */}
+        {/* Clean Main Line: Green Checkbox | Task Headline | Short Due Date + Green Eye Button */}
         <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
@@ -1331,7 +1341,7 @@ function StandaloneLifePlannerApp() {
               className={`!p-0 w-5 h-5 rounded-md !border-2 !border-solid flex items-center justify-center shrink-0 transition cursor-pointer ${
                 isDone
                   ? '!bg-emerald-600 !border-emerald-600 text-white'
-                  : '!bg-emerald-50 !border-emerald-600 hover:!bg-emerald-100 text-emerald-600/35 hover:text-emerald-700'
+                  : '!bg-white !border-emerald-600 hover:!bg-emerald-50 text-emerald-600/35 hover:text-emerald-700'
               }`}
               aria-label={isDone ? 'Mark task incomplete' : 'Mark task complete'}
               title={isDone ? 'Reopen' : 'Mark Done'}
@@ -1359,10 +1369,10 @@ function StandaloneLifePlannerApp() {
               <button
                 type="button"
                 onClick={toggleExpand}
-                className={`inline-flex items-center gap-1 !px-2 sm:!px-2.5 !py-1 !rounded-lg text-[10px] sm:text-[11px] font-bold shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1 !px-2 sm:!px-2.5 !py-1 !rounded-lg !border !border-solid shadow-2xs text-[10px] sm:text-[11px] font-bold shrink-0 cursor-pointer ${
                   isOverdue
-                    ? '!bg-rose-100 text-rose-800'
-                    : '!bg-slate-100 text-slate-700 hover:!bg-slate-200/70'
+                    ? '!bg-rose-100 !border-rose-200 text-rose-800'
+                    : '!bg-white/95 hover:!bg-white !border-slate-200/80 text-slate-700'
                 }`}
               >
                 <CalendarDays className={`w-3 h-3 shrink-0 ${isOverdue ? 'text-rose-700' : 'text-teal-700'}`} />
@@ -2603,7 +2613,7 @@ function StandaloneLifePlannerApp() {
                             No alerts or tasks match these filters.
                           </div>
                         ) : (
-                          filteredTasks.map(renderTaskCard)
+                          filteredTasks.map((tk, idx) => renderTaskCard(tk, idx))
                         )}
                       </div>
                     </>
