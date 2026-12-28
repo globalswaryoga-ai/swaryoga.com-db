@@ -1650,7 +1650,7 @@ function StandaloneLifePlannerApp() {
           </button>
         </div>
 
-        {/* Line 2: Compact Symbolic Quick Row — My Today | Growth | Vision | Clock | Journal | + Task */}
+        {/* Line 2: Compact Symbolic Quick Row — My Today | Journal | Vision | Clock | Growth | + Task */}
         <div className="bg-white border-b border-slate-200 px-1.5 py-1.5 grid grid-cols-6 gap-1 items-center">
           <button
             type="button"
@@ -1670,15 +1670,15 @@ function StandaloneLifePlannerApp() {
 
           <button
             type="button"
-            onClick={() => navigateTo('growth')}
+            onClick={() => navigateTo('journal')}
             className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl border text-[9px] font-bold transition cursor-pointer ${
-              activeTab === 'growth'
-                ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
+              activeTab === 'journal'
+                ? 'border-violet-500 bg-violet-50 text-violet-900'
                 : 'border-slate-200 bg-white text-slate-700'
             }`}
           >
-            <TrendingUp className="w-3.5 h-3.5 text-emerald-700 mb-0.5" />
-            <span className="truncate leading-none">Growth</span>
+            <NotebookPen className="w-3.5 h-3.5 text-violet-700 mb-0.5" />
+            <span className="truncate leading-none">{t('mob.journal')}</span>
           </button>
 
           <button
@@ -1709,15 +1709,15 @@ function StandaloneLifePlannerApp() {
 
           <button
             type="button"
-            onClick={() => navigateTo('journal')}
+            onClick={() => navigateTo('growth')}
             className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl border text-[9px] font-bold transition cursor-pointer ${
-              activeTab === 'journal'
-                ? 'border-violet-500 bg-violet-50 text-violet-900'
+              activeTab === 'growth'
+                ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
                 : 'border-slate-200 bg-white text-slate-700'
             }`}
           >
-            <NotebookPen className="w-3.5 h-3.5 text-violet-700 mb-0.5" />
-            <span className="truncate leading-none">{t('mob.journal')}</span>
+            <TrendingUp className="w-3.5 h-3.5 text-emerald-700 mb-0.5" />
+            <span className="truncate leading-none">Growth</span>
           </button>
 
           <button
