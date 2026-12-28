@@ -1096,7 +1096,12 @@ function StandaloneLifePlannerApp() {
   if (booting) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 gap-3 text-teal-800">
-        <Loader2 className="w-8 h-8 animate-spin" />
+        <img
+          src="/icon.png"
+          alt="Swar Yoga Life Planner"
+          className="w-16 h-16 rounded-full bg-white p-1 object-contain shadow-md"
+        />
+        <Loader2 className="w-6 h-6 animate-spin" />
         <p className="text-sm font-semibold">Loading Life Planner...</p>
       </div>
     );
@@ -1112,10 +1117,22 @@ function StandaloneLifePlannerApp() {
               <AlarmClock className="w-3.5 h-3.5" />
               <span>Free For All • Mobile, Tab &amp; Laptop</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight !text-white">
-              Life Planner
-            </h1>
-            <p className="text-xs sm:text-sm !text-teal-50/90 mt-1">
+            <div className="flex items-center gap-3">
+              <img
+                src="/icon.png"
+                alt="Swar Yoga Life Planner"
+                className="w-12 h-12 rounded-full bg-white p-0.5 object-contain shrink-0 shadow-md"
+              />
+              <div>
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight !text-white leading-tight">
+                  Life Planner
+                </h1>
+                <p className="text-[11px] font-semibold text-amber-200">
+                  Swar Yoga • From Breath To Soul
+                </p>
+              </div>
+            </div>
+            <p className="text-xs sm:text-sm !text-teal-50/90 mt-2">
               Tasks, Custom Categories, Auto-Ringing Alarms, WhatsApp Reminders, Vision, Action Plan, Goals, Words &amp; Diamond People.
             </p>
           </div>
@@ -1485,10 +1502,12 @@ function StandaloneLifePlannerApp() {
       >
         <div className="px-5 py-5 border-b border-slate-800 flex items-center justify-between">
           <div>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-teal-500 flex items-center justify-center text-slate-950 font-black">
-                LP
-              </div>
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/icon.png"
+                alt="Swar Yoga Life Planner"
+                className="w-9 h-9 rounded-full bg-white p-0.5 object-contain shrink-0 shadow-xs"
+              />
               <span className="text-lg font-extrabold tracking-tight text-white">Life Planner</span>
             </div>
             <p className="text-[11px] !text-slate-400 mt-1 truncate">{user.email}</p>
@@ -1692,8 +1711,8 @@ function StandaloneLifePlannerApp() {
               </div>
             </div>
             <img
-              src="/logo-square.png"
-              alt="Life Planner"
+              src="/icon.png"
+              alt="Swar Yoga Life Planner"
               className="w-8 h-8 rounded-full bg-white p-0.5 object-contain shrink-0 shadow-xs"
             />
           </button>
@@ -3112,8 +3131,8 @@ function StandaloneLifePlannerApp() {
           >
             <div className="flex items-center gap-2.5">
               <img
-                src="/logo-square.png"
-                alt="Life Planner"
+                src="/icon.png"
+                alt="Swar Yoga Life Planner"
                 className="w-8 h-8 rounded-full bg-white p-0.5 object-contain"
               />
               <div>
