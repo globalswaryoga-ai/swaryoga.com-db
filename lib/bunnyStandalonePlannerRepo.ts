@@ -99,12 +99,10 @@ const DEFAULT_STARTER_CATEGORIES: Array<{
   icon: string;
   defaultRingtone: PlannerRingtone;
 }> = [
-  { name: 'Work & Office', color: '#2563eb', icon: '💼', defaultRingtone: 'classic_bell' },
-  { name: 'Health & Sadhana', color: '#059669', icon: '🧘', defaultRingtone: 'morning_flute' },
-  { name: 'Bills & Finance', color: '#d97706', icon: '💰', defaultRingtone: 'loud_alarm' },
-  { name: 'Family & Home', color: '#db2777', icon: '🏡', defaultRingtone: 'chime' },
-  { name: 'Personal Goals', color: '#7c3aed', icon: '🎯', defaultRingtone: 'classic_bell' },
-  { name: 'Urgent', color: '#dc2626', icon: '🚨', defaultRingtone: 'loud_alarm' },
+  { name: 'Health', color: '#059669', icon: '🧘', defaultRingtone: 'morning_flute' },
+  { name: 'Wealth', color: '#d97706', icon: '💰', defaultRingtone: 'loud_alarm' },
+  { name: 'Family', color: '#db2777', icon: '🏡', defaultRingtone: 'chime' },
+  { name: 'Office Work', color: '#2563eb', icon: '💼', defaultRingtone: 'classic_bell' },
 ];
 
 const SECTION_STARTER_CATEGORIES: Record<
@@ -114,9 +112,9 @@ const SECTION_STARTER_CATEGORIES: Record<
   task: DEFAULT_STARTER_CATEGORIES,
   vision: [
     { name: 'Health', color: '#059669', icon: '🧘', defaultRingtone: 'morning_flute' },
-    { name: 'Work & Office', color: '#2563eb', icon: '💼', defaultRingtone: 'classic_bell' },
-    { name: 'Bills & Finance', color: '#d97706', icon: '💰', defaultRingtone: 'classic_bell' },
-    { name: 'Family & Home', color: '#db2777', icon: '🏡', defaultRingtone: 'chime' },
+    { name: 'Wealth', color: '#d97706', icon: '💰', defaultRingtone: 'classic_bell' },
+    { name: 'Family', color: '#db2777', icon: '🏡', defaultRingtone: 'chime' },
+    { name: 'Office Work', color: '#2563eb', icon: '💼', defaultRingtone: 'classic_bell' },
     { name: 'Personal Goals', color: '#7c3aed', icon: '🎯', defaultRingtone: 'classic_bell' },
     { name: 'Spiritual & Sadhana', color: '#0f766e', icon: '🕉️', defaultRingtone: 'morning_flute' },
   ],
