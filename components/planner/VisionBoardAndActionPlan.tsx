@@ -2154,57 +2154,70 @@ export default function VisionBoardAndActionPlan({
                   key={plan.id}
                   className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden"
                 >
-                  {/* Action Plan Header */}
-                  <div className="p-4 sm:p-5 bg-gradient-to-r from-slate-50 to-teal-50/40 border-b border-slate-200 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
+                  {/* Compact Hero Action Plan Header (Vision Name Prominent & Space-Saving) */}
+                  <div className="p-3 sm:p-4 bg-gradient-to-r from-[#ECFDF5] via-[#F0FDFA] to-[#F0F9FF] border-b border-teal-200/80 space-y-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         {linkedVision?.data?.imageUrl && (
                           <img
                             src={linkedVision.data.imageUrl}
                             alt={linkedVision.title}
-                            className="w-12 h-12 rounded-2xl object-cover border border-slate-200 shrink-0"
+                            className="w-11 h-11 rounded-2xl object-cover border-2 border-white shadow-xs shrink-0"
                           />
                         )}
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {linkedVision ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[11px] font-bold">
-                                <Target className="w-3 h-3" />
-                                {linkedVision.category ? `${linkedVision.category}: ` : ''}
-                                {linkedVision.title}
-                              </span>
-                            ) : (
-                              <span className="px-2.5 py-0.5 rounded-full bg-cyan-100 text-cyan-900 text-[11px] font-bold">
-                                Action Plan
+                        <div className="min-w-0 space-y-0.5 flex-1">
+                          {linkedVision ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {linkedVision.category && (
+                                <span className="px-2 py-0.5 rounded-full bg-teal-700 text-white text-[10px] font-extrabold uppercase tracking-wide shrink-0 shadow-2xs">
+                                  {linkedVision.category}
+                                </span>
+                              )}
+                              <h3 className="text-sm sm:text-lg font-black text-teal-950 tracking-tight leading-snug break-words">
+                                🎯 {linkedVision.title}
+                              </h3>
+                            </div>
+                          ) : (
+                            <h3 className="text-sm sm:text-lg font-black text-teal-950 tracking-tight leading-snug break-words">
+                              📋 {plan.title}
+                            </h3>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-bold text-slate-600">
+                            {linkedVision && (
+                              <span className="text-slate-800 font-extrabold truncate">
+                                📋 {plan.title}
                               </span>
                             )}
                             {(plan.data?.startDate || plan.data?.endDate) && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold">
-                                <Calendar className="w-3 h-3 text-teal-700" />
-                                {plan.data?.startDate || '...'} → {plan.data?.endDate || '...'}
+                              <span className="inline-flex items-center gap-1 text-teal-800">
+                                <Calendar className="w-3 h-3 shrink-0" />
+                                <span className="sm:hidden">
+                                  {formatShortRangeLabel(plan.data?.startDate, plan.data?.endDate)}
+                                </span>
+                                <span className="hidden sm:inline">
+                                  {plan.data?.startDate || '...'} → {plan.data?.endDate || '...'}
+                                </span>
                               </span>
                             )}
                             {plan.data?.preferredTime && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold">
-                                <Clock className="w-3 h-3 text-teal-700" />
+                              <span className="inline-flex items-center gap-1 text-slate-600">
+                                <Clock className="w-3 h-3 text-teal-700 shrink-0" />
                                 {plan.data.preferredTime}
                               </span>
                             )}
                           </div>
-                          <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-                            {plan.title}
-                          </h3>
                           {plan.data?.notes && (
-                            <p className="text-xs text-slate-600">{plan.data.notes}</p>
+                            <p className="text-[11px] text-slate-600 truncate">{plan.data.notes}</p>
                           )}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => setPreviewTarget({ planId: plan.id })}
-                          className="p-1.5 rounded-xl text-teal-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer"
+                          className="!p-1.5 !rounded-xl !bg-emerald-600 hover:!bg-emerald-700 text-white !border !border-solid !border-emerald-600 cursor-pointer shadow-2xs"
                           title="Preview A4 Blueprint"
                         >
                           <Eye className="w-4 h-4" />
@@ -2223,7 +2236,7 @@ export default function VisionBoardAndActionPlan({
                             setMsEndDate(plan.data?.endDate || addDaysStr(30));
                             setMsTime(plan.data?.preferredTime || '07:00');
                           }}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer"
+                          className="inline-flex items-center gap-1 !px-2.5 !py-1.5 !rounded-xl !bg-teal-700 hover:!bg-teal-800 text-white text-xs font-extrabold cursor-pointer shadow-2xs"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Add Milestone</span>
@@ -2231,7 +2244,7 @@ export default function VisionBoardAndActionPlan({
                         <button
                           type="button"
                           onClick={() => startEditPlan(plan)}
-                          className="p-2 rounded-xl text-slate-500 hover:text-teal-700 hover:bg-white cursor-pointer"
+                          className="!p-1.5 !rounded-xl text-slate-500 hover:text-teal-700 hover:!bg-white cursor-pointer"
                           title="Edit Plan"
                         >
                           <Edit3 className="w-4 h-4" />
@@ -2239,7 +2252,7 @@ export default function VisionBoardAndActionPlan({
                         <button
                           type="button"
                           onClick={() => onDeleteItem(plan.id)}
-                          className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          className="!p-1.5 !rounded-xl text-slate-400 hover:text-rose-600 hover:!bg-rose-50 cursor-pointer"
                           title="Delete Plan"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -2249,7 +2262,7 @@ export default function VisionBoardAndActionPlan({
                           onClick={() =>
                             setExpandedPlanIds((prev) => ({ ...prev, [plan.id]: !isExpanded }))
                           }
-                          className="p-2 rounded-xl text-slate-500 hover:bg-white cursor-pointer"
+                          className="!p-1.5 !rounded-xl text-slate-500 hover:!bg-white cursor-pointer"
                           title={isExpanded ? 'Collapse' : 'Expand'}
                         >
                           {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -2257,22 +2270,20 @@ export default function VisionBoardAndActionPlan({
                       </div>
                     </div>
 
-                    {/* Overall Plan Progress */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
-                        <span>
-                          {milestones.length} Milestone{milestones.length === 1 ? '' : 's'}
-                        </span>
-                        <span className="text-teal-700">
-                          {prog.total > 0 ? `${prog.completed}/${prog.total} done (${prog.pct}%)` : 'No items yet'}
-                        </span>
-                      </div>
-                      <div className="h-2 rounded-full bg-white border border-slate-200 overflow-hidden">
+                    {/* Compact Overall Plan Progress */}
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-[11px] font-extrabold text-slate-700 shrink-0">
+                        {milestones.length} Milestone{milestones.length === 1 ? '' : 's'}
+                      </span>
+                      <div className="flex-1 h-1.5 rounded-full bg-white border border-teal-200/80 overflow-hidden">
                         <div
                           className="h-full rounded-full bg-gradient-to-r from-teal-600 to-emerald-500 transition-all"
                           style={{ width: `${prog.pct}%` }}
                         />
                       </div>
+                      <span className="text-[11px] font-extrabold text-teal-800 shrink-0">
+                        {prog.total > 0 ? `${prog.completed}/${prog.total} (${prog.pct}%)` : '0%'}
+                      </span>
                     </div>
                   </div>
 
