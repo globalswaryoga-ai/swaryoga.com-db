@@ -36,7 +36,8 @@ class SwarYogaWebViewClient(
     private val allowedDomains = listOf(
         "swaryoga.com",
         "www.swaryoga.com",
-        "crm.swaryoga.com"
+        "crm.swaryoga.com",
+        "planner.swaryoga.com"
     )
 
     override fun shouldOverrideUrlLoading(

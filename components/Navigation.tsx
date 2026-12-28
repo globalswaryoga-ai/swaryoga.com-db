@@ -210,7 +210,7 @@ export default function Navigation() {
     { name: 'Workshops', href: '/workshops' },
     { name: 'E-Learning', href: '/e-learning' },
     { name: 'Resort', href: '/resort' },
-    { name: 'Life Planner', href: '/life-planner' },
+    { name: 'Life Planner', href: 'https://planner.swaryoga.com' },
     { name: 'Rutucharya', href: '/life-planner/ritucharya' },
     { name: 'Swar Yoga Calender', href: '/calendar' },
     { name: 'Zoom Join', href: '#zoom-join', isZoom: true },
@@ -524,17 +524,17 @@ export default function Navigation() {
 
                   {/* 6. L-Plan (Calendar Icon) */}
                   <Link
-                    href="/life-planner"
+                    href="https://planner.swaryoga.com"
                     className={`relative w-full aspect-square max-w-[62px] flex flex-col items-center justify-center p-1 rounded-2xl bg-white border border-gray-200/90 hover:border-emerald-400 hover:bg-emerald-50/50 shadow-xs active:scale-95 transition-all group ${
-                      pathname?.startsWith('/life-planner') ? 'border-2 border-emerald-600 ring-2 ring-emerald-500/20' : ''
+                      pathname?.startsWith('/life-planner') || pathname?.startsWith('/planner') ? 'border-2 border-emerald-600 ring-2 ring-emerald-500/20' : ''
                     }`}
                     title="Life Planner"
                   >
                     <Calendar className={`w-5 h-5 group-hover:scale-110 transition-transform flex-shrink-0 ${
-                      pathname?.startsWith('/life-planner') ? 'text-emerald-700' : 'text-emerald-600'
+                      pathname?.startsWith('/life-planner') || pathname?.startsWith('/planner') ? 'text-emerald-700' : 'text-emerald-600'
                     }`} />
                     <span className={`text-[10px] sm:text-[11px] font-medium mt-1 tracking-tight leading-none truncate ${
-                      pathname?.startsWith('/life-planner') ? 'text-emerald-700 font-bold' : 'text-gray-700 group-hover:text-emerald-900'
+                      pathname?.startsWith('/life-planner') || pathname?.startsWith('/planner') ? 'text-emerald-700 font-bold' : 'text-gray-700 group-hover:text-emerald-900'
                     }`}>
                       L-Plan
                     </span>
@@ -920,7 +920,7 @@ export default function Navigation() {
                 },
                 { 
                   name: 'Life Planner', 
-                  href: '/life-planner', 
+                  href: 'https://planner.swaryoga.com', 
                   icon: Clock, 
                   desc: 'Visions & Habits',
                   bg: 'bg-[#FFF1F2] border-[#FECDD3] hover:bg-[#FFE4E6]',
@@ -1054,8 +1054,8 @@ export default function Navigation() {
       )}
 
       {/* Fixed Bottom Navigation Bar for Mobile App (Home, Workshops, E-Learning, Resort, Community) */}
-      {/* Suppressed inside /life-planner/dashboard so the Life Planner App Bottom Bar owns the bottom slot cleanly */}
-      {!isMenuOpen && isAndroidApp && !pathname?.startsWith('/life-planner/dashboard') && (
+      {/* Suppressed inside /life-planner/dashboard and /planner so the Life Planner App Bottom Bar owns the bottom slot cleanly */}
+      {!isMenuOpen && isAndroidApp && !pathname?.startsWith('/life-planner/dashboard') && !pathname?.startsWith('/planner') && (
         <div 
           className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-gray-200 shadow-[0_-2px_12px_rgba(0,0,0,0.08)] select-none"
           style={{ backgroundColor: '#ffffff' }}

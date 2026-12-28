@@ -97,7 +97,13 @@ const nextConfig = {
       {
         source: '/_next/static/:path*',
         headers: [
-          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+          {
+            key: 'Cache-Control',
+            value:
+              process.env.NODE_ENV === 'production'
+                ? 'public, max-age=31536000, immutable'
+                : 'no-store, no-cache, must-revalidate',
+          },
         ],
       },
     ];
@@ -151,15 +157,25 @@ const nextConfig = {
         destination: '/workshop/:id/registernow/cart/checkout/payu',
         permanent: true,
       },
-      // Redirect legacy Life Planner login/signup URLs to the single unified Sign In / Sign Up pages
+      // Redirect legacy Life Planner routes to the latest standalone Life Planner app (keeps /life-planner/ritucharya intact)
+      {
+        source: '/life-planner',
+        destination: 'https://planner.swaryoga.com',
+        permanent: false,
+      },
+      {
+        source: '/life-planner/dashboard',
+        destination: 'https://planner.swaryoga.com',
+        permanent: false,
+      },
       {
         source: '/life-planner/login',
-        destination: '/signin?redirect=/life-planner/dashboard',
+        destination: 'https://planner.swaryoga.com',
         permanent: false,
       },
       {
         source: '/life-planner/signup',
-        destination: '/signup?redirect=/life-planner/dashboard',
+        destination: 'https://planner.swaryoga.com',
         permanent: false,
       },
       // Redirect old Meta-specific paths to unified WhatsApp paths
