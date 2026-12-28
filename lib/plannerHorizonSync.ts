@@ -345,3 +345,30 @@ export function computeVisionRollups(
 
   return rollups;
 }
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Formats YYYY-MM-DD cleanly into short mobile form, e.g. '10 Jan'. */
+export function formatShortDateLabel(ymd?: string | null): string {
+  const s = String(ymd || '').trim().slice(0, 10);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return s;
+  const mon = SHORT_MONTHS[Number(m[2]) - 1] || m[2];
+  return `${Number(m[3])} ${mon}`;
+}
+
+/** Formats YYYY-MM-DD range cleanly into compact mobile form, e.g. '1–31 Jan' or '1 Mar–30 Apr'. */
+export function formatShortRangeLabel(startYmd?: string | null, endYmd?: string | null): string {
+  const s = String(startYmd || '').trim().slice(0, 10);
+  const e = String(endYmd || '').trim().slice(0, 10);
+  if (s && e) {
+    const sm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    const em = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e);
+    if (sm && em && sm[1] === em[1] && sm[2] === em[2]) {
+      const mon = SHORT_MONTHS[Number(sm[2]) - 1] || sm[2];
+      return `${Number(sm[3])}–${Number(em[3])} ${mon}`;
+    }
+    return `${formatShortDateLabel(s)}–${formatShortDateLabel(e)}`;
+  }
+  return formatShortDateLabel(s || e);
+}

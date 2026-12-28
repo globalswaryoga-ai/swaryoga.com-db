@@ -71,6 +71,7 @@ import PlannerDailyRhythmModal, {
 import PlannerPhase2Hub from '@/components/planner/PlannerPhase2Hub';
 import PlannerMyGrowthSection from '@/components/planner/PlannerMyGrowthSection';
 import { computeMyGrowthSnapshot } from '@/lib/plannerGrowthEngine';
+import { formatShortDateLabel } from '@/lib/plannerHorizonSync';
 import type {
   PlannerAccBank,
   PlannerAccCategory,
@@ -1341,14 +1342,15 @@ function StandaloneLifePlannerApp() {
               <button
                 type="button"
                 onClick={toggleExpand}
-                className={`inline-flex items-center gap-1 !px-2.5 !py-1 !rounded-lg text-[11px] font-bold shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1 !px-2 sm:!px-2.5 !py-1 !rounded-lg text-[10px] sm:text-[11px] font-bold shrink-0 cursor-pointer ${
                   isOverdue
                     ? '!bg-rose-100 text-rose-800'
                     : '!bg-slate-100 text-slate-700 hover:!bg-slate-200/70'
                 }`}
               >
-                <CalendarDays className={`w-3 h-3 ${isOverdue ? 'text-rose-700' : 'text-teal-700'}`} />
-                <span>{t.dueDate}</span>
+                <CalendarDays className={`w-3 h-3 shrink-0 ${isOverdue ? 'text-rose-700' : 'text-teal-700'}`} />
+                <span className="sm:hidden">{formatShortDateLabel(t.dueDate)}</span>
+                <span className="hidden sm:inline">{t.dueDate}</span>
               </button>
             )}
 

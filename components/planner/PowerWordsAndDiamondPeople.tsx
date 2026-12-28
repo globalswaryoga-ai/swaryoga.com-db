@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { compressPlannerImage } from '@/lib/plannerImageCompress';
+import { formatShortDateLabel } from '@/lib/plannerHorizonSync';
 import { usePlannerLang } from './plannerTranslations';
 import type {
   PlannerCategory,
@@ -955,14 +956,15 @@ export default function PowerWordsAndDiamondPeople({
                           onClick={() =>
                             setExpandedWordIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
                           }
-                          className={`inline-flex items-center gap-1 !px-2.5 !py-1 !rounded-lg text-[11px] font-bold shrink-0 cursor-pointer ${
+                          className={`inline-flex items-center gap-1 !px-2 sm:!px-2.5 !py-1 !rounded-lg text-[10px] sm:text-[11px] font-bold shrink-0 cursor-pointer ${
                             isOverdue
                               ? '!bg-rose-100 text-rose-800'
                               : '!bg-slate-100 text-slate-700 hover:!bg-slate-200/70'
                           }`}
                         >
-                          <Calendar className={`w-3 h-3 ${isOverdue ? 'text-rose-700' : 'text-teal-700'}`} />
-                          <span>{dueDate}</span>
+                          <Calendar className={`w-3 h-3 shrink-0 ${isOverdue ? 'text-rose-700' : 'text-teal-700'}`} />
+                          <span className="sm:hidden">{formatShortDateLabel(dueDate)}</span>
+                          <span className="hidden sm:inline">{dueDate}</span>
                         </button>
                       )}
 

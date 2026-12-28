@@ -28,7 +28,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { compressPlannerImage } from '@/lib/plannerImageCompress';
-import { computeVisionRollups } from '@/lib/plannerHorizonSync';
+import {
+  computeVisionRollups,
+  formatShortRangeLabel,
+} from '@/lib/plannerHorizonSync';
 import VisionA4PreviewModal from './VisionA4PreviewModal';
 import { usePlannerLang } from './plannerTranslations';
 import type {
@@ -66,6 +69,33 @@ interface Props {
 }
 
 type SubView = 'vision' | 'action_plan' | 'goal';
+
+const MILESTONE_PASTEL_THEMES = [
+  {
+    card: 'bg-[#F0FDFA] hover:bg-[#CCFBF1]/45 border-[#99F6E4]',
+    chip: 'bg-teal-100 text-teal-900 border-teal-200',
+  },
+  {
+    card: 'bg-[#F0F9FF] hover:bg-[#E0F2FE]/60 border-[#BAE6FD]',
+    chip: 'bg-sky-100 text-sky-900 border-sky-200',
+  },
+  {
+    card: 'bg-[#FFFBEB] hover:bg-[#FEF3C7]/60 border-[#FDE68A]',
+    chip: 'bg-amber-100 text-amber-900 border-amber-200',
+  },
+  {
+    card: 'bg-[#FAF5FF] hover:bg-[#F3E8FF]/60 border-[#E9D5FF]',
+    chip: 'bg-purple-100 text-purple-900 border-purple-200',
+  },
+  {
+    card: 'bg-[#FFF1F2] hover:bg-[#FFE4E6]/50 border-[#FECDD3]',
+    chip: 'bg-rose-100 text-rose-900 border-rose-200',
+  },
+  {
+    card: 'bg-[#EEF2FF] hover:bg-[#E0E7FF]/55 border-[#C7D2FE]',
+    chip: 'bg-indigo-100 text-indigo-900 border-indigo-200',
+  },
+];
 
 function getTodayStr(): string {
   const d = new Date();
@@ -1812,6 +1842,7 @@ export default function VisionBoardAndActionPlan({
                     ? 100
                     : 0;
                 const msDone = Boolean(ms.done);
+                const msTheme = MILESTONE_PASTEL_THEMES[idx % MILESTONE_PASTEL_THEMES.length];
                 const msKey = `flat:${plan.id}:${ms.id}`;
                 const isMsExpanded = Boolean(expandedMilestoneIds[msKey]);
                 const toggleFlatMs = () =>
@@ -1820,8 +1851,8 @@ export default function VisionBoardAndActionPlan({
                 return (
                   <div
                     key={`${plan.id}:${ms.id}`}
-                    className={`bg-white rounded-2xl border shadow-2xs transition ${
-                      msDone ? 'border-emerald-300 bg-emerald-50/25' : 'border-slate-200 hover:border-teal-300'
+                    className={`rounded-2xl border shadow-2xs transition ${
+                      msDone ? 'border-emerald-300 bg-emerald-50/70' : msTheme.card
                     }`}
                   >
                     {/* Clean Main Line: Green Checkbox | Milestone Headline | Date + Green Eye Button */}
@@ -1833,7 +1864,7 @@ export default function VisionBoardAndActionPlan({
                           className={`!p-0 w-5 h-5 rounded-md !border-2 !border-solid flex items-center justify-center shrink-0 transition cursor-pointer ${
                             msDone
                               ? '!bg-emerald-600 !border-emerald-600 text-white'
-                              : '!bg-emerald-50 !border-emerald-600 hover:!bg-emerald-100 text-emerald-600/35 hover:text-emerald-700'
+                              : '!bg-white !border-emerald-600 hover:!bg-emerald-50 text-emerald-600/35 hover:text-emerald-700'
                           }`}
                           title={msDone ? 'Mark milestone pending' : 'Mark milestone completed'}
                           aria-label={msDone ? 'Mark milestone pending' : 'Mark milestone completed'}
@@ -1847,11 +1878,14 @@ export default function VisionBoardAndActionPlan({
                           className="!p-0 !bg-transparent !border-0 min-w-0 flex-1 text-left cursor-pointer"
                         >
                           <span
-                            className={`block text-xs sm:text-sm font-extrabold break-words ${
+                            className={`flex items-center gap-2 text-xs sm:text-sm font-extrabold break-words ${
                               msDone ? 'line-through text-slate-400' : 'text-slate-900'
                             }`}
                           >
-                            Milestone {idx + 1}: {ms.title}
+                            <span className={`px-2 py-0.5 rounded-full border text-[10px] font-black shrink-0 ${msTheme.chip}`}>
+                              M{idx + 1}
+                            </span>
+                            <span className="truncate">{ms.title}</span>
                           </span>
                         </button>
                       </div>
@@ -1861,10 +1895,13 @@ export default function VisionBoardAndActionPlan({
                           <button
                             type="button"
                             onClick={toggleFlatMs}
-                            className="inline-flex items-center gap-1 !px-2.5 !py-1 !rounded-lg !bg-slate-100 hover:!bg-slate-200/70 text-slate-700 text-[11px] font-bold shrink-0 cursor-pointer"
+                            className="inline-flex items-center gap-1 !px-2 sm:!px-2.5 !py-1 !rounded-lg !bg-white/95 hover:!bg-white !border !border-solid !border-slate-200/80 shadow-2xs text-slate-700 text-[10px] sm:text-[11px] font-bold shrink-0 cursor-pointer"
                           >
-                            <Calendar className="w-3 h-3 text-teal-700" />
-                            <span>
+                            <Calendar className="w-3 h-3 text-teal-700 shrink-0" />
+                            <span className="sm:hidden">
+                              {formatShortRangeLabel(ms.startDate, ms.endDate)}
+                            </span>
+                            <span className="hidden sm:inline">
                               {ms.startDate || '...'} → {ms.endDate || '...'}
                             </span>
                           </button>
@@ -1952,38 +1989,28 @@ export default function VisionBoardAndActionPlan({
             </div>
           )}
 
-          {/* Filter Pills by Vision (Shown when inside All Action Plans list) */}
+          {/* Filter by Vision Dropdown (Shown when inside All Action Plans list) */}
           {actionPlanSection === 'plans' && visions.length > 0 && (
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              <button
-                type="button"
-                onClick={() => setFilterVisionId('all')}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border shrink-0 cursor-pointer ${
-                  filterVisionId === 'all'
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                }`}
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-extrabold text-slate-600 shrink-0 flex items-center gap-1">
+                <Target className="w-3.5 h-3.5 text-teal-700" />
+                <span>Vision:</span>
+              </label>
+              <select
+                value={filterVisionId}
+                onChange={(e) => setFilterVisionId(e.target.value)}
+                className="flex-1 sm:flex-none sm:min-w-[260px] max-w-full px-3.5 py-2 rounded-2xl border border-teal-200 bg-white text-xs sm:text-sm font-bold text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
               >
-                All Visions ({actionPlans.length})
-              </button>
-              {visions.map((v) => {
-                const cnt = actionPlans.filter((p) => p.data?.visionId === v.id).length;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => setFilterVisionId(v.id)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border shrink-0 cursor-pointer ${
-                      filterVisionId === v.id
-                        ? 'bg-teal-700 text-white border-teal-700'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>🎯 {v.title}</span>
-                    <span className="opacity-75">({cnt})</span>
-                  </button>
-                );
-              })}
+                <option value="all">🎯 All Visions ({actionPlans.length})</option>
+                {visions.map((v) => {
+                  const cnt = actionPlans.filter((p) => p.data?.visionId === v.id).length;
+                  return (
+                    <option key={v.id} value={v.id}>
+                      🎯 {v.title} ({cnt})
+                    </option>
+                  );
+                })}
+              </select>
             </div>
           )}
 
@@ -2288,11 +2315,12 @@ export default function VisionBoardAndActionPlan({
                               }));
 
                             const msDone = Boolean(ms.done);
+                            const msTheme = MILESTONE_PASTEL_THEMES[idx % MILESTONE_PASTEL_THEMES.length];
                             return (
                               <div
                                 key={ms.id}
-                                className={`rounded-2xl border transition ${
-                                  msDone ? 'border-emerald-300 bg-emerald-50/35' : 'border-slate-200 bg-white hover:border-teal-300'
+                                className={`rounded-2xl border shadow-2xs transition ${
+                                  msDone ? 'border-emerald-300 bg-emerald-50/70' : msTheme.card
                                 }`}
                               >
                                 {/* Clean Main Line: Green Checkbox | Milestone Headline | Date + Green Eye Button */}
@@ -2306,7 +2334,7 @@ export default function VisionBoardAndActionPlan({
                                       className={`!p-0 w-5 h-5 rounded-md !border-2 !border-solid flex items-center justify-center shrink-0 transition cursor-pointer ${
                                         msDone
                                           ? '!bg-emerald-600 !border-emerald-600 text-white'
-                                          : '!bg-emerald-50 !border-emerald-600 hover:!bg-emerald-100 text-emerald-600/35 hover:text-emerald-700'
+                                          : '!bg-white !border-emerald-600 hover:!bg-emerald-50 text-emerald-600/35 hover:text-emerald-700'
                                       }`}
                                     >
                                       <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -2318,24 +2346,31 @@ export default function VisionBoardAndActionPlan({
                                       className="!p-0 !bg-transparent !border-0 min-w-0 flex-1 text-left cursor-pointer"
                                     >
                                       <span
-                                        className={`block text-xs sm:text-sm font-extrabold break-words ${
+                                        className={`flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-extrabold break-words ${
                                           msDone ? 'line-through text-slate-400' : 'text-slate-900'
                                         }`}
                                       >
-                                        Milestone {idx + 1}: {ms.title}
+                                        <span className={`px-1.5 sm:px-2 py-0.5 rounded-full border text-[10px] font-black shrink-0 ${msTheme.chip}`}>
+                                          <span className="sm:hidden">M{idx + 1}</span>
+                                          <span className="hidden sm:inline">Milestone {idx + 1}</span>
+                                        </span>
+                                        <span className="break-words">{ms.title}</span>
                                       </span>
                                     </button>
                                   </div>
 
-                                  <div className="flex items-center gap-1.5 shrink-0">
+                                  <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                                     {(ms.startDate || ms.endDate) && (
                                       <button
                                         type="button"
                                         onClick={toggleMsExpand}
-                                        className="inline-flex items-center gap-1 !px-2.5 !py-1 !rounded-lg !bg-slate-100 hover:!bg-slate-200/70 text-slate-700 text-[11px] font-bold shrink-0 cursor-pointer"
+                                        className="inline-flex items-center gap-1 !px-2 sm:!px-2.5 !py-1 !rounded-lg !bg-white/95 hover:!bg-white !border !border-solid !border-slate-200/80 shadow-2xs text-slate-700 text-[10px] sm:text-[11px] font-bold shrink-0 cursor-pointer"
                                       >
-                                        <Calendar className="w-3 h-3 text-teal-700" />
-                                        <span>
+                                        <Calendar className="w-3 h-3 text-teal-700 shrink-0" />
+                                        <span className="sm:hidden">
+                                          {formatShortRangeLabel(ms.startDate, ms.endDate)}
+                                        </span>
+                                        <span className="hidden sm:inline">
                                           {ms.startDate || '...'} → {ms.endDate || '...'}
                                         </span>
                                       </button>
