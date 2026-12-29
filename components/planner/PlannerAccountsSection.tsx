@@ -302,6 +302,11 @@ export default function PlannerAccountsSection({
   const [addingInlineCat, setAddingInlineCat] = useState(false);
   const [txnBankId, setTxnBankId] = useState('');
   const [txnToBankId, setTxnToBankId] = useState('');
+  const [addingInlineBank, setAddingInlineBank] = useState(false);
+  const [txnNewBankName, setTxnNewBankName] = useState('');
+  const [txnNewBankType, setTxnNewBankType] = useState<AccBankType>('bank');
+  const [txnNewBankOpening, setTxnNewBankOpening] = useState('0');
+  const [txnLoanId, setTxnLoanId] = useState('');
   const [txnMode, setTxnMode] = useState<AccPaymentMode>('bank');
   const [txnParty, setTxnParty] = useState('');
   const [txnDesc, setTxnDesc] = useState('');
@@ -352,6 +357,82 @@ export default function PlannerAccountsSection({
       setTxnPaidDates([]);
     }
     setAddingInlineCat(false);
+    setAddingInlineBank(false);
+    setTxnNewBankName('');
+    setTxnNewBankType('bank');
+    setTxnNewBankOpening('0');
+    setTxnLoanId('');
+    setTxnModalOpen(true);
+  };
+
+  const activeLiabilityLoans = useMemo(
+    () =>
+      holdings.filter(
+        (h) => h.holdingType === 'loan' && h.direction === 'liability' && h.status === 'active'
+      ),
+    [holdings]
+  );
+
+  const selectedTxnCategoryName = useMemo(() => {
+    if (addingInlineCat) return txnCustomCategoryName.trim().toLowerCase();
+    return (categories.find((c) => c.id === txnCategoryId)?.name || '').toLowerCase();
+  }, [addingInlineCat, txnCustomCategoryName, categories, txnCategoryId]);
+
+  const isEmiCategorySelected =
+    txnType === 'expense' &&
+    (selectedTxnCategoryName.includes('emi') ||
+      selectedTxnCategoryName.includes('loan') ||
+      Boolean(txnLoanId));
+
+  const handleSelectLoanForPayment = (loanId: string) => {
+    setTxnLoanId(loanId);
+    const loan = activeLiabilityLoans.find((l) => l.id === loanId);
+    if (!loan) return;
+    const suggestedAmt = Number(loan.emiAmount || loan.currentValue || loan.amount || 0);
+    if (suggestedAmt > 0) setTxnAmount(String(suggestedAmt));
+    if (loan.bankId && banks.some((b) => b.id === loan.bankId)) {
+      setTxnBankId(loan.bankId);
+      const bk = banks.find((b) => b.id === loan.bankId);
+      if (bk) {
+        setTxnMode(bk.accountType === 'cash' ? 'cash' : bk.accountType === 'upi' ? 'upi' : 'bank');
+      }
+    }
+    setTxnParty(loan.name);
+    setTxnDesc(`EMI Payment: ${loan.name}`);
+  };
+
+  const openPayLoanModal = (loan: PlannerAccHolding) => {
+    setEditingTxnId(null);
+    setTxnType('expense');
+    const emiCat = categories.find(
+      (c) =>
+        c.kind === 'expense' &&
+        (c.name.toLowerCase().includes('emi') || c.name.toLowerCase().includes('loan'))
+    );
+    setTxnCategoryId(emiCat?.id || categories.find((c) => c.kind === 'expense')?.id || '');
+    setTxnCustomCategoryName('');
+    setAddingInlineCat(false);
+    setAddingInlineBank(false);
+    setTxnNewBankName('');
+    setTxnDate(getTodayStr());
+    setTxnLoanId(loan.id);
+    const suggestedAmt = Number(loan.emiAmount || loan.currentValue || loan.amount || 0);
+    setTxnAmount(suggestedAmt > 0 ? String(suggestedAmt) : '');
+    const preferredBank =
+      (loan.bankId && banks.find((b) => b.id === loan.bankId)) || banks[0];
+    setTxnBankId(preferredBank?.id || '');
+    setTxnMode(
+      preferredBank?.accountType === 'cash'
+        ? 'cash'
+        : preferredBank?.accountType === 'upi'
+        ? 'upi'
+        : 'bank'
+    );
+    setTxnParty(loan.name);
+    setTxnDesc(`EMI Payment: ${loan.name}`);
+    setTxnRepeatType('once');
+    setTxnRepeatEndDate('');
+    setTxnPaidDates([]);
     setTxnModalOpen(true);
   };
 
@@ -381,8 +462,31 @@ export default function PlannerAccountsSection({
       }
     }
 
-    const fromBank = banks.find((b) => b.id === txnBankId);
+    // Allow creating a new Bank / Cash / Wallet / UPI account right inside the transaction modal
+    let resolvedBankId = txnBankId;
+    let resolvedBankName = banks.find((b) => b.id === txnBankId)?.bankName || '';
+    if (addingInlineBank && txnNewBankName.trim()) {
+      const newBankName = txnNewBankName.trim();
+      const createdBankOk = await saveEntity({
+        entity: 'bank',
+        bankName: newBankName,
+        accountLabel: '',
+        accountNumber: '',
+        accountType: txnNewBankType,
+        openingBalance: Number(txnNewBankOpening || 0),
+      });
+      if (createdBankOk) {
+        resolvedBankName = newBankName;
+        resolvedBankId = '';
+      }
+    }
+
+    const fromBank = resolvedBankId ? banks.find((b) => b.id === resolvedBankId) : undefined;
     const toBank = banks.find((b) => b.id === txnToBankId);
+    const linkedLoan =
+      txnType === 'expense' && txnLoanId
+        ? holdings.find((h) => h.id === txnLoanId)
+        : undefined;
 
     const ok = await saveEntity(
       {
@@ -394,12 +498,12 @@ export default function PlannerAccountsSection({
         categoryId: finalCatId,
         categoryName: finalCatName,
         bankId: fromBank?.id || '',
-        bankName: fromBank?.bankName || '',
+        bankName: fromBank?.bankName || resolvedBankName,
         toBankId: txnType === 'transfer' ? toBank?.id || '' : '',
         toBankName: txnType === 'transfer' ? toBank?.bankName || '' : '',
         paymentMode: txnMode,
-        partyName: txnParty.trim(),
-        description: txnDesc.trim(),
+        partyName: txnParty.trim() || linkedLoan?.name || '',
+        description: txnDesc.trim() || (linkedLoan ? `EMI Payment: ${linkedLoan.name}` : ''),
         repeatType: txnType === 'expense' ? txnRepeatType : 'once',
         repeatIntervalDays: txnRepeatType === 'custom' ? Math.max(1, Number(txnRepeatIntervalDays || 1)) : 1,
         repeatEndDate: txnType === 'expense' && txnRepeatType !== 'once' ? txnRepeatEndDate.trim() : '',
@@ -407,7 +511,51 @@ export default function PlannerAccountsSection({
       },
       editingTxnId ? 'Entry updated' : 'Entry saved'
     );
-    if (ok) setTxnModalOpen(false);
+
+    if (ok && linkedLoan && !editingTxnId) {
+      const nextPaid = Number(linkedLoan.paidAmount || 0) + amt;
+      const baseBal = Number(linkedLoan.currentValue || linkedLoan.amount || 0);
+      const nextBal = Math.max(0, Math.round((baseBal - amt) * 100) / 100);
+      let nextDue = linkedLoan.dueDate || '';
+      if (nextBal > 0 && nextDue) {
+        const dt = new Date(`${nextDue}T12:00:00`);
+        if (!Number.isNaN(dt.getTime())) {
+          dt.setMonth(dt.getMonth() + 1);
+          nextDue = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+            dt.getDate()
+          ).padStart(2, '0')}`;
+        }
+      }
+      await saveEntity(
+        {
+          entity: 'holding',
+          id: linkedLoan.id,
+          holdingType: 'loan',
+          direction: linkedLoan.direction,
+          name: linkedLoan.name,
+          categoryName: linkedLoan.categoryName,
+          amount: linkedLoan.amount,
+          currentValue: nextBal,
+          interestRate: linkedLoan.interestRate,
+          emiAmount: linkedLoan.emiAmount,
+          paidAmount: nextPaid,
+          startDate: linkedLoan.startDate,
+          dueDate: nextDue,
+          bankId: linkedLoan.bankId,
+          bankName: linkedLoan.bankName,
+          status: nextBal <= 0 ? 'completed' : 'active',
+          notes: linkedLoan.notes,
+        },
+        `EMI recorded • ${linkedLoan.name} balance updated to ${fmt(nextBal)}`
+      );
+    }
+
+    if (ok) {
+      setTxnModalOpen(false);
+      setTxnLoanId('');
+      setAddingInlineBank(false);
+      setTxnNewBankName('');
+    }
   };
 
   // ── BANK & CATEGORY FORMS STATE (Button-Triggered Popups) ──
@@ -1127,14 +1275,20 @@ export default function PlannerAccountsSection({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                          d.daysLeft === 0
+                          d.daysLeft < 0
+                            ? 'bg-rose-700 text-white'
+                            : d.daysLeft === 0
                             ? 'bg-rose-600 text-white'
                             : d.daysLeft <= 3
                             ? 'bg-amber-200 text-amber-950'
                             : 'bg-sky-100 text-sky-900'
                         }`}
                       >
-                        {d.daysLeft === 0 ? 'Due Today' : `In ${d.daysLeft} day${d.daysLeft > 1 ? 's' : ''}`}
+                        {d.daysLeft < 0
+                          ? `Overdue ${Math.abs(d.daysLeft)}d`
+                          : d.daysLeft === 0
+                          ? 'Due Today'
+                          : `In ${d.daysLeft} day${d.daysLeft > 1 ? 's' : ''}`}
                       </span>
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-100 text-violet-900 text-[10px] font-bold">
                         <Repeat className="w-2.5 h-2.5" /> {d.repeatLabel}
@@ -1153,6 +1307,17 @@ export default function PlannerAccountsSection({
                     <span className="text-xs sm:text-sm font-black text-rose-700">
                       {fmt(d.amount)}
                     </span>
+                    {d.kind === 'loan' && d.sourceHolding && d.sourceHolding.direction === 'liability' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => openPayLoanModal(d.sourceHolding!)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                        title="Pay this EMI from Axis Bank / Cash / any account"
+                      >
+                        Pay EMI
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={busy}
@@ -1920,21 +2085,32 @@ export default function PlannerAccountsSection({
                       {h.dueDate ? ` • Due: ${h.dueDate}` : ''}
                       {h.bankName ? ` • ${h.bankName}` : ''}
                     </span>
-                    {h.holdingType === 'loan' && h.dueDate && onCreateEmiReminder && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onCreateEmiReminder({
-                            title: `EMI Due: ${h.name} (${fmt(h.emiAmount || displayVal)})`,
-                            dueDate: h.dueDate,
-                            amount: h.emiAmount || displayVal,
-                          })
-                        }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-bold cursor-pointer"
-                      >
-                        <AlarmClock className="w-3 h-3" /> Set EMI Alarm
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {h.holdingType === 'loan' && h.direction === 'liability' && h.status === 'active' && (
+                        <button
+                          type="button"
+                          onClick={() => openPayLoanModal(h)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer shadow-2xs"
+                        >
+                          Pay EMI
+                        </button>
+                      )}
+                      {h.holdingType === 'loan' && h.dueDate && onCreateEmiReminder && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onCreateEmiReminder({
+                              title: `EMI Due: ${h.name} (${fmt(h.emiAmount || displayVal)})`,
+                              dueDate: h.dueDate,
+                              amount: h.emiAmount || displayVal,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-bold cursor-pointer"
+                        >
+                          <AlarmClock className="w-3 h-3" /> Set EMI Alarm
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -2369,22 +2545,125 @@ export default function PlannerAccountsSection({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {txnType === 'transfer' ? 'From Bank / Cash' : 'Bank / Cash Account'}
-                </label>
+            {txnType === 'expense' && activeLiabilityLoans.length > 0 && (
+              <div
+                className={`rounded-2xl border p-3 space-y-2 ${
+                  isEmiCategorySelected
+                    ? 'border-amber-300 bg-amber-50/90'
+                    : 'border-slate-200 bg-slate-50/80'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-extrabold text-amber-950">
+                    🏦 Pay Loan / EMI ({activeLiabilityLoans.length} Active Loans)
+                  </label>
+                  {txnLoanId && (
+                    <button
+                      type="button"
+                      onClick={() => setTxnLoanId('')}
+                      className="text-[11px] font-bold text-rose-700 hover:underline cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
                 <select
-                  value={txnBankId}
-                  onChange={(e) => setTxnBankId(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
+                  value={txnLoanId}
+                  onChange={(e) => handleSelectLoanForPayment(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs sm:text-sm font-semibold text-slate-900"
                 >
-                  {banks.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.bankName} ({fmt(b.closingBalance)})
+                  <option value="">-- Select Loan to Pay &amp; Auto-Deduct Balance (Optional) --</option>
+                  {activeLiabilityLoans.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} • EMI {fmt(l.emiAmount || l.currentValue || 0)} • Bal {fmt(l.currentValue || l.amount || 0)}
+                      {l.dueDate ? ` • Due ${l.dueDate}` : ''}
                     </option>
                   ))}
                 </select>
+                {txnLoanId && (
+                  <p className="text-[11px] font-semibold text-emerald-800">
+                    ✓ Saving will deduct this payment from the loan balance and advance the next due date by 1 month.
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-xs font-bold text-slate-700">
+                    {txnType === 'transfer' ? 'From Bank / Cash' : 'Bank / Cash Account'}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setAddingInlineBank((v) => !v)}
+                    className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                  >
+                    {addingInlineBank ? 'Choose Existing' : '+ Add New'}
+                  </button>
+                </div>
+                {addingInlineBank ? (
+                  <div className="space-y-1.5 rounded-xl border border-teal-300 bg-teal-50/50 p-2">
+                    <input
+                      type="text"
+                      required
+                      value={txnNewBankName}
+                      onChange={(e) => setTxnNewBankName(e.target.value)}
+                      placeholder="Account name (e.g., Axis Bank, Cash)"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
+                    />
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <select
+                        value={txnNewBankType}
+                        onChange={(e) => {
+                          const nextType = e.target.value as AccBankType;
+                          setTxnNewBankType(nextType);
+                          setTxnMode(nextType === 'cash' ? 'cash' : nextType === 'upi' ? 'upi' : 'bank');
+                        }}
+                        className="px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
+                      >
+                        <option value="bank">Bank</option>
+                        <option value="cash">Cash</option>
+                        <option value="upi">UPI</option>
+                        <option value="wallet">Wallet</option>
+                      </select>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={txnNewBankOpening}
+                        onChange={(e) => setTxnNewBankOpening(e.target.value)}
+                        placeholder="Opening Bal"
+                        className="px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <select
+                    value={txnBankId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setTxnBankId(nextId);
+                      const picked = banks.find((b) => b.id === nextId);
+                      if (picked) {
+                        setTxnMode(
+                          picked.accountType === 'cash'
+                            ? 'cash'
+                            : picked.accountType === 'upi'
+                            ? 'upi'
+                            : 'bank'
+                        );
+                      }
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
+                  >
+                    {banks.length === 0 && <option value="">-- No accounts yet (click + Add New) --</option>}
+                    {banks.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        [{b.accountType.toUpperCase()}] {b.bankName} ({fmt(b.closingBalance)})
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               {txnType === 'transfer' ? (

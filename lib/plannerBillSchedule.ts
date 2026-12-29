@@ -125,18 +125,32 @@ export function computeUpcomingBillDues(
   }
 
   for (const h of holdings) {
-    if (h.holdingType !== 'loan' || h.status !== 'active' || !h.dueDate) continue;
-    if (h.dueDate < todayStr || h.dueDate > horizon) continue;
+    if (h.holdingType !== 'loan' || h.status !== 'active') continue;
+    // Include active loans due within horizon AND overdue active loans so none disappear silently
+    if (h.dueDate && h.dueDate > horizon) continue;
     const amt = Number(h.emiAmount || h.currentValue || h.amount || 0);
     if (!(amt > 0)) continue;
+    const effectiveDue = h.dueDate || todayStr;
+    const daysLeft = diffDaysYmd(todayStr, effectiveDue);
     items.push({
-      key: `loan_${h.id}_${h.dueDate}`,
+      key: `loan_${h.id}_${effectiveDue}`,
       kind: 'loan',
-      dueDate: h.dueDate,
-      daysLeft: diffDaysYmd(todayStr, h.dueDate),
+      dueDate: effectiveDue,
+      daysLeft,
       title: `${h.name} (Loan EMI)`,
-      subtitle: [h.categoryName, h.bankName].filter(Boolean).join(' • '),
-      repeatLabel: h.direction === 'asset' ? 'Receivable' : 'EMI Due',
+      subtitle: [
+        h.categoryName,
+        h.bankName,
+        h.currentValue > 0 ? `Bal: ${Math.round(h.currentValue).toLocaleString('en-IN')}` : '',
+      ]
+        .filter(Boolean)
+        .join(' • '),
+      repeatLabel:
+        h.direction === 'asset'
+          ? 'Receivable'
+          : daysLeft < 0
+          ? 'Overdue EMI'
+          : 'EMI Due',
       amount: amt,
       sourceHolding: h,
     });
