@@ -320,6 +320,7 @@ export default function PlannerAccountsSection({
   const [txnFilterMonth, setTxnFilterMonth] = useState<string>(getThisMonthStr());
   const [txnFilterType, setTxnFilterType] = useState<'all' | AccTxnType>('all');
   const [txnFilterBankId, setTxnFilterBankId] = useState<string>('all');
+  const [txnViewMode, setTxnViewMode] = useState<'tally' | 'cards'>('tally');
 
   const openTxnModal = (type: AccTxnType, existing?: PlannerAccTransaction) => {
     if (existing) {
@@ -1558,6 +1559,201 @@ export default function PlannerAccountsSection({
             </div>
           </div>
 
+          {/* Tally Totals Strip (Total Debit, Total Credit, Net Balance) */}
+          {(() => {
+            const totalDr = filteredTxns
+              .filter((t) => t.txnType === 'expense')
+              .reduce((s, t) => s + Number(t.amount || 0), 0);
+            const totalCr = filteredTxns
+              .filter((t) => t.txnType === 'income')
+              .reduce((s, t) => s + Number(t.amount || 0), 0);
+            const netBal = totalCr - totalDr;
+            return (
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                <div className="rounded-2xl border border-rose-200 bg-[#FFF1F2] px-3 py-2.5">
+                  <div className="text-[10px] font-extrabold uppercase text-rose-800">
+                    Total Debit (Dr)
+                  </div>
+                  <div className="text-sm sm:text-base font-black text-rose-700 truncate">
+                    {fmt(totalDr)}
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-emerald-200 bg-[#ECFDF5] px-3 py-2.5">
+                  <div className="text-[10px] font-extrabold uppercase text-emerald-800">
+                    Total Credit (Cr)
+                  </div>
+                  <div className="text-sm sm:text-base font-black text-emerald-700 truncate">
+                    {fmt(totalCr)}
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-teal-200 bg-[#F0FDFA] px-3 py-2.5">
+                  <div className="text-[10px] font-extrabold uppercase text-teal-800">
+                    Net Balance
+                  </div>
+                  <div
+                    className={`text-sm sm:text-base font-black truncate ${
+                      netBal >= 0 ? 'text-emerald-800' : 'text-rose-700'
+                    }`}
+                  >
+                    {fmt(Math.abs(netBal))} {netBal >= 0 ? 'Cr' : 'Dr'}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* View Mode Toggle: Tally Sheet (Dr/Cr) vs Cards */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold text-slate-600">
+              Day Book ({filteredTxns.length} {filteredTxns.length === 1 ? 'entry' : 'entries'})
+            </span>
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 text-[11px] font-extrabold">
+              <button
+                type="button"
+                onClick={() => setTxnViewMode('tally')}
+                className={`px-3 py-1 rounded-lg cursor-pointer transition ${
+                  txnViewMode === 'tally'
+                    ? 'bg-teal-700 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Tally Sheet (Dr / Cr)
+              </button>
+              <button
+                type="button"
+                onClick={() => setTxnViewMode('cards')}
+                className={`px-3 py-1 rounded-lg cursor-pointer transition ${
+                  txnViewMode === 'cards'
+                    ? 'bg-teal-700 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Cards
+              </button>
+            </div>
+          </div>
+
+          {txnViewMode === 'tally' ? (
+            <div className="bg-white rounded-3xl border border-slate-300 shadow-xs overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[660px] text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#0f766e] text-white text-[11px] uppercase tracking-wide">
+                      <th className="px-3 py-2.5 font-extrabold border-r border-teal-600/50 w-24">Date</th>
+                      <th className="px-3 py-2.5 font-extrabold border-r border-teal-600/50">Particulars / Account</th>
+                      <th className="px-3 py-2.5 font-extrabold border-r border-teal-600/50 w-24 text-center">Vch Type</th>
+                      <th className="px-3 py-2.5 font-extrabold border-r border-teal-600/50 w-28 text-right">Debit (Dr)</th>
+                      <th className="px-3 py-2.5 font-extrabold border-r border-teal-600/50 w-28 text-right">Credit (Cr)</th>
+                      <th className="px-2.5 py-2.5 font-extrabold w-16 text-center">Act</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {filteredTxns.map((t, i) => {
+                      const isDr = t.txnType === 'expense';
+                      const isCr = t.txnType === 'income';
+                      const vchLabel = isCr ? 'Receipt' : isDr ? 'Payment' : 'Contra';
+                      return (
+                        <tr
+                          key={t.id}
+                          className={`${
+                            i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'
+                          } hover:bg-amber-50/50 transition`}
+                        >
+                          <td className="px-3 py-2.5 font-semibold text-slate-700 whitespace-nowrap border-r border-slate-200">
+                            {t.date}
+                          </td>
+                          <td className="px-3 py-2.5 border-r border-slate-200">
+                            <div className="font-extrabold text-slate-900">
+                              {t.categoryName || 'General'}
+                              {t.partyName ? ` — ${t.partyName}` : ''}
+                            </div>
+                            <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1.5">
+                              <span>
+                                {t.bankName || 'Cash'}
+                                {t.txnType === 'transfer' && t.toBankName ? ` → ${t.toBankName}` : ''}
+                              </span>
+                              <span>• {t.paymentMode.toUpperCase()}</span>
+                              {t.description && <span>• {t.description}</span>}
+                            </div>
+                          </td>
+                          <td className="px-2.5 py-2.5 text-center border-r border-slate-200">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                isCr
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : isDr
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : 'bg-sky-100 text-sky-800'
+                              }`}
+                            >
+                              {vchLabel}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-extrabold text-rose-700 whitespace-nowrap border-r border-slate-200">
+                            {isDr || t.txnType === 'transfer' ? fmt(t.amount) : '—'}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-extrabold text-emerald-700 whitespace-nowrap border-r border-slate-200">
+                            {isCr || t.txnType === 'transfer' ? fmt(t.amount) : '—'}
+                          </td>
+                          <td className="px-2 py-2.5 text-center whitespace-nowrap">
+                            <div className="inline-flex items-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => openTxnModal(t.txnType, t)}
+                                className="!p-1 rounded-lg text-slate-400 hover:text-teal-700 cursor-pointer"
+                                title="Edit"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteEntity('transaction', t.id, 'Entry')}
+                                className="!p-1 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
+                                title="Delete"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {filteredTxns.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-8 text-center text-xs text-slate-500">
+                          No entries for this filter yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                  {filteredTxns.length > 0 && (() => {
+                    const sumDr = filteredTxns
+                      .filter((t) => t.txnType === 'expense' || t.txnType === 'transfer')
+                      .reduce((s, t) => s + Number(t.amount || 0), 0);
+                    const sumCr = filteredTxns
+                      .filter((t) => t.txnType === 'income' || t.txnType === 'transfer')
+                      .reduce((s, t) => s + Number(t.amount || 0), 0);
+                    return (
+                      <tfoot>
+                        <tr className="bg-amber-50 border-t-2 border-slate-300 text-xs font-black">
+                          <td colSpan={3} className="px-3 py-2.5 text-right text-slate-800 uppercase border-r border-slate-200">
+                            Grand Total
+                          </td>
+                          <td className="px-3 py-2.5 text-right text-rose-800 whitespace-nowrap border-r border-slate-200">
+                            {fmt(sumDr)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right text-emerald-800 whitespace-nowrap border-r border-slate-200">
+                            {fmt(sumCr)}
+                          </td>
+                          <td />
+                        </tr>
+                      </tfoot>
+                    );
+                  })()}
+                </table>
+              </div>
+            </div>
+          ) : (
           <div className="space-y-2.5">
             {filteredTxns.map((t) => (
               <div
@@ -1575,7 +1771,7 @@ export default function PlannerAccountsSection({
                           : 'bg-blue-100 text-blue-800'
                       }`}
                     >
-                      {t.txnType}
+                      {t.txnType === 'income' ? 'Cr • Receipt' : t.txnType === 'expense' ? 'Dr • Payment' : 'Contra'}
                     </span>
                     <span className="text-sm font-extrabold text-slate-900">
                       {t.categoryName || 'General'}
@@ -1613,8 +1809,10 @@ export default function PlannerAccountsSection({
                         : 'text-blue-700'
                     }`}
                   >
-                    {t.txnType === 'income' ? '+' : t.txnType === 'expense' ? '-' : ''}
-                    {fmt(t.amount)}
+                    {fmt(t.amount)}{' '}
+                    <span className="text-[11px] font-black">
+                      {t.txnType === 'income' ? 'Cr' : t.txnType === 'expense' ? 'Dr' : ''}
+                    </span>
                   </span>
                   <button
                     type="button"
@@ -1639,6 +1837,7 @@ export default function PlannerAccountsSection({
               </div>
             )}
           </div>
+          )}
         </div>
       )}
 
