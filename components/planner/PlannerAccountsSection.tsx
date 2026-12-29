@@ -2431,21 +2431,22 @@ export default function PlannerAccountsSection({
       {/* MODAL: ADD / EDIT INCOME, EXPENSE OR TRANSFER */}
       {/* ═════════════════════════════════════════════ */}
       {txnModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-xs flex items-start sm:items-center justify-center pt-14 sm:pt-6 pb-6 px-3 sm:px-4 overflow-y-auto">
           <form
             onSubmit={handleSaveTxn}
-            className="w-full max-w-lg bg-white rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg bg-white rounded-3xl px-4 sm:px-6 pb-5 pt-0 space-y-4 shadow-2xl max-h-[84vh] sm:max-h-[88vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between">
+            <div className="sticky top-0 z-10 bg-white pt-4 pb-3 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-base font-extrabold text-slate-900">
                 {editingTxnId ? 'Edit Accounting Entry' : 'New Accounting Entry'}
               </h3>
               <button
                 type="button"
                 onClick={() => setTxnModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                aria-label="Close"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -2798,21 +2799,22 @@ export default function PlannerAccountsSection({
       {/* MODAL: ADD / EDIT INVESTMENT, LOAN, ASSET */}
       {/* ═════════════════════════════════════════════ */}
       {holdingModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-xs flex items-start sm:items-center justify-center pt-14 sm:pt-6 pb-6 px-3 sm:px-4 overflow-y-auto">
           <form
             onSubmit={handleSaveHolding}
-            className="w-full max-w-lg bg-white rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg bg-white rounded-3xl px-4 sm:px-6 pb-5 pt-0 space-y-4 shadow-2xl max-h-[84vh] sm:max-h-[88vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between">
+            <div className="sticky top-0 z-10 bg-white pt-4 pb-3 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-base font-extrabold text-slate-900 capitalize">
                 {editingHoldingId ? `Edit ${hType}` : `Add ${hType}`}
               </h3>
               <button
                 type="button"
                 onClick={() => setHoldingModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                aria-label="Close"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
