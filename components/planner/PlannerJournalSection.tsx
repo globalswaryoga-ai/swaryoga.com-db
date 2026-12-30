@@ -14,6 +14,7 @@ import {
   Clock,
   Edit3,
   Eye,
+  FileSpreadsheet,
   Heart,
   ImagePlus,
   Lightbulb,
@@ -35,6 +36,7 @@ import {
 } from 'lucide-react';
 import { compressPlannerImage } from '@/lib/plannerImageCompress';
 import NotebookRichEditor, { sanitizeJournalHtml, stripHtmlToText } from './NotebookRichEditor';
+import JournalExcelSheet from './JournalExcelSheet';
 import { usePlannerLang } from './plannerTranslations';
 import type {
   PlannerItem,
@@ -333,6 +335,7 @@ export default function PlannerJournalSection({
   onDeleteItem,
 }: Props) {
   const { t } = usePlannerLang();
+  const [notebookMode, setNotebookMode] = useState<'simple' | 'excel'>('simple');
   const [viewMode, setViewMode] = useState<JournalViewMode>(initialSection || 'hub');
   const [habitTab, setHabitTab] = useState<PlannerJournalHabitKind>('good');
   const [darkMode, setDarkMode] = useState<boolean>(false);
@@ -483,6 +486,7 @@ export default function PlannerJournalSection({
         if (calSelectedDate && getEntryDate(it) !== calSelectedDate) return false;
       } else {
         if (sec !== viewMode) return false;
+        if (sec === 'notebook' && it.data?.notebookMode === 'excel') return false;
         if (sec === 'habits') {
           const kind = it.data?.habitKind === 'bad' ? 'bad' : 'good';
           if (kind !== habitTab) return false;
@@ -1748,8 +1752,48 @@ export default function PlannerJournalSection({
         </div>
       )}
 
+      {/* NOTEBOOK MODE SWITCHER: Simple Notebook | Excel Sheet */}
+      {viewMode === 'notebook' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setNotebookMode('simple')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl border text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+              notebookMode === 'simple'
+                ? 'bg-purple-700 text-white border-purple-700 shadow-xs'
+                : 'bg-white text-slate-700 border-purple-200 hover:bg-purple-50'
+            }`}
+          >
+            <NotebookPen className="w-4 h-4" />
+            <span>Simple Notebook</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setNotebookMode('excel')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl border text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+              notebookMode === 'excel'
+                ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                : 'bg-white text-emerald-800 border-emerald-200 hover:bg-emerald-50'
+            }`}
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Excel Sheet</span>
+          </button>
+        </div>
+      )}
+
+      {/* EXCEL WORKBOOK STUDIO INSIDE NOTEBOOK */}
+      {viewMode === 'notebook' && notebookMode === 'excel' && (
+        <JournalExcelSheet
+          items={items}
+          darkMode={darkMode}
+          onSaveItem={onSaveItem}
+          onDeleteItem={onDeleteItem}
+        />
+      )}
+
       {/* COMMON SEARCH, DATE / MONTH / YEAR FILTER & SORT BAR (Inside sections only) */}
-      {viewMode !== 'hub' && viewMode !== 'calendar' && (
+      {viewMode !== 'hub' && viewMode !== 'calendar' && !(viewMode === 'notebook' && notebookMode === 'excel') && (
         <div
           className={`rounded-2xl border p-3 space-y-2.5 ${
             activeTheme
@@ -1872,7 +1916,7 @@ export default function PlannerJournalSection({
       )}
 
       {/* ENTRIES LIST & FLOATING + BUTTON (Only inside sections & calendar, keeping Hub clean) */}
-      {viewMode !== 'hub' && (
+      {viewMode !== 'hub' && !(viewMode === 'notebook' && notebookMode === 'excel') && (
         <>
           {filteredEntries.length === 0 ? (
             <div
